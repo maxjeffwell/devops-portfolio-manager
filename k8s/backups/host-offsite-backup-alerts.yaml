@@ -1,0 +1,57 @@
+# Alerts for the per-host restic backups to Backblaze B2 (added 2026-11-30).
+#
+# Six machines run their own daily restic job to B2. After each successful run a
+# small stamp script writes host_offsite_backup_last_success_timestamp_seconds{host}
+# into node_exporter's textfile directory. The backup map has shown these ages
+# since 2026-11-25, but no rule watched them.
+#
+# m920s is not in the list on purpose: its restic repository lives on the
+# ASUSTOR and is forwarded to B2 by the NAS job (see nas-offsite-backup-alerts.yaml).
+#
+# A machine that is switched off reports nothing, so neither rule fires for it;
+# that case belongs to the node-down alerts.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: host-offsite-backup
+  namespace: monitoring
+  labels:
+    app: host-offsite-backup
+    release: prometheus
+    role: alert-rules
+spec:
+  groups:
+    - name: host-offsite-backup
+      rules:
+        - alert: HostOffsiteBackupStale
+          # Daily timers; the age normally peaks at about 24.5 h. 36 h = one
+          # missed or failed run.
+          expr: 'time() - max by (host) (host_offsite_backup_last_success_timestamp_seconds) > 36 * 3600'
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $labels.host }} has had no successful restic backup to Backblaze for {{ $value | humanizeDuration }}"
+            description: >-
+              The daily restic job to B2 on {{ $labels.host }} did not finish
+              cleanly. On the host: `systemctl status restic-backup-b2.service`
+              and its journal (the unit is `restic-b2` on the VPS and
+              `restic-backup` on marmoset). A stale repository lock is the
+              usual cause: `restic unlock`, then start the unit again.
+        - alert: HostOffsiteBackupMetricMissing
+          # The host is up and scraped, but its stamp file is gone: the stale
+          # alert above would then stay silent.
+          expr: |
+            node_uname_info{job="node-exporter", nodename=~"debian-marmoset|neonmarmoset|elitedesk|m720q|marmoset|vmi3610371"}
+            unless on (instance)
+            host_offsite_backup_last_success_timestamp_seconds
+          for: 2h
+          labels:
+            severity: warning
+          annotations:
+            summary: "no off-site backup freshness metric from {{ $labels.nodename }}"
+            description: >-
+              {{ $labels.nodename }} is up but no longer reports the time of its
+              last successful restic backup to Backblaze, so a failed backup
+              would go unnoticed. Check the stamp file in node_exporter's
+              textfile directory and the ExecStartPost drop-in of the backup unit.
