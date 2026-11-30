@@ -86,11 +86,23 @@ spec:
   - name: blackbox-icmp
     rules:
     - alert: NodeUnreachableOverOverlay
-      expr: probe_success{job="icmp-nodes"} == 0
+      expr: probe_success{job="icmp-nodes", host!="marmoset"} == 0
       for: 2m
       labels:
         component: overlay
         severity: critical
+      annotations:
+        summary: "Node {{ "{{" }} $labels.host {{ "}}" }} does not answer ICMP over Tailscale."
+        description: "ICMP from the VPS to {{ "{{" }} $labels.instance {{ "}}" }} has failed for 2 minutes. Node may be off, or its Tailscale/overlay path is down (kubelet will follow). Check tailscale status from another node."
+
+    # marmoset is the desktop: it is switched off on purpose at times, so its
+    # outage is a warning, not a page (owner, 2026-11-30).
+    - alert: NodeUnreachableOverOverlay
+      expr: probe_success{job="icmp-nodes", host="marmoset"} == 0
+      for: 2m
+      labels:
+        component: overlay
+        severity: warning
       annotations:
         summary: "Node {{ "{{" }} $labels.host {{ "}}" }} does not answer ICMP over Tailscale."
         description: "ICMP from the VPS to {{ "{{" }} $labels.instance {{ "}}" }} has failed for 2 minutes. Node may be off, or its Tailscale/overlay path is down (kubelet will follow). Check tailscale status from another node."
