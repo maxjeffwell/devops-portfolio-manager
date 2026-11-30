@@ -1,0 +1,16 @@
+apiVersion: v2
+appVersion: 3.11.0
+description: A Helm chart for Percona Monitoring and Management (PMM)
+home: https://github.com/percona/pmm
+icon: https://raw.githubusercontent.com/percona/pmm/v3/documentation/docs/assets/pmm-logo.png
+keywords:
+- PMM
+- Monitoring
+maintainers:
+- email: tibor.korocz@percona.com
+  name: tibi
+- email: alexander.demidoff@percona.com
+  name: alex
+name: pmm
+type: application
+version: 1.11.1

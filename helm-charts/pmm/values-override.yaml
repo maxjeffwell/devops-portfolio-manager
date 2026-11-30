@@ -35,6 +35,12 @@ pmmResources:
   limits:
     memory: 4Gi
 
+# Without a priority class PMM runs at priority 0 and is the first pod evicted
+# when m920s fills up (2026-11-29: a Velero test restore preempted it and it
+# landed on elitedesk). The upstream chart has no such value; it is a local
+# addition in templates/statefulset.yaml of the vendored chart in this folder.
+priorityClassName: monitoring
+
 # CPU-heavy workload: PREFER m920s, never hard-pin (memory rule).
 affinity:
   nodeAffinity:

@@ -3,9 +3,13 @@
 # as a sidecar in each mongod pod, enabled per cluster with spec.pmm in
 # k8s/psmdb/*.yaml).
 #
-# ONE PMM Server for the whole cluster (StatefulSet, 1 replica). Sources: the
-# upstream chart, this repo's values (helm-charts/pmm/values-override.yaml) and
-# k8s/pmm (admin-password ExternalSecret + tailnet-only Service).
+# ONE PMM Server for the whole cluster (StatefulSet, 1 replica). Sources: a
+# vendored copy of the upstream percona/pmm chart 1.11.1 in helm-charts/pmm
+# (vendored 2026-11-30 only to add priorityClassName, which upstream lacks; to
+# bump, re-copy the chart and re-add that block in templates/statefulset.yaml;
+# templates/secret*.yaml match .gitignore and need `git add -f`)
+# with values-override.yaml, and k8s/pmm (admin-password ExternalSecret +
+# tailnet-only Service).
 #
 # No resources-finalizer: deleting this Application must not delete the PVC
 # with PMM's history by accident.
@@ -19,16 +23,13 @@ metadata:
 spec:
   project: default
   sources:
-    - repoURL: https://percona.github.io/percona-helm-charts
-      chart: pmm
-      targetRevision: 1.11.1
+    - repoURL: https://github.com/maxjeffwell/devops-portfolio-manager.git
+      targetRevision: main
+      path: helm-charts/pmm
       helm:
         releaseName: pmm
         valueFiles:
-          - $values/helm-charts/pmm/values-override.yaml
-    - repoURL: https://github.com/maxjeffwell/devops-portfolio-manager.git
-      targetRevision: main
-      ref: values
+          - values-override.yaml
     - repoURL: https://github.com/maxjeffwell/devops-portfolio-manager.git
       targetRevision: main
       path: k8s/pmm
