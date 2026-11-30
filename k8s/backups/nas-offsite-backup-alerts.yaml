@@ -1,0 +1,85 @@
+# Alerts for the two NAS -> Backblaze B2 backup jobs (added 2026-11-30).
+#
+# Both jobs are plain cron + rclone scripts. Each records the time of its last
+# fully successful run as nas_offsite_backup_last_success_timestamp_seconds{host}:
+#   host="asustor"   written by the job itself
+#   host="synology"  written on the ASUSTOR by a small check that reads the
+#                    Synology job's newest log three times a day
+# The files sit in the textfile directory of the Alloy agent on the ASUSTOR.
+# That agent only pushes to Mimir, which evaluates no alert rules, so until now
+# a failed job was visible on the backup map but paged nobody (the ASUSTOR job
+# failed every night for a month in Oct-Nov 2026).
+#
+# The ScrapeConfig below makes the in-cluster Prometheus read the same agent
+# directly, keeping only the textfile metrics. A side effect: the ASUSTOR's
+# borg_fullcheck_* metrics now reach Prometheus too, so the existing
+# restic-nas-fullcheck rules cover that repository as intended.
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: ScrapeConfig
+metadata:
+  name: asustor-textfile
+  namespace: monitoring
+  labels:
+    release: prometheus
+spec:
+  jobName: asustor-textfile
+  metricsPath: /api/v0/component/prometheus.exporter.unix.host/metrics
+  scheme: HTTP
+  scrapeInterval: 60s
+  scrapeTimeout: 20s
+  staticConfigs:
+    - targets:
+        - 10.0.0.4:12345
+      # No `host` label here: the metric files carry their own host label.
+      labels:
+        source: asustor-alloy
+  metricRelabelings:
+    - sourceLabels: [__name__]
+      regex: (nas_offsite_backup|borg_fullcheck|node_textfile)_.*
+      action: keep
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: nas-offsite-backup
+  namespace: monitoring
+  labels:
+    app: nas-offsite-backup
+    release: prometheus
+    role: alert-rules
+spec:
+  groups:
+    - name: nas-offsite-backup
+      rules:
+        - alert: NasOffsiteBackupStale
+          # Daily jobs at 02:00. 36 h = one missed or failed night, with slack
+          # for a long upload and for the Synology check's 7-hour spacing.
+          expr: 'time() - max by (host) (nas_offsite_backup_last_success_timestamp_seconds) > 36 * 3600'
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $labels.host }} NAS has had no successful backup to Backblaze for {{ $value | humanizeDuration }}"
+            description: >-
+              The nightly rclone job on the {{ $labels.host }} NAS did not finish
+              cleanly. Read the job's newest dated log on that NAS: a folder
+              that failed is marked with a cross. Past causes: a lost rclone
+              config file, an expired or restricted B2 key.
+        - alert: NasOffsiteBackupMetricMissing
+          # Catches the monitoring path itself breaking (agent down, file gone),
+          # which would otherwise silence the alert above.
+          expr: |
+            absent(nas_offsite_backup_last_success_timestamp_seconds{host="asustor"})
+            or
+            absent(nas_offsite_backup_last_success_timestamp_seconds{host="synology"})
+          for: 2h
+          labels:
+            severity: warning
+          annotations:
+            summary: "no backup freshness metric from the {{ $labels.host }} NAS"
+            description: >-
+              Prometheus cannot read the last-success time of the
+              {{ $labels.host }} NAS backup to Backblaze, so a failed backup
+              would go unnoticed. Check the asustor-textfile scrape target and
+              the Alloy agent on the ASUSTOR; for the Synology also the
+              freshness check that runs on the ASUSTOR.
