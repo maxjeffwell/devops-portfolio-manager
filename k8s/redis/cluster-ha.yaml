@@ -24,7 +24,10 @@ spec:
       serviceVersion: "8.2.2"
       replicas: 2
       podUpdatePolicy: PreferInPlace
-      disableExporter: false
+      # 2026-12-01: true. KubeBlocks' own metrics sidecar (agamotto, :9121) was
+      # never scraped by anything; Redis is monitored by the redis_exporter in
+      # exporter.yaml instead, which also covers the sentinels.
+      disableExporter: true
       systemAccounts:
         - name: default
           disabled: false

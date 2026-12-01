@@ -88,13 +88,6 @@ spec:
               app.kubernetes.io/name: netbox
       ports:
         - { port: 6379, protocol: TCP }
-    # redis exporter sidecar -> Prometheus
-    - from:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: monitoring
-      ports:
-        - { port: 9121, protocol: TCP }
 ---
 # 2026-12-01: redis_exporter (k8s/redis/exporter.yaml) probes every member:
 # the data pods on 6379 and the sentinels on 26379. Sentinels admitted no

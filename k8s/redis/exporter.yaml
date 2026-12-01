@@ -1,7 +1,8 @@
 # 2026-12-01: redis_exporter for the KubeBlocks cluster `redis-ha`.
 #
-# Why: nothing scraped Redis at all. The data pods carry KubeBlocks' own metrics
-# sidecar (agamotto, :9121) but no monitor selected it, and the three sentinels
+# Why: nothing scraped Redis at all. The data pods carried KubeBlocks' own
+# metrics sidecar (agamotto, :9121) but no monitor selected it (switched off
+# the same day: disableExporter in cluster-ha.yaml), and the three sentinels
 # have no exporter. So a sentinel quorum loss (pods Running and Ready, but no
 # majority reachable) was invisible: only the generic KubePodNotReady alerts
 # covered Redis. Rules: prometheusrule.yaml in this directory.
