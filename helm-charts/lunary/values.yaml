@@ -29,7 +29,12 @@ serviceAccount:
   annotations: {}
   name: ""
 
-podAnnotations: {}
+# 2026-12-01: verified TLS to Patroni. LUNARY_DATABASE_URL now names
+# pg-ha.home.arpa (CoreDNS -> VIP 192.168.50.60; the name is in the server
+# certificates) with sslmode=verify-full; the CA comes from NODE_EXTRA_CA_CERTS
+# below. postgres.js cannot verify a certificate against an IP address.
+podAnnotations:
+  el-jefe.me/database: patroni-2026-12-01-verified-tls
 
 podSecurityContext: {}
 
