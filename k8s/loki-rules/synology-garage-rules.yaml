@@ -1,0 +1,61 @@
+# Loki ruler alerts on Garage's log from the Synology NAS (2026-11-30).
+#
+# Source: the Synology has no agent and keeps its journal in RAM for about two
+# hours. Its syslog-ng forwards Garage's lines (without the per-request lines
+# for metrics scrapes and health checks) to the Alloy syslog listener on the
+# ASUSTOR, UDP 1515; Alloy strips the colour codes and sets `level` from the
+# text. Stream: {source="synology", host="synology", app="garage"}.
+# Both ends are in the asustor-observability-stack repo (alloy/config.alloy,
+# synology/).
+#
+# Why these two: Garage on the five Linux nodes logged 0 ERROR and 2 WARN lines
+# in three days, so any error line is worth a look; and the forwarding is a
+# single file on the NAS that a DSM update can remove, which would otherwise
+# go unnoticed until the logs were needed.
+#
+# DEPLOY (Loki on the ASUSTOR at 10.0.0.4:3100; rules live in the ruler's
+# bucket, NOT read from disk). One group per POST, without the top-level
+# `groups:` key:
+#   python3 -c "import yaml,sys;print(yaml.safe_dump(yaml.safe_load(open(sys.argv[1]))['groups'][0]))" \
+#     k8s/loki-rules/synology-garage-rules.yaml \
+#   | curl -sf -X POST -H 'Content-Type: application/yaml' --data-binary @- \
+#       http://10.0.0.4:3100/loki/api/v1/rules/garage
+# Check:  curl -s http://10.0.0.4:3100/loki/api/v1/rules/garage
+# Remove: curl -X DELETE http://10.0.0.4:3100/loki/api/v1/rules/garage/synology-garage-logs
+groups:
+  - name: synology-garage-logs
+    interval: 1m
+    rules:
+      - alert: SynologyGarageLogErrors
+        expr: |
+          sum(count_over_time({source="synology", app="garage", level="error"}[15m])) > 0
+        for: 0m
+        labels:
+          severity: warning
+          component: garage
+        annotations:
+          summary: "Garage on the Synology NAS logged {{ $value }} error line(s) in 15 minutes"
+          description: >-
+            Read them in Grafana (Loki):
+            {source="synology", app="garage", level="error"}.
+            Then check the node from any Garage host: `garage status`,
+            and on the Synology node `garage stats`, `garage worker list -e`
+            and `garage block list-errors`.
+      - alert: SynologyGarageLogsMissing
+        # Garage logs at least one S3 request a minute here (Velero validates
+        # its storage location on this node), so six silent hours means the
+        # path is broken, not that Garage is quiet.
+        expr: |
+          absent_over_time({source="synology", app="garage"}[6h])
+        for: 30m
+        labels:
+          severity: warning
+          component: garage
+        annotations:
+          summary: "No Garage log lines from the Synology NAS for over 6 hours"
+          description: >-
+            Either Garage on the Synology is down (other Garage alerts will say
+            so), or log forwarding stopped: the syslog-ng file on the NAS may
+            be gone after a DSM update, or the Alloy syslog listener on the
+            ASUSTOR (UDP 1515) is not running. Re-install steps are in the
+            asustor-observability-stack repo under synology/.
