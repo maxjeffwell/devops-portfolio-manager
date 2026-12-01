@@ -1,0 +1,103 @@
+{{- if .Values.alloy.enabled }}
+# Traefik access logs -> Loki, with the visitor's country, city and coordinates
+# attached. A collector of its own because the GeoIP stage needs a database that
+# only the edge node has; see the note in alloy-config.yaml.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: alloy-edge-traffic-config
+  namespace: {{ .Release.Namespace }}
+data:
+  config.alloy: |
+    // Traefik runs 2 replicas, each writing its own
+    // /var/log/traefik/<pod>/access.log (hostPath, subPathExpr). Glob the
+    // per-pod directories, same as crowdsec's acquis.yaml.
+    local.file_match "traefik_access_log" {
+      path_targets = [{ "__path__" = "/var/log/traefik/*/access.log" }]
+      sync_period  = "5s"
+    }
+
+    loki.source.file "traefik_access_log" {
+      targets    = local.file_match.traefik_access_log.targets
+      forward_to = [loki.process.traefik.receiver]
+      // A file with no saved position is read from its end, not its start:
+      // when this collector took over from the shared one on 2026-12-01 the
+      // day's log was already in Loki, and re-sending it would have doubled it.
+      tail_from_end = true
+    }
+
+    loki.process "traefik" {
+      // Traefik writes JSON (--accesslog.format=json, headers dropped). Fields:
+      // ClientHost, RequestMethod, RequestPath, RequestHost, DownstreamStatus,
+      // RouterName, entryPointName, Duration, time (RFC3339), ...
+      stage.json {
+        expressions = {
+          status     = "DownstreamStatus",
+          method     = "RequestMethod",
+          router     = "RouterName",
+          path       = "RequestPath",
+          host       = "RequestHost",
+          client     = "ClientHost",
+          entrypoint = "entryPointName",
+          ts         = "time",
+        }
+      }
+
+      stage.timestamp {
+        source = "ts"
+        format = "RFC3339"
+      }
+
+      // Where the request came from. Looks the client address up in the
+      // GeoLite2 City database that geoipupdate keeps current on this node
+      // (/usr/share/GeoIP, Wed + Sat). Private and unknown addresses simply
+      // get no geoip_* values.
+      stage.geoip {
+        source  = "client"
+        db      = "/usr/share/GeoIP/GeoLite2-City.mmdb"
+        db_type = "city"
+      }
+
+      // Promote only BOUNDED fields to stream labels. path/host/client are
+      // unbounded and previously exhausted Loki's 10k global stream cap
+      // (blocking stream creation for every other pipeline); they go to
+      // structured metadata instead and stay queryable as `| path="..."`.
+      stage.labels {
+        values = {
+          status     = "",
+          method     = "",
+          router     = "",
+          entrypoint = "",
+        }
+      }
+
+      stage.structured_metadata {
+        values = {
+          path   = "",
+          host   = "",
+          client = "",
+          // Cities and coordinates are unbounded too: structured metadata,
+          // queried as `| geoip_country_name != ""`, never labels.
+          geoip_country_code       = "",
+          geoip_country_name       = "",
+          geoip_city_name          = "",
+          geoip_location_latitude  = "",
+          geoip_location_longitude = "",
+        }
+      }
+
+      // Static label to identify these as traefik access logs
+      stage.static_labels {
+        values = { job = "traefik-access-log", source = "traefik" }
+      }
+
+      forward_to = [loki.write.default.receiver]
+    }
+
+    // Push logs to Loki on ASUSTOR (centralized log aggregation over WireGuard)
+    loki.write "default" {
+      endpoint {
+        url = "http://10.0.0.4:3100/loki/api/v1/push"
+      }
+    }
+{{- end }}

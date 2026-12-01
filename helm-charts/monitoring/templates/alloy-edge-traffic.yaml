@@ -1,0 +1,90 @@
+{{- if .Values.alloy.enabled }}
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: alloy-edge-traffic
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: alloy-edge-traffic
+    app.kubernetes.io/instance: {{ .Release.Name }}
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: alloy-edge-traffic
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: alloy-edge-traffic
+        app.kubernetes.io/instance: {{ .Release.Name }}
+      annotations:
+        # Restart on a config change: there is no reloader sidecar here.
+        checksum/config: {{ include (print $.Template.BasePath "/alloy-edge-traffic-config.yaml") . | sha256sum }}
+    spec:
+      # Only where Traefik writes its access log and geoipupdate keeps the
+      # database: the edge node.
+      nodeSelector:
+        role: edge
+      priorityClassName: monitoring
+      automountServiceAccountToken: false
+      containers:
+        - name: alloy
+          image: docker.io/grafana/alloy:{{ .Values.alloy.image.tag }}
+          args:
+            - run
+            - /etc/alloy/config.alloy
+            - --storage.path=/var/lib/alloy
+            - --server.http.listen-addr=0.0.0.0:12345
+          ports:
+            - name: http-metrics
+              containerPort: 12345
+          readinessProbe:
+            httpGet:
+              path: /-/ready
+              port: http-metrics
+            initialDelaySeconds: 5
+            timeoutSeconds: 3
+          resources:
+            requests:
+              cpu: 20m
+              memory: 128Mi
+            limits:
+              memory: 384Mi
+          securityContext:
+            # root only so it can keep its read positions in a root-owned
+            # hostPath; no capabilities and nothing else writable.
+            runAsUser: 0
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: config
+              mountPath: /etc/alloy
+            - name: traefik-logs
+              mountPath: /var/log/traefik
+              readOnly: true
+            - name: geoip
+              mountPath: /usr/share/GeoIP
+              readOnly: true
+            - name: storage
+              mountPath: /var/lib/alloy
+      volumes:
+        - name: config
+          configMap:
+            name: alloy-edge-traffic-config
+        - name: traefik-logs
+          hostPath:
+            path: /var/log/traefik
+            type: Directory
+        - name: geoip
+          hostPath:
+            path: /usr/share/GeoIP
+            type: Directory
+        # Read positions survive a pod restart, so lines are neither lost nor
+        # sent twice.
+        - name: storage
+          hostPath:
+            path: /var/lib/alloy-edge-traffic
+            type: DirectoryOrCreate
+{{- end }}

@@ -35,7 +35,7 @@ data:
                     "textConfig": { "fontSize": 12, "offsetX": 0, "offsetY": 0 }
                   }
                 },
-                "location": { "mode": "coords" },
+                "location": { "mode": "coords", "latitude": "geoip_location_latitude", "longitude": "geoip_location_longitude" },
                 "name": "Visitors",
                 "type": "markers"
               }
@@ -46,15 +46,23 @@ data:
           "targets": [
             {
               "datasource": { "type": "loki", "uid": "loki" },
-              "expr": "sum by (geoip_city_name, geoip_country_name) (count_over_time({job=\"traefik-access-log\", geoip_city_name!=\"\"} [$__interval]))",
-              "legendFormat": "{{ "{{" }}geoip_city_name{{ "}}" }}, {{ "{{" }}geoip_country_name{{ "}}" }}",
+              "expr": "topk(400, sum by (geoip_country_name, geoip_city_name, geoip_location_latitude, geoip_location_longitude) (count_over_time({job=\"traefik-access-log\"} | geoip_location_latitude != \"\" [$__range])))",
+              "queryType": "instant",
               "refId": "A"
             }
           ],
           "transformations": [
+            { "id": "labelsToFields", "options": { "mode": "columns" } },
+            { "id": "merge", "options": {} },
             {
-              "id": "reduce",
-              "options": { "reducers": ["sum"] }
+              "id": "convertFieldType",
+              "options": {
+                "conversions": [
+                  { "targetField": "geoip_location_latitude", "destinationType": "number" },
+                  { "targetField": "geoip_location_longitude", "destinationType": "number" }
+                ],
+                "fields": {}
+              }
             }
           ]
         },
@@ -84,7 +92,7 @@ data:
           "targets": [
             {
               "datasource": { "type": "loki", "uid": "loki" },
-              "expr": "topk(15, sum by (geoip_country_name) (count_over_time({job=\"traefik-access-log\", geoip_country_name!=\"\"} [$__interval])))",
+              "expr": "topk(15, sum by (geoip_country_name) (count_over_time({job=\"traefik-access-log\"} | geoip_country_name != \"\" [$__interval])))",
               "legendFormat": "{{ "{{" }}geoip_country_name{{ "}}" }}",
               "refId": "A"
             }
@@ -275,7 +283,7 @@ data:
           "targets": [
             {
               "datasource": { "type": "loki", "uid": "loki" },
-              "expr": "topk(30, sum by (geoip_city_name, geoip_country_name) (count_over_time({job=\"traefik-access-log\", geoip_city_name!=\"\"} [$__interval])))",
+              "expr": "topk(30, sum by (geoip_city_name, geoip_country_name) (count_over_time({job=\"traefik-access-log\"} | geoip_city_name != \"\" [$__interval])))",
               "legendFormat": "{{ "{{" }}geoip_city_name{{ "}}" }} ({{ "{{" }}geoip_country_name{{ "}}" }})",
               "refId": "A"
             }
@@ -300,6 +308,6 @@ data:
       "timezone": "utc",
       "title": "Traffic Analytics",
       "uid": "traffic-analytics",
-      "version": 1
+      "version": 2
     }
 {{- end }}
