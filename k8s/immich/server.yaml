@@ -1,6 +1,8 @@
 # Immich server (API + microservices in one process, the v2+/v3 default).
-# Postgres = CNPG cluster `cnpg-immich` in this namespace (VectorChord
-# image), credentials from the CNPG-generated app secret. /data = NFS library on
+# Postgres = native Patroni HA cluster since 2026-11-30 (HAProxy VIP
+# 192.168.50.60:5000, db/role `immich`, VectorChord 1.1.1 installed on the three
+# hosts), URL from secret immich-db (Doppler IMMICH_PG_HA_DATABASE_URL). The old
+# CNPG cluster `cnpg-immich` stays read-only for a week as rollback. /data = NFS library on
 # the ASUSTOR. Pinned to elitedesk so the DB nexus, ML GPU and server share a node.
 apiVersion: apps/v1
 kind: Deployment
@@ -70,17 +72,15 @@ spec:
             # reads the real client address from X-Forwarded-For for its login
             # log lines and the per-device session list instead of Traefik's pod IP.
             - { name: IMMICH_TRUSTED_PROXIES, value: "10.42.6.0/24" }
-            - { name: DB_HOSTNAME, value: cnpg-immich-rw }
-            - { name: DB_PORT, value: "5432" }
+            # 2026-11-30: database moved to Patroni. DB_URL replaces DB_HOSTNAME /
+            # DB_PORT / DB_USERNAME / DB_PASSWORD / DB_DATABASE_NAME (Immich ignores
+            # those when DB_URL is set). The URL ends in
+            # ?sslmode=require&uselibpqcompat=true: TLS required, server cert not
+            # verified. The `immich` role there is NOT a superuser; the extensions
+            # were pre-created by the superuser.
+            - name: DB_URL
+              valueFrom: { secretKeyRef: { name: immich-db, key: DB_URL } }
             - { name: DB_VECTOR_EXTENSION, value: vectorchord }
-            - name: DB_USERNAME
-              valueFrom: { secretKeyRef: { name: cnpg-immich-app, key: username } }
-            - name: DB_PASSWORD
-              valueFrom: { secretKeyRef: { name: cnpg-immich-app, key: password } }
-            # 2026-09-16: the database was RESTORED from the ASUSTOR Immich's pg_dumpall,
-            # which names it `immichdb` (owner immichpguser). The CNPG-created `immich`
-            # database is now unused; the `immich` role is SUPERUSER so it reads immichdb.
-            - { name: DB_DATABASE_NAME, value: immichdb }
             - { name: REDIS_HOSTNAME, value: immich-redis }
             - { name: REDIS_PORT, value: "6379" }
             - { name: IMMICH_MACHINE_LEARNING_URL, value: http://immich-ml:3003 }
