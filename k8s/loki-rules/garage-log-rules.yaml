@@ -1,11 +1,15 @@
-# Loki ruler alerts on Garage's own log, for all six storage nodes that run it
-# as a host service (2026-11-30).
+# Loki ruler alerts on Garage's own log, for all seven storage nodes
+# (2026-11-30).
 #
-# Two paths bring the lines in, with different labels:
+# Three paths bring the lines in:
 #   five Linux nodes  the cluster's Alloy tails each node's journal:
 #                     {job="systemd-journal", unit="garage.service", node=...}
 #                     (helm-charts/monitoring/templates/alloy-config.yaml)
-#   Synology NAS      described below: {source="synology", app="garage"}
+#   Synology NAS      syslog-ng forwards to Alloy on the ASUSTOR, described
+#                     below: {source="synology", host="synology", app="garage"}
+#   ASUSTOR NAS       Garage is a Docker container there; Alloy on the NAS reads
+#                     its output through the Docker socket:
+#                     {source="asustor", host="asustor", app="garage"}
 # On both paths Alloy strips Garage's colour codes, sets `level` from the level
 # in the text, and drops the per-request lines for metrics scrapes and health
 # checks.
@@ -19,10 +23,16 @@
 # Both ends are in the asustor-observability-stack repo (alloy/config.alloy,
 # synology/).
 #
-# Why these two: Garage on the five Linux nodes logged 0 ERROR and 2 WARN lines
-# in three days, so any error line is worth a look; and the forwarding is a
-# single file on the NAS that a DSM update can remove, which would otherwise
-# go unnoticed until the logs were needed.
+# Why: Garage on the five Linux nodes logged 0 ERROR and 2 WARN lines in three
+# quiet days, so sustained errors are worth a message; and the Synology's
+# forwarding is a single file on the NAS that a DSM update can remove, which
+# would otherwise go unnoticed until the logs were needed.
+#
+# SUSTAINED, not any: restarting one Garage node makes every node log a burst of
+# errors for a few seconds (lost peer, resync retries). The first version of
+# these rules fired on any error line and so fired for six nodes when the
+# ASUSTOR's container was recreated on 2026-12-01 03:11 UTC. The error rules now
+# need error lines in every 5-minute window for 10 minutes running.
 #
 # DEPLOY (Loki on the ASUSTOR at 10.0.0.4:3100; rules live in the ruler's
 # bucket, NOT read from disk). One group per POST, without the top-level
@@ -43,48 +53,51 @@ groups:
         # ingestion alerts already watch, and a stopped Garage shows up as
         # GarageNodeScrapeDown.
         expr: |
-          sum by (node) (count_over_time({job="systemd-journal", unit="garage.service", level="error"}[15m])) > 0
-        for: 0m
+          sum by (node) (count_over_time({job="systemd-journal", unit="garage.service", level="error"}[5m])) > 0
+        for: 10m
         labels:
           severity: warning
           component: garage
         annotations:
-          summary: "Garage on {{ $labels.node }} logged {{ $value }} error line(s) in 15 minutes"
+          summary: "Garage on {{ $labels.node }} has been logging errors for 10 minutes ({{ $value }} in the last 5)"
           description: >-
             Read them in Grafana (Loki):
             {unit="garage.service", node="{{ $labels.node }}", level="error"}.
             Then on that node: `garage status`, `garage stats`,
             `garage worker list -e` and `garage block list-errors`.
-      - alert: SynologyGarageLogErrors
+      - alert: NasGarageLogErrors
+        # The Synology and the ASUSTOR, reported per NAS.
         expr: |
-          sum(count_over_time({source="synology", app="garage", level="error"}[15m])) > 0
-        for: 0m
+          sum by (host) (count_over_time({app="garage", source=~"synology|asustor", level="error"}[5m])) > 0
+        for: 10m
         labels:
           severity: warning
           component: garage
         annotations:
-          summary: "Garage on the Synology NAS logged {{ $value }} error line(s) in 15 minutes"
+          summary: "Garage on the {{ $labels.host }} NAS has been logging errors for 10 minutes ({{ $value }} in the last 5)"
           description: >-
             Read them in Grafana (Loki):
-            {source="synology", app="garage", level="error"}.
+            {app="garage", host="{{ $labels.host }}", level="error"}.
             Then check the node from any Garage host: `garage status`,
-            and on the Synology node `garage stats`, `garage worker list -e`
+            and on that node `garage stats`, `garage worker list -e`
             and `garage block list-errors`.
-      - alert: SynologyGarageLogsMissing
-        # Garage logs at least one S3 request a minute here (Velero validates
-        # its storage location on this node), so six silent hours means the
-        # path is broken, not that Garage is quiet.
+      - alert: NasGarageLogsMissing
+        # Both NAS units log at least one S3 request a minute, so six silent
+        # hours means the path is broken, not that Garage is quiet.
         expr: |
           absent_over_time({source="synology", app="garage"}[6h])
+          or
+          absent_over_time({source="asustor", app="garage"}[6h])
         for: 30m
         labels:
           severity: warning
           component: garage
         annotations:
-          summary: "No Garage log lines from the Synology NAS for over 6 hours"
+          summary: "No Garage log lines from the {{ $labels.source }} NAS for over 6 hours"
           description: >-
-            Either Garage on the Synology is down (other Garage alerts will say
-            so), or log forwarding stopped: the syslog-ng file on the NAS may
+            Either Garage on that NAS is down (other Garage alerts will say so)
+            or its log path stopped. Synology: the syslog-ng file on the NAS may
             be gone after a DSM update, or the Alloy syslog listener on the
-            ASUSTOR (UDP 1515) is not running. Re-install steps are in the
-            asustor-observability-stack repo under synology/.
+            ASUSTOR (UDP 1515) is not running. ASUSTOR: Alloy there reads the
+            Garage container through the Docker socket. Both are described in
+            the asustor-observability-stack repo.
