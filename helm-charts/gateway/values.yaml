@@ -20,7 +20,7 @@ pdb:
 image:
   server:
     repository: maxjeffwell/graphql-gateway
-    tag: 20261201-064057-144bfa4
+    tag: 20261201-070502-d121276
     pullPolicy: Always
 
 service:
