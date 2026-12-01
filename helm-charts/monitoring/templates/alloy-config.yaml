@@ -195,8 +195,43 @@ data:
     loki.source.journal "systemd" {
       path          = "/var/log/journal"
       relabel_rules = loki.relabel.journal.rules
-      forward_to    = [loki.write.default.receiver]
+      forward_to    = [loki.process.journal.receiver]
       labels        = { job = "systemd-journal" }
+    }
+
+    // Garage (a host service on five nodes) writes terminal colour codes into
+    // its log and its own level (INFO, WARN, ERROR) into the text. Strip the
+    // codes and set `level` from the text, so
+    // {unit="garage.service", level="error"} means what it says; the Synology's
+    // Garage lines get the same treatment on the ASUSTOR (2026-11-30).
+    // The per-request lines for metrics scrapes and health checks are dropped:
+    // several collectors scrape every node every 30 s and the lines say nothing.
+    // Scoped to the Garage unit; every other unit passes through untouched.
+    loki.process "journal" {
+      stage.match {
+        selector = "{unit=\"garage.service\"}"
+
+        stage.drop {
+          expression          = "GET /(metrics|health)"
+          drop_counter_reason = "garage_scrape_request_noise"
+        }
+        stage.replace {
+          expression = "(\\x1b\\[[0-9;]*m)"
+          replace    = ""
+        }
+        stage.regex {
+          expression = "^\\S+\\s+(?P<lvl>TRACE|DEBUG|INFO|WARN|ERROR)\\s"
+        }
+        stage.template {
+          source   = "lvl"
+          template = {{ `"{{ ToLower .Value }}"` }}
+        }
+        stage.labels {
+          values = { level = "lvl" }
+        }
+      }
+
+      forward_to = [loki.write.default.receiver]
     }
 
     // --- Kubernetes Events (2026-11-28) ---
