@@ -30,7 +30,7 @@ data:
                     "color": { "fixed": "dark-green" },
                     "opacity": 0.6,
                     "rotation": { "fixed": 0 },
-                    "size": { "field": "Value", "max": 15, "min": 3 },
+                    "size": { "field": "Requests", "fixed": 6, "max": 18, "min": 4 },
                     "symbol": { "fixed": "img/icons/marker/circle.svg" },
                     "textConfig": { "fontSize": 12, "offsetX": 0, "offsetY": 0 }
                   }
@@ -54,6 +54,7 @@ data:
           "transformations": [
             { "id": "labelsToFields", "options": { "mode": "columns" } },
             { "id": "merge", "options": {} },
+            { "id": "renameByRegex", "options": { "regex": "^Value.*$", "renamePattern": "Requests" } },
             {
               "id": "convertFieldType",
               "options": {
@@ -308,6 +309,6 @@ data:
       "timezone": "utc",
       "title": "Traffic Analytics",
       "uid": "traffic-analytics",
-      "version": 2
+      "version": 3
     }
 {{- end }}
