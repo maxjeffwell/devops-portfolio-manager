@@ -1,0 +1,124 @@
+# Redis HA alerts (2026-12-01). Before this nothing alerted on Redis beyond the
+# generic pod alerts, which cannot see the failure sentinel exists for: all
+# pods Ready, but no majority of sentinels able to agree, so no failover.
+#
+# Source: redis_exporter (exporter.yaml), jobs `redis-ha` (the two data pods)
+# and `redis-ha-sentinel` (the three sentinels). `instance` is the pod name.
+# Every sentinel reports its own view, so "how many sentinels say X" is a count
+# over instances.
+#
+#   redis_up                                0 = the exporter could not log in to that member
+#   redis_sentinel_master_ckquorum_status   SENTINEL CKQUORUM: 1 = this sentinel can reach
+#                                           the quorum AND the majority needed to fail over
+#   redis_sentinel_master_ok_sentinels      sentinels this one sees as up, itself included (3)
+#   redis_sentinel_master_status            1 = this sentinel sees the master as ok
+#
+# Quorum is 2 of 3. Timings as read from SENTINEL MASTER (set by the KubeBlocks
+# component definition): a master is declared down after 20 s and a failover
+# may take 60 s, so "for" on the master alerts is longer than one failover.
+#
+# With the exporter itself down every series here disappears and the quorum
+# alerts go silent rather than fire; RedisHAMonitoringDown covers that.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: redis-ha
+  namespace: default
+  labels:
+    app.kubernetes.io/name: redis-ha
+    release: prometheus
+spec:
+  groups:
+    - name: redis-ha.sentinel
+      rules:
+        - alert: RedisSentinelQuorumLost
+          expr: |
+            (sum(redis_up{job="redis-ha-sentinel"}) < 2)
+            or
+            (count(redis_sentinel_master_ckquorum_status{job="redis-ha-sentinel"} == 0) >= 2)
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Redis HA: fewer than 2 of 3 sentinels can reach quorum, automatic failover is not possible"
+            description: "If the master fails now, nothing promotes the replica. Check the sentinel pods and the network between the three servers: `kubectl get pods -n default -l apps.kubeblocks.io/component-name=redis-sentinel -o wide`, then `SENTINEL CKQUORUM redis-ha-redis` on one of them. If all three pods look fine, check that the exporter itself can reach them (pod redis-ha-exporter)."
+        - alert: RedisSentinelQuorumAtRisk
+          expr: |
+            (min(redis_sentinel_master_ok_sentinels{job="redis-ha-sentinel"}) < 3)
+            or
+            (count(redis_up{job="redis-ha-sentinel"} == 0) == 1)
+            or
+            (count(redis_sentinel_master_ckquorum_status{job="redis-ha-sentinel"} == 0) == 1)
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Redis HA: one sentinel is down or cannot see the others, quorum holds with no spare"
+            description: "Two sentinels still agree, so failover works, but losing one more stops it. Find the odd one out: `redis_sentinel_master_ok_sentinels` and `redis_up{job=\"redis-ha-sentinel\"}` by instance."
+        - alert: RedisSentinelMasterDown
+          expr: count by (master_name) (redis_sentinel_master_status{job="redis-ha-sentinel"} == 0) >= 2
+          for: 3m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Redis HA: sentinels have seen master {{ $labels.master_name }} down for 3 minutes without a completed failover"
+            description: "A failover should finish within about 80 s (20 s to declare the master down, 60 s failover timeout). Check `SENTINEL MASTER redis-ha-redis` for flags, and whether the replica is reachable and in sync."
+        - alert: RedisSentinelsDisagreeOnMaster
+          expr: count(count by (master_address) (redis_sentinel_master_status{job="redis-ha-sentinel"})) > 1
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Redis HA: the sentinels name different masters"
+            description: "Split view: clients that ask different sentinels are sent to different pods and may both be written to. Compare `redis_sentinel_master_status` by instance and master_address, and `ROLE` on both data pods."
+        - alert: RedisSentinelTilt
+          expr: redis_sentinel_tilt{job="redis-ha-sentinel"} == 1
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Redis sentinel {{ $labels.instance }} is in TILT mode"
+            description: "The sentinel saw its clock jump or its own loop stall and has stopped acting on failures until it settles. Usually a starved or frozen node; check that server's load and clock."
+    - name: redis-ha.data
+      rules:
+        - alert: RedisHAMasterCount
+          # Guarded by `up`: with the exporter down there are no series, and
+          # that is RedisHAMonitoringDown's job, not a missing master.
+          expr: |
+            ((count(redis_instance_info{job="redis-ha", role="master"}) or vector(0)) != 1)
+            and on() (sum(up{job="redis-ha"}) > 0)
+          for: 3m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Redis HA: {{ $value }} data pods report role master (expected exactly 1)"
+            description: "0 = no pod accepts writes; 2 = split brain. Check `ROLE` on redis-ha-redis-0 and -1 and what the sentinels say (`SENTINEL MASTER redis-ha-redis`)."
+        - alert: RedisHAReplicaNotReplicating
+          expr: |
+            (redis_master_link_up{job="redis-ha"} == 0)
+            or
+            (sum(redis_connected_slaves{job="redis-ha"}) < 1)
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Redis HA: the replica is not connected to the master"
+            description: "The master runs alone: a failover now would promote a stale replica or none. Check `INFO replication` on both data pods."
+        - alert: RedisHAInstanceDown
+          expr: redis_up{job="redis-ha"} == 0
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Redis data pod {{ $labels.instance }} does not answer the exporter"
+            description: "Either the pod is down or the exporter cannot log in. If the pod is Ready, check the exporter log (pod redis-ha-exporter): a changed account password needs an exporter restart."
+    - name: redis-ha.monitoring
+      rules:
+        - alert: RedisHAMonitoringDown
+          expr: (sum(up{job=~"redis-ha|redis-ha-sentinel"}) or vector(0)) == 0
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Redis HA is not being monitored: the exporter does not answer Prometheus"
+            description: "Every Redis and sentinel alert is silent while this fires. Check pod redis-ha-exporter in namespace default and its NetworkPolicies (allow-redis-ha-exporter, allow-redis-ha-exporter-self)."

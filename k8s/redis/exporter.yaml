@@ -11,11 +11,17 @@
 # sentinel reports its OWN view of the master and of the other sentinels. Going
 # through the sentinel Service instead would hit a random sentinel per scrape.
 #
-# Two containers because the two components have different passwords
-# (KubeBlocks account secrets); each container holds one and probes one kind.
-#   :9121  redis     -> the two data pods    (6379)
-#   :9122  sentinel  -> the three sentinels  (26379)
-# Both log in as `default`, the only account KubeBlocks creates for clients.
+# Credentials. In multi-target mode the caller names the target, so an exporter
+# holding one default password would send it to ANY address it is asked to
+# probe (and the namespace-wide allow-redis-external policy lets every pod here
+# reach 0.0.0.0/0:6379). So there is no default password: an init container
+# writes a password file that maps exactly the five member URIs to their
+# passwords, and a target that is not in the file gets none. The two components
+# have different passwords (KubeBlocks account secrets); both accounts are
+# `default`, the only one KubeBlocks creates for clients, so no user is set
+# (setting one would change the file's keys to redis://user@host:port).
+# The file is built at pod start: after a password change, restart this pod.
+# Callers are limited to the Prometheus pods by NetworkPolicy as well.
 #
 # NetworkPolicies: k8s/network-policies/redis-ha.yaml (allow-redis-ha-exporter*).
 # NOT labelled app.kubernetes.io/instance=redis-ha on purpose: that label is the
@@ -51,47 +57,61 @@ spec:
         runAsUser: 59000
         runAsGroup: 59000
         seccompProfile: { type: RuntimeDefault }
-      containers:
-        - name: redis
-          image: docker.io/oliver006/redis_exporter:v1.99.0
-          args:
-            - --web.listen-address=:9121
-            # No default target: this exporter only answers /scrape?target=.
-            - --redis.addr=
+      volumes:
+        - name: passwords
+          emptyDir: { medium: Memory, sizeLimit: 1Mi }
+      initContainers:
+        - name: password-file
+          image: busybox:1.37
+          command:
+            - sh
+            - -ec
+            - |
+              umask 077
+              esc() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
+              data="redis-ha-redis-headless.default.svc.cluster.local:6379"
+              sent="redis-ha-redis-sentinel-headless.default.svc.cluster.local:26379"
+              {
+                printf '{\n'
+                for i in 0 1; do
+                  printf '  "redis://redis-ha-redis-%s.%s": "%s",\n' "$i" "$data" "$(esc "$REDIS_PW")"
+                done
+                for i in 0 1; do
+                  printf '  "redis://redis-ha-redis-sentinel-%s.%s": "%s",\n' "$i" "$sent" "$(esc "$SENTINEL_PW")"
+                done
+                printf '  "redis://redis-ha-redis-sentinel-2.%s": "%s"\n}\n' "$sent" "$(esc "$SENTINEL_PW")"
+              } > /passwords/passwords.json
           env:
-            - name: REDIS_USER
-              valueFrom: { secretKeyRef: { name: redis-ha-redis-account-default, key: username } }
-            - name: REDIS_PASSWORD
+            - name: REDIS_PW
               valueFrom: { secretKeyRef: { name: redis-ha-redis-account-default, key: password } }
-          ports:
-            - { name: redis, containerPort: 9121 }
-          readinessProbe:
-            httpGet: { path: /health, port: redis }
-          livenessProbe:
-            httpGet: { path: /health, port: redis }
+            - name: SENTINEL_PW
+              valueFrom: { secretKeyRef: { name: redis-ha-redis-sentinel-account-default, key: password } }
+          volumeMounts:
+            - { name: passwords, mountPath: /passwords }
           resources:
-            requests: { cpu: 10m, memory: 24Mi }
-            limits: { memory: 64Mi }
+            requests: { cpu: 10m, memory: 8Mi }
+            limits: { memory: 32Mi }
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
             capabilities: { drop: ["ALL"] }
-        - name: sentinel
+      containers:
+        - name: exporter
           image: docker.io/oliver006/redis_exporter:v1.99.0
           args:
-            - --web.listen-address=:9122
+            - --web.listen-address=:9121
+            # No default target and no default password: this exporter only
+            # answers /scrape?target=, with the password the file has for it.
             - --redis.addr=
-          env:
-            - name: REDIS_USER
-              valueFrom: { secretKeyRef: { name: redis-ha-redis-sentinel-account-default, key: username } }
-            - name: REDIS_PASSWORD
-              valueFrom: { secretKeyRef: { name: redis-ha-redis-sentinel-account-default, key: password } }
+            - --redis.password-file=/passwords/passwords.json
           ports:
-            - { name: sentinel, containerPort: 9122 }
+            - { name: metrics, containerPort: 9121 }
           readinessProbe:
-            httpGet: { path: /health, port: sentinel }
+            httpGet: { path: /health, port: metrics }
           livenessProbe:
-            httpGet: { path: /health, port: sentinel }
+            httpGet: { path: /health, port: metrics }
+          volumeMounts:
+            - { name: passwords, mountPath: /passwords, readOnly: true }
           resources:
             requests: { cpu: 10m, memory: 24Mi }
             limits: { memory: 64Mi }
@@ -111,8 +131,7 @@ spec:
   selector:
     app: redis-ha-exporter
   ports:
-    - { name: redis, port: 9121, targetPort: redis }
-    - { name: sentinel, port: 9122, targetPort: sentinel }
+    - { name: metrics, port: 9121, targetPort: metrics }
 ---
 # The usual multi-target relabelling: the listed address becomes the `target`
 # parameter, and the scrape itself goes to the exporter. `instance` is the pod
@@ -172,4 +191,4 @@ spec:
       regex: '([^.]+)\..*'
       targetLabel: instance
     - targetLabel: __address__
-      replacement: redis-ha-exporter.default.svc.cluster.local:9122
+      replacement: redis-ha-exporter.default.svc.cluster.local:9121

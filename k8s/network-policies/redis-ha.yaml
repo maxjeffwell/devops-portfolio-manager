@@ -118,8 +118,11 @@ spec:
         - { port: 6379, protocol: TCP }
         - { port: 26379, protocol: TCP }
 ---
-# The exporter itself: out to the members only (DNS comes from the
-# namespace-wide allow-dns), in from Prometheus only.
+# The exporter itself: in from the Prometheus pods only (not the whole
+# monitoring namespace: whoever can call /scrape chooses what it probes).
+# Egress here adds the members; the namespace-wide policies (allow-dns,
+# allow-redis-external, ...) also select this pod, which is why the exporter
+# holds passwords for the five member addresses only.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -135,9 +138,11 @@ spec:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: monitoring
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: prometheus
       ports:
         - { port: 9121, protocol: TCP }
-        - { port: 9122, protocol: TCP }
   egress:
     - to:
         - podSelector:
