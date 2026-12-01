@@ -27,16 +27,18 @@ data:
                 "config": {
                   "showLegend": true,
                   "style": {
-                    "color": { "fixed": "dark-green" },
-                    "opacity": 0.6,
-                    "rotation": { "fixed": 0 },
-                    "size": { "field": "Requests", "fixed": 6, "max": 18, "min": 4 },
-                    "symbol": { "fixed": "img/icons/marker/circle.svg" },
+                    "color": { "fixed": "orange" },
+                    "opacity": 0.8,
+                    "rotation": { "fixed": 0, "max": 360, "min": -360, "mode": "mod" },
+                    "size": { "field": "Requests", "fixed": 8, "max": 22, "min": 7 },
+                    "symbol": { "fixed": "img/icons/marker/circle.svg", "mode": "fixed" },
+                    "symbolAlign": { "horizontal": "center", "vertical": "center" },
                     "textConfig": { "fontSize": 12, "offsetX": 0, "offsetY": 0 }
                   }
                 },
-                "location": { "mode": "coords", "latitude": "geoip_location_latitude", "longitude": "geoip_location_longitude" },
+                "location": { "mode": "coords", "latitude": "latitude", "longitude": "longitude" },
                 "name": "Visitors",
+                "tooltip": true,
                 "type": "markers"
               }
             ],
@@ -56,11 +58,23 @@ data:
             { "id": "merge", "options": {} },
             { "id": "renameByRegex", "options": { "regex": "^Value.*$", "renamePattern": "Requests" } },
             {
+              "id": "organize",
+              "options": {
+                "excludeByName": { "Time": true },
+                "renameByName": {
+                  "geoip_location_latitude": "latitude",
+                  "geoip_location_longitude": "longitude",
+                  "geoip_city_name": "City",
+                  "geoip_country_name": "Country"
+                }
+              }
+            },
+            {
               "id": "convertFieldType",
               "options": {
                 "conversions": [
-                  { "targetField": "geoip_location_latitude", "destinationType": "number" },
-                  { "targetField": "geoip_location_longitude", "destinationType": "number" }
+                  { "targetField": "latitude", "destinationType": "number" },
+                  { "targetField": "longitude", "destinationType": "number" }
                 ],
                 "fields": {}
               }
@@ -309,6 +323,6 @@ data:
       "timezone": "utc",
       "title": "Traffic Analytics",
       "uid": "traffic-analytics",
-      "version": 3
+      "version": 4
     }
 {{- end }}
