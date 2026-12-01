@@ -13,11 +13,17 @@ Safe to re-run: servers that already have a session are left alone.
 Usage:
     scripts/pmm/start-realtime-sessions.py --dry-run   # list what would start
     scripts/pmm/start-realtime-sessions.py             # start them, then verify
-    ... --url https://host:port                        # use an existing route to PMM
+    ... --url https://host:port [--cacert ca.pem]      # use an existing route to PMM
 
 Needs kubectl access to the cluster. Without --url it opens its own
 port-forward to the PMM service. The admin password is read from the Secret
 pmm/pmm-secret into memory; it is never printed or passed on a command line.
+
+TLS: PMM serves a self-signed certificate. It is accepted unverified only on
+the script's own loopback port-forward. With --url the certificate IS
+verified, because the admin password travels over that connection: pass
+--cacert with PMM's certificate (or its CA) if the system trust store does not
+know it. There is no option to skip verification for a remote address.
 """
 import argparse
 import base64
@@ -59,8 +65,13 @@ def open_port_forward():
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--dry-run", action="store_true", help="list what would be started, change nothing")
-    ap.add_argument("--url", help="PMM base URL (default: open a port-forward)")
+    ap.add_argument("--url", help="PMM base URL, certificate verified (default: open a port-forward)")
+    ap.add_argument("--cacert", help="CA or certificate file to verify --url against")
     args = ap.parse_args()
+    if args.cacert and not args.url:
+        ap.error("--cacert only applies together with --url")
+    if args.url and not args.url.startswith("https://"):
+        ap.error("--url must be https:// (the admin password is sent over it)")
 
     secret = json.loads(subprocess.run(
         ["kubectl", "-n", NAMESPACE, "get", "secret", SECRET, "-o", "json"],
@@ -68,12 +79,18 @@ def main():
     password = base64.b64decode(secret["data"]["PMM_ADMIN_PASSWORD"]).decode()
     auth = "Basic " + base64.b64encode(f"admin:{password}".encode()).decode()
 
-    forward, base = (None, args.url.rstrip("/")) if args.url else open_port_forward()
-    # PMM serves a self-signed certificate. Through the port-forward the hop is
-    # already inside the API server's TLS tunnel.
-    ctx = ssl.create_default_context()
-    ctx.check_hostname = False
-    ctx.verify_mode = ssl.CERT_NONE
+    if args.url:
+        # A caller-supplied address: verify the certificate and the host name.
+        forward, base = None, args.url.rstrip("/")
+        ctx = ssl.create_default_context(cafile=args.cacert)
+    else:
+        # Our own port-forward on 127.0.0.1: the hop already runs inside the
+        # API server's TLS tunnel, and PMM's self-signed certificate cannot be
+        # verified against a loopback address. Unverified here, and only here.
+        forward, base = open_port_forward()
+        ctx = ssl.create_default_context()
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE
 
     def call(method, path, body=None):
         req = urllib.request.Request(
