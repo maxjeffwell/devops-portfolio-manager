@@ -96,6 +96,19 @@ env:
       value: "http://mimir-monolithic.monitoring.svc.cluster.local:8080/prometheus"
     - name: GARAGE_ADMIN_URL
       value: "http://garage.monitoring.svc.cluster.local:3903"
+    # Percona Monitoring and Management: which client agents are connected
+    # (monitoring page). Plain HTTP inside the cluster; the pod port (8080) is
+    # already allowed by the allow-gateway-k8s network policy. The token is a
+    # read-only Viewer token and optional: without it the page shows pod
+    # readiness only.
+    - name: PMM_URL
+      value: "http://monitoring-service.pmm.svc:80"
+    - name: PMM_TOKEN
+      valueFrom:
+        secretKeyRef:
+          name: gateway-pmm-credentials
+          key: viewer-token
+          optional: true
     - name: NETWORK_TOPOLOGY_INTERVAL_MS
       value: "30000"
 
