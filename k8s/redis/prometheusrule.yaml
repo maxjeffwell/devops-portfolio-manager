@@ -32,8 +32,13 @@ spec:
     - name: redis-ha.sentinel
       rules:
         - alert: RedisSentinelQuorumLost
+          # The first half only counts while all three scrapes succeed: a
+          # scrape that fails outright leaves no redis_up series at all, and
+          # summing the ones that remain looked like "1 sentinel up" while the
+          # exporter pod was being replaced (2026-12-01).
           expr: |
-            (sum(redis_up{job="redis-ha-sentinel"}) < 2)
+            ((sum(redis_up{job="redis-ha-sentinel"}) < 2)
+              and on() (count(up{job="redis-ha-sentinel"} == 1) == 3))
             or
             (count(redis_sentinel_master_ckquorum_status{job="redis-ha-sentinel"} == 0) >= 2)
           for: 2m
