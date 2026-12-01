@@ -29,13 +29,22 @@ data:
     # Garage v2 requires <node_id>@<addr>; bare ip:port is silently unusable
     # ("Unable to parse and/or resolve peer hostname") and a fresh node never
     # joins. 10.0.0.7 (AXE-7800) was removed from the layout.
-    {{- /* 2026-09-05: node c36296bd is now m720q (the AX86U identity moved there),
-         reachable on tailscale 100.64.0.11 — it has no wg0 address. Helm comment so
-         the rendered toml (and the StatefulSet checksum) stay unchanged. */}}
+    # 2026-12-01: every storage node is listed, by its HOME-LAN address. A node
+    # dials peers at the addresses in this list and in its saved meta/peer_list,
+    # not at the address a peer advertises, so the old overlay entries here
+    # (WireGuard for the NAS units, tailnet for m720q) kept the whole S3 path on
+    # the overlays: measured from a gateway host, 800-880 Mbit/s to the Synology
+    # and to neonmarmoset and about 2 Gbit/s to the rest, against 2.2-3.2 Gbit/s
+    # on the LAN. The gateways themselves are NOT listed: a node must not have
+    # its own id here, and all three pods share this file.
     bootstrap_peers = [
-      "332f5e30f99d2a88372f3f0937d2bfe9af679f329ead6f42c0d213b084897e65@10.0.0.4:3901",
-      "c2194d82e4ed754a0dfebfa9f4cf165dbc84b9ba123b2a7ca5c3a6492246b7e5@10.0.0.5:3901",
-      "c36296bd28f0888a1c64211376612ce50d836d5bb0a37110360be46ac1f24e95@100.64.0.11:3901",
+      "332f5e30f99d2a88372f3f0937d2bfe9af679f329ead6f42c0d213b084897e65@192.168.50.149:3901",
+      "c2194d82e4ed754a0dfebfa9f4cf165dbc84b9ba123b2a7ca5c3a6492246b7e5@192.168.50.109:3901",
+      "efcd458d56452844a0be415d9ef71865e2ddef7db33dc264eaefca3180676c33@192.168.50.155:3911",
+      "c36296bd28f0888a1c64211376612ce50d836d5bb0a37110360be46ac1f24e95@192.168.50.118:3901",
+      "52bf690b000762ab3723c2f47e1659bcf4df9f35adfd94a1736f12358b1c4ee9@192.168.50.115:3901",
+      "7493c542bd9ff16ddab932757bb155150f519b4d7e18e39642d64e939d16120c@192.168.50.110:3901",
+      "0b28343b348af45b6952189e27df896fd757c7a52f539787f5638ebefb6a4cdd@192.168.50.152:3901",
     ]
 
     [s3_api]
