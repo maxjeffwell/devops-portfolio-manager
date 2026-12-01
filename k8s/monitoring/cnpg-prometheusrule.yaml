@@ -30,11 +30,15 @@ spec:
       interval: 30s
       rules:
         # Seen in the last day but no instance of the cluster is scraped now.
+        # The velero-test-restore namespace is left out of every rule here: a
+        # restore test can bring up copies of the PodMonitors for a few minutes,
+        # and this rule then paged "cluster offline" for the next 24 h
+        # (2026-12-01 00:15 UTC, after a full-namespace test restore).
         - alert: CNPGClusterOffline
           expr: |
-            max_over_time(count by (job) (up{job=~"[^/]+/cnpg-.+"})[1d:5m])
+            max_over_time(count by (job) (up{job=~"[^/]+/cnpg-.+", job!~"velero-test-restore/.+"})[1d:5m])
             unless on (job)
-            count by (job) (up{job=~"[^/]+/cnpg-.+"} == 1)
+            count by (job) (up{job=~"[^/]+/cnpg-.+", job!~"velero-test-restore/.+"} == 1)
           for: 5m
           labels:
             severity: critical
@@ -48,7 +52,7 @@ spec:
             runbook_url: https://github.com/cloudnative-pg/charts/blob/main/charts/cluster/docs/runbooks/CNPGClusterOffline.md
 
         - alert: CNPGInstanceDown
-          expr: up{job=~"[^/]+/cnpg-.+"} == 0
+          expr: up{job=~"[^/]+/cnpg-.+", job!~"velero-test-restore/.+"} == 0
           for: 10m
           labels:
             severity: warning
