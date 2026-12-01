@@ -37,10 +37,10 @@ veleroBackupVerify:
   enabled: true
   # Run weekly on Sundays at 4 AM UTC
   schedule: "0 4 * * 0"
-  # Suspended 2026-11-30 (owner): the old full-namespace restore evicted
-  # production pods. Set back to false once the data-only version has had one
-  # supervised run.
-  suspend: true
+  # Was suspended on 2026-11-30 after the old full-namespace restore evicted
+  # production pods; re-enabled the same day once the data-only version had
+  # passed two supervised runs. Set to true to pause the weekly test.
+  suspend: false
   # CLI version downloaded by the job; keep in step with the velero server image
   veleroVersion: "v1.18.0"
 
