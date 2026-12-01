@@ -16,13 +16,17 @@ data:
       #  - the default ServiceAccount, so nothing else has to be restored for
       #    the pod to be admitted;
       #  - `sleep` instead of the CNPG instance manager, and no probes: without
-      #    its Cluster object the manager only crash-loops.
+      #    its Cluster object the manager only crash-loops;
+      #  - a 5 s stop timer: CNPG pods carry a 30-minute one and `sleep` ignores
+      #    the stop signal, so on the first run (2026-11-30) the pods, their
+      #    namespace and their volumes lingered for half an hour after cleanup.
       - conditions:
           groupResource: pods
           namespaces: [default]
         strategicPatches:
           - patchData: |
               {"spec":{"priorityClassName":null,"priority":null,"preemptionPolicy":null,
+                       "terminationGracePeriodSeconds":5,
                        "serviceAccountName":"default","serviceAccount":"default",
                        "containers":[{"name":"postgres","command":["sleep","3600"],
                                       "livenessProbe":null,"readinessProbe":null,"startupProbe":null}]}}
@@ -237,8 +241,23 @@ spec:
               # and volumes behind until someone notices. The summary above
               # is the record.
               echo "Cleaning up test namespace..."
+              TEST_PVS=$(kubectl get pv -o json | jq -r '[.items[] | select(.spec.claimRef.namespace=="velero-test-restore") | .metadata.name] | join(" ")')
               cleanup_test_ns
               velero restore delete "$TEST_RESTORE" --confirm
+              # Cleanup is part of the result: leftover volumes hold real pool space.
+              kubectl wait --for=delete namespace/velero-test-restore --timeout=300s || true
+              LEFT=""
+              for i in $(seq 1 30); do
+                LEFT=""
+                for pv in $TEST_PVS; do kubectl get pv "$pv" >/dev/null 2>&1 && LEFT="$LEFT $pv"; done
+                [ -z "$LEFT" ] && break
+                sleep 10
+              done
+              if kubectl get namespace velero-test-restore >/dev/null 2>&1 || [ -n "$LEFT" ]; then
+                echo "ERROR: cleanup incomplete (namespace still present, or volumes left:$LEFT)"; RESULT=1
+              else
+                echo "✓ Test namespace and volumes removed"
+              fi
 
               echo ""
               if [ "$RESULT" -eq 0 ]; then echo "=== Verification Complete ==="; else echo "=== Verification FAILED ==="; fi
