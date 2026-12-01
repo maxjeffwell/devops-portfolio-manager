@@ -143,6 +143,12 @@ env:
         secretKeyRef:
           name: bookmarked-secret
           key: DATABASE_URL
+    # 2026-12-01: verified TLS to Patroni. Node trusts the pg-ha CA through
+    # NODE_EXTRA_CA_CERTS; the URL ends in ?sslmode=verify-full (postgres.js)
+    # and names pg-ha.home.arpa (CoreDNS -> VIP 192.168.50.60; the name is in the
+    # server certificates -- Node drivers cannot verify a certificate against an IP).
+    - name: NODE_EXTRA_CA_CERTS
+      value: /etc/pg-ha/ca.crt
     # AI Feature Flags
     - name: AI_FEATURES_ENABLED
       value: "true"
@@ -328,3 +334,19 @@ initContainersServer:
         memory: 16Mi
       limits:
         memory: 32Mi
+
+# Patroni cluster CA (secret pg-ha-ca from k8s/platform-external-secrets), so the
+# server can VERIFY the database's certificate. portfolio-common applies volumes
+# to both Deployments; the client mount is harmless.
+volumes:
+  - name: pg-ha-ca
+    secret:
+      secretName: pg-ha-ca
+      items:
+        - key: ca.crt
+          path: ca.crt
+      defaultMode: 0444
+volumeMounts:
+  - name: pg-ha-ca
+    mountPath: /etc/pg-ha
+    readOnly: true
