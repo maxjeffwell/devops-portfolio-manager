@@ -12,6 +12,16 @@
 # All 7 nodes run kernel 6.12+/6.14 with BTF (/sys/kernel/btf/vmlinux) and
 # debugfs mounted, verified 2026-10-06 -- CO-RE eBPF works everywhere.
 
+# 2026-12-01: reverse DNS off. With it on, every agent asks for the PTR record
+# of each address it cannot match to a pod/service/node. On the VPS that is
+# every internet visitor and scanner Traefik sees: ~5,100 of the cluster's
+# ~6,500 PTR lookups a day came from that node. Those lookups cannot be cached,
+# take 64 ms to 2 s upstream (some time out), and arrived in bursts that pushed
+# CoreDNS p99 over 100 ms -> CoreDNSHighLatency fired 80 times on 12/01.
+# Cost: unmatched endpoints show as bare addresses. LAN hosts are still named
+# by the caretta.naming address map in helm-charts/monitoring/values.yaml.
+enableDnsResolving: false
+
 image:
   # chart default is Always; no reason to re-pull on every pod restart
   pullPolicy: IfNotPresent
