@@ -128,8 +128,8 @@ spec:
     maxReplicas: 1
     labels:
       portfolio: "true"
-      # TRIAL 2026-12-01: no model-group label yet, so the ovms-embeddings
-      # Service does not send it traffic. Add `model-group: retrieval` to join.
+      # Shared by both copies; the ovms-embeddings Service selects it.
+      model-group: retrieval
     deploymentStrategy:
       type: Recreate
     # 2026-10-05 (user decision): dm + neon carry a gpu-priority=true:PreferNoSchedule
