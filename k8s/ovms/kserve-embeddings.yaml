@@ -25,6 +25,10 @@
 # and m920s (embeddings-3). The elitedesk copy named "embeddings" was removed:
 # three copies split the traffic three ways, so each one idled out and paid a
 # model reload more often, and elitedesk gets its 1 CPU / 3Gi reservation back.
+# 2026-12-01 later (user decision): ONE copy, embeddings-2 on debian-marmoset
+# (the fastest GPU). The m920s copy embeddings-3 was removed too. While that
+# node or pod is down there is no embeddings server; the legacy runtime in
+# kserve-runtime.yaml is kept so a copy on an older GPU can be added back.
 apiVersion: serving.kserve.io/v1beta1
 kind: InferenceService
 metadata:
@@ -86,85 +90,6 @@ spec:
       modelFormat:
         name: openvino-graph
       runtime: ovms-gpu-graph
-      volumeMounts:
-        - { name: config, mountPath: /config, readOnly: true }
-      resources:
-        requests:
-          cpu: "1"
-          # 2026-11-26: 5Gi -> 3Gi. With idle unload the three retrieval models are
-          # out of memory most of the day, and each GPU node now holds an LLM copy
-          # and an embeddings copy. Loaded, the pod measures 3.3-5.4Gi including
-          # cached model files, so the limit stays at 8Gi.
-          memory: 3Gi
-        limits:
-          # History: the pod was OOMKilled on model load at lower limits; 8Gi was set
-          # when it measured 6.3Gi with the LLM still inside. Do not lower without
-          # re-measuring a cold start.
-          # 6Gi since 2026-11-26 (was 8Gi): real need is ~3.6Gi (3.0 GPU + 0.6 program); the rest was file cache from --cache_dir read back on wake, which pushed neonmarmoset into a kubelet memory eviction at 6.9Gi. A tighter limit makes the kernel trim that cache inside the pod.
-          memory: 6Gi
-        claims: [{ name: igpu }]
----
-apiVersion: serving.kserve.io/v1beta1
-kind: InferenceService
-metadata:
-  name: embeddings-3
-  namespace: ovms
-  labels:
-    portfolio: "true"
-  annotations:
-    serving.kserve.io/deploymentMode: Standard
-    # One GPU per node: nothing to scale to, so no HPA.
-    serving.kserve.io/autoscalerClass: none
-spec:
-  predictor:
-    minReplicas: 1
-    maxReplicas: 1
-    labels:
-      portfolio: "true"
-      # Shared by both copies; the ovms-embeddings Service selects it.
-      model-group: retrieval
-    deploymentStrategy:
-      type: Recreate
-    # 2026-10-05 (user decision): dm + neon carry a gpu-priority=true:PreferNoSchedule
-    # taint so the scheduler steers non-GPU work elsewhere; GPU workloads tolerate it.
-    tolerations:
-      - key: gpu-priority
-        operator: Equal
-        value: "true"
-        effect: PreferNoSchedule
-    nodeSelector:
-      gpu-node: "true"
-      # Third copy, on m920s's UHD Graphics 630 (needs the legacy-driver runtime).
-      intel-gpu-gen: gen9
-      kubernetes.io/hostname: m920s
-    priorityClassName: portfolio-critical
-    serviceAccountName: ovms-models
-    terminationGracePeriodSeconds: 30
-    securityContext:
-      seccompProfile:
-        type: RuntimeDefault
-      # GID 992 = `render` group, owns /dev/dri/renderD128.
-      supplementalGroups: [992]
-    # Iris Xe via Intel GPU DRA (adminAccess claim, gpu-claim.yaml).
-    resourceClaims:
-      - { name: igpu, resourceClaimTemplateName: igpu }
-    volumes:
-      - name: config
-        configMap:
-          name: ovms-embeddings-config
-    # Downloaded from Garage on every pod start (about 30 s for ~3 GB) into an
-    # emptyDir. Credentials come from the ovms-models ServiceAccount.
-    # interval_ai is a TensorFlow SavedModel with numbered version folders; the
-    # server loads the highest one.
-    storageUris:
-      - { uri: "s3://ovms-models/e5-large", mountPath: /mnt/models/e5-large }
-      - { uri: "s3://ovms-models/qwen3-embedding-0.6b", mountPath: /mnt/models/qwen3-embedding-0.6b }
-      - { uri: "s3://ovms-models/qwen3-reranker-0.6b", mountPath: /mnt/models/qwen3-reranker-0.6b }
-      - { uri: "s3://ovms-models/interval_ai", mountPath: /mnt/models/interval_ai }
-    model:
-      modelFormat:
-        name: openvino-graph-legacy
-      runtime: ovms-gpu-graph-legacy
       volumeMounts:
         - { name: config, mountPath: /config, readOnly: true }
       resources:
