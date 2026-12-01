@@ -34,7 +34,7 @@ serviceAccount:
   name: ""
 
 podAnnotations:
-  el-jefe.me/database: patroni-2026-11-30
+  el-jefe.me/database: patroni-2026-12-01-verified-tls
   prometheus.io/scrape: "true"
   prometheus.io/port: "8000"
 

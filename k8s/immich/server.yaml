@@ -74,10 +74,13 @@ spec:
             - { name: IMMICH_TRUSTED_PROXIES, value: "10.42.6.0/24" }
             # 2026-11-30: database moved to Patroni. DB_URL replaces DB_HOSTNAME /
             # DB_PORT / DB_USERNAME / DB_PASSWORD / DB_DATABASE_NAME (Immich ignores
-            # those when DB_URL is set). The URL ends in
-            # ?sslmode=require&uselibpqcompat=true: TLS required, server cert not
-            # verified. The `immich` role there is NOT a superuser; the extensions
-            # were pre-created by the superuser.
+            # those when DB_URL is set). Since 2026-12-01 the URL names
+            # pg-ha.home.arpa (CoreDNS -> the VIP; the name is in the server
+            # certificates) and ends in
+            # ?sslmode=verify-full&sslrootcert=/etc/pg-ha/ca.crt: the server
+            # certificate IS verified, by Immich and by its pg_dump backups alike.
+            # The `immich` role there is NOT a superuser; the extensions were
+            # pre-created by the superuser.
             - name: DB_URL
               valueFrom: { secretKeyRef: { name: immich-db, key: DB_URL } }
             - { name: DB_VECTOR_EXTENSION, value: vectorchord }
@@ -105,6 +108,7 @@ spec:
           volumeMounts:
             - { name: library,         mountPath: /data }
             - { name: tmp,             mountPath: /tmp }
+            - { name: pg-ha-ca,        mountPath: /etc/pg-ha, readOnly: true }
           startupProbe:
             httpGet: { path: /api/server/ping, port: 2283 }
             periodSeconds: 10
@@ -119,6 +123,9 @@ spec:
       volumes:
         - { name: library,         persistentVolumeClaim: { claimName: immich-library } }
         - { name: tmp,             emptyDir: { sizeLimit: 4Gi } }
+        # Patroni cluster CA (k8s/platform-external-secrets/pg-ha-ca-immich-external-secret.yaml).
+        - name: pg-ha-ca
+          secret: { secretName: pg-ha-ca, items: [{ key: ca.crt, path: ca.crt }], defaultMode: 0444 }
 ---
 apiVersion: v1
 kind: Service

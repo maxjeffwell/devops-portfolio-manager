@@ -242,7 +242,7 @@ topologySpreadConstraintsClient:
   enabled: false
 
 podAnnotations:
-  el-jefe.me/database: patroni-2026-11-30
+  el-jefe.me/database: patroni-2026-12-01-verified-tls
 
 # 2026-11-30: DB moved to the native Patroni HA cluster (VIP 192.168.50.60:5000,
 # PG 18). Server-only wait (initContainersServer, portfolio-common >= 1.0.3): the
