@@ -24,7 +24,10 @@ spec:
   # 02:45 UTC: after daily-backup (02:00, about 8 minutes) and the CNPG
   # base backups (02:10-02:40), before the 03:00 jobs.
   schedule: "45 2 * * *"
-  skipImmediately: true
+  # false, like the other schedules: Velero itself resets a `true` to false once
+  # it has skipped a run, which ArgoCD then sees as drift and re-applies, so the
+  # schedule could keep skipping.
+  skipImmediately: false
   useOwnerReferencesInBackup: false
   template:
     storageLocation: default
