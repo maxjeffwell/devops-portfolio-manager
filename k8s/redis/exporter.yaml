@@ -1,0 +1,175 @@
+# 2026-12-01: redis_exporter for the KubeBlocks cluster `redis-ha`.
+#
+# Why: nothing scraped Redis at all. The data pods carry KubeBlocks' own metrics
+# sidecar (agamotto, :9121) but no monitor selected it, and the three sentinels
+# have no exporter. So a sentinel quorum loss (pods Running and Ready, but no
+# majority reachable) was invisible: only the generic KubePodNotReady alerts
+# covered Redis. Rules: prometheusrule.yaml in this directory.
+#
+# One exporter, five targets (multi-target mode, /scrape?target=...): Prometheus
+# asks the exporter to probe each member by its own stable pod DNS name, so every
+# sentinel reports its OWN view of the master and of the other sentinels. Going
+# through the sentinel Service instead would hit a random sentinel per scrape.
+#
+# Two containers because the two components have different passwords
+# (KubeBlocks account secrets); each container holds one and probes one kind.
+#   :9121  redis     -> the two data pods    (6379)
+#   :9122  sentinel  -> the three sentinels  (26379)
+# Both log in as `default`, the only account KubeBlocks creates for clients.
+#
+# NetworkPolicies: k8s/network-policies/redis-ha.yaml (allow-redis-ha-exporter*).
+# NOT labelled app.kubernetes.io/instance=redis-ha on purpose: that label is the
+# cluster's own pod selector (anti-affinity, netpols, the portfolio database map).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: redis-ha-exporter
+  namespace: default
+  labels:
+    app: redis-ha-exporter
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: redis-ha-exporter
+  template:
+    metadata:
+      labels:
+        app: redis-ha-exporter
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      # Next to what it probes: the three servers, like redis-ha itself.
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - { key: node-role.kubernetes.io/control-plane, operator: In, values: ["true"] }
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 59000
+        runAsGroup: 59000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: redis
+          image: docker.io/oliver006/redis_exporter:v1.99.0
+          args:
+            - --web.listen-address=:9121
+            # No default target: this exporter only answers /scrape?target=.
+            - --redis.addr=
+          env:
+            - name: REDIS_USER
+              valueFrom: { secretKeyRef: { name: redis-ha-redis-account-default, key: username } }
+            - name: REDIS_PASSWORD
+              valueFrom: { secretKeyRef: { name: redis-ha-redis-account-default, key: password } }
+          ports:
+            - { name: redis, containerPort: 9121 }
+          readinessProbe:
+            httpGet: { path: /health, port: redis }
+          livenessProbe:
+            httpGet: { path: /health, port: redis }
+          resources:
+            requests: { cpu: 10m, memory: 24Mi }
+            limits: { memory: 64Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+        - name: sentinel
+          image: docker.io/oliver006/redis_exporter:v1.99.0
+          args:
+            - --web.listen-address=:9122
+            - --redis.addr=
+          env:
+            - name: REDIS_USER
+              valueFrom: { secretKeyRef: { name: redis-ha-redis-sentinel-account-default, key: username } }
+            - name: REDIS_PASSWORD
+              valueFrom: { secretKeyRef: { name: redis-ha-redis-sentinel-account-default, key: password } }
+          ports:
+            - { name: sentinel, containerPort: 9122 }
+          readinessProbe:
+            httpGet: { path: /health, port: sentinel }
+          livenessProbe:
+            httpGet: { path: /health, port: sentinel }
+          resources:
+            requests: { cpu: 10m, memory: 24Mi }
+            limits: { memory: 64Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis-ha-exporter
+  namespace: default
+  labels:
+    app: redis-ha-exporter
+spec:
+  selector:
+    app: redis-ha-exporter
+  ports:
+    - { name: redis, port: 9121, targetPort: redis }
+    - { name: sentinel, port: 9122, targetPort: sentinel }
+---
+# The usual multi-target relabelling: the listed address becomes the `target`
+# parameter, and the scrape itself goes to the exporter. `instance` is the pod
+# name, so alerts name the member, not the exporter.
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: ScrapeConfig
+metadata:
+  name: redis-ha
+  namespace: default
+  labels:
+    release: prometheus
+spec:
+  jobName: redis-ha
+  metricsPath: /scrape
+  scheme: HTTP
+  scrapeInterval: 30s
+  scrapeTimeout: 10s
+  staticConfigs:
+    - labels: { component: redis }
+      targets:
+        - redis-ha-redis-0.redis-ha-redis-headless.default.svc.cluster.local:6379
+        - redis-ha-redis-1.redis-ha-redis-headless.default.svc.cluster.local:6379
+  relabelings:
+    - sourceLabels: [__address__]
+      targetLabel: __param_target
+      replacement: redis://$1
+    - sourceLabels: [__address__]
+      regex: '([^.]+)\..*'
+      targetLabel: instance
+    - targetLabel: __address__
+      replacement: redis-ha-exporter.default.svc.cluster.local:9121
+---
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: ScrapeConfig
+metadata:
+  name: redis-ha-sentinel
+  namespace: default
+  labels:
+    release: prometheus
+spec:
+  jobName: redis-ha-sentinel
+  metricsPath: /scrape
+  scheme: HTTP
+  scrapeInterval: 30s
+  scrapeTimeout: 10s
+  staticConfigs:
+    - labels: { component: sentinel }
+      targets:
+        - redis-ha-redis-sentinel-0.redis-ha-redis-sentinel-headless.default.svc.cluster.local:26379
+        - redis-ha-redis-sentinel-1.redis-ha-redis-sentinel-headless.default.svc.cluster.local:26379
+        - redis-ha-redis-sentinel-2.redis-ha-redis-sentinel-headless.default.svc.cluster.local:26379
+  relabelings:
+    - sourceLabels: [__address__]
+      targetLabel: __param_target
+      replacement: redis://$1
+    - sourceLabels: [__address__]
+      regex: '([^.]+)\..*'
+      targetLabel: instance
+    - targetLabel: __address__
+      replacement: redis-ha-exporter.default.svc.cluster.local:9122

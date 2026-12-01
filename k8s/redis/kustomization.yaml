@@ -4,3 +4,4 @@ namespace: default
 resources:
   - service.yaml
   - cluster-ha.yaml
+  - exporter.yaml

@@ -95,3 +95,54 @@ spec:
               kubernetes.io/metadata.name: monitoring
       ports:
         - { port: 9121, protocol: TCP }
+---
+# 2026-12-01: redis_exporter (k8s/redis/exporter.yaml) probes every member:
+# the data pods on 6379 and the sentinels on 26379. Sentinels admitted no
+# client at all before this (only the cluster's own pods and the operator).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-redis-ha-exporter
+  namespace: default
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: redis-ha
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: redis-ha-exporter
+      ports:
+        - { port: 6379, protocol: TCP }
+        - { port: 26379, protocol: TCP }
+---
+# The exporter itself: out to the members only (DNS comes from the
+# namespace-wide allow-dns), in from Prometheus only.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-redis-ha-exporter-self
+  namespace: default
+spec:
+  podSelector:
+    matchLabels:
+      app: redis-ha-exporter
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+      ports:
+        - { port: 9121, protocol: TCP }
+        - { port: 9122, protocol: TCP }
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/instance: redis-ha
+      ports:
+        - { port: 6379, protocol: TCP }
+        - { port: 26379, protocol: TCP }
