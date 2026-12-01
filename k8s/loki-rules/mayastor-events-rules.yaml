@@ -24,9 +24,12 @@
 #   | curl -sf -X POST -H 'Content-Type: application/yaml' --data-binary @- \
 #       http://10.0.0.4:3100/loki/api/v1/rules/mayastor
 # Check:  curl -s http://10.0.0.4:3100/loki/api/v1/rules/mayastor
-# 🪤 11/28: the ruler's alertmanager_url is EMPTY, so these alerts (and
-# JellyfinAuthFailureSpike) evaluate and show in Grafana but notify NOBODY
-# until Loki on the ASUSTOR gets an Alertmanager URL.
+# Delivery: on 11/28 the ruler's alertmanager_url was EMPTY, so these alerts
+# (and JellyfinAuthFailureSpike) evaluated and showed in Grafana but notified
+# nobody. Read from Loki's /config on 2026-12-01 it is set, to the three
+# servers' overlay addresses on :30093 (k8s/monitoring/alertmanager-overlay.yaml).
+# Configured, then; no Loki alert has fired since, so delivery end to end is
+# not yet proven by a real notification.
 # Remove: curl -X DELETE http://10.0.0.4:3100/loki/api/v1/rules/mayastor/mayastor-events
 groups:
   - name: mayastor-events
