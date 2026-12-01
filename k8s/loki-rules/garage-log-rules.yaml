@@ -1,5 +1,16 @@
-# Loki ruler alerts on Garage's log from the Synology NAS (2026-11-30).
+# Loki ruler alerts on Garage's own log, for all six storage nodes that run it
+# as a host service (2026-11-30).
 #
+# Two paths bring the lines in, with different labels:
+#   five Linux nodes  the cluster's Alloy tails each node's journal:
+#                     {job="systemd-journal", unit="garage.service", node=...}
+#                     (helm-charts/monitoring/templates/alloy-config.yaml)
+#   Synology NAS      described below: {source="synology", app="garage"}
+# On both paths Alloy strips Garage's colour codes, sets `level` from the level
+# in the text, and drops the per-request lines for metrics scrapes and health
+# checks.
+#
+# --- Synology path ---
 # Source: the Synology has no agent and keeps its journal in RAM for about two
 # hours. Its syslog-ng forwards Garage's lines (without the per-request lines
 # for metrics scrapes and health checks) to the Alloy syslog listener on the
@@ -17,15 +28,33 @@
 # bucket, NOT read from disk). One group per POST, without the top-level
 # `groups:` key:
 #   python3 -c "import yaml,sys;print(yaml.safe_dump(yaml.safe_load(open(sys.argv[1]))['groups'][0]))" \
-#     k8s/loki-rules/synology-garage-rules.yaml \
+#     k8s/loki-rules/garage-log-rules.yaml \
 #   | curl -sf -X POST -H 'Content-Type: application/yaml' --data-binary @- \
 #       http://10.0.0.4:3100/loki/api/v1/rules/garage
 # Check:  curl -s http://10.0.0.4:3100/loki/api/v1/rules/garage
-# Remove: curl -X DELETE http://10.0.0.4:3100/loki/api/v1/rules/garage/synology-garage-logs
+# Remove: curl -X DELETE http://10.0.0.4:3100/loki/api/v1/rules/garage/garage-logs
 groups:
-  - name: synology-garage-logs
+  - name: garage-logs
     interval: 1m
     rules:
+      - alert: GarageLogErrors
+        # The five Linux nodes. No "logs missing" twin here: their lines ride
+        # the cluster's general journal pipeline, which AlloyDown and the Loki
+        # ingestion alerts already watch, and a stopped Garage shows up as
+        # GarageNodeScrapeDown.
+        expr: |
+          sum by (node) (count_over_time({job="systemd-journal", unit="garage.service", level="error"}[15m])) > 0
+        for: 0m
+        labels:
+          severity: warning
+          component: garage
+        annotations:
+          summary: "Garage on {{ $labels.node }} logged {{ $value }} error line(s) in 15 minutes"
+          description: >-
+            Read them in Grafana (Loki):
+            {unit="garage.service", node="{{ $labels.node }}", level="error"}.
+            Then on that node: `garage status`, `garage stats`,
+            `garage worker list -e` and `garage block list-errors`.
       - alert: SynologyGarageLogErrors
         expr: |
           sum(count_over_time({source="synology", app="garage", level="error"}[15m])) > 0
