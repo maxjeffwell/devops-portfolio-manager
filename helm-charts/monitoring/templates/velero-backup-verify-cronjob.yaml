@@ -8,15 +8,24 @@ data:
   modifiers.yaml: |
     version: v1
     resourceModifierRules:
-      # Tunnel connectors share the live tunnel token: never run a restored copy.
+      # The restored database pods exist only so Velero can write the backed-up
+      # files into fresh volumes. They must not compete with production:
+      #  - no priority class: with priority 0 they can never evict a real pod
+      #    (2026-11-30: a restored copy of `default` evicted auth-service and
+      #    kubevuln; home nodes sit at 80-90 % of their CPU requests);
+      #  - the default ServiceAccount, so nothing else has to be restored for
+      #    the pod to be admitted;
+      #  - `sleep` instead of the CNPG instance manager, and no probes: without
+      #    its Cluster object the manager only crash-loops.
       - conditions:
-          groupResource: deployments.apps
-          resourceNameRegex: "^cloudflared.*"
+          groupResource: pods
           namespaces: [default]
-        patches:
-          - operation: replace
-            path: "/spec/replicas"
-            value: "0"
+        strategicPatches:
+          - patchData: |
+              {"spec":{"priorityClassName":null,"priority":null,"preemptionPolicy":null,
+                       "serviceAccountName":"default","serviceAccount":"default",
+                       "containers":[{"name":"postgres","command":["sleep","3600"],
+                                      "livenessProbe":null,"readinessProbe":null,"startupProbe":null}]}}
 ---
 apiVersion: batch/v1
 kind: CronJob
@@ -28,15 +37,45 @@ metadata:
 spec:
   # Run weekly on Sundays at 4 AM UTC
   schedule: {{ .Values.veleroBackupVerify.schedule | quote }}
+  suspend: {{ .Values.veleroBackupVerify.suspend | default false }}
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 1
   failedJobsHistoryLimit: 3
   jobTemplate:
     spec:
+      # One attempt only. On 2026-11-29 the pod was preempted 50 s in, after it
+      # had started its restore; the retry started a SECOND restore into the same
+      # namespace and its cleanup deleted that namespace under the first one
+      # (4 of 6 volume restores cancelled) -- and the job still reported success.
+      # A killed run must fail, not start over.
+      backoffLimit: 0
+      activeDeadlineSeconds: 5400
       template:
         spec:
           serviceAccountName: velero-server
-          restartPolicy: OnFailure
+          restartPolicy: Never
+          # The restore brings up copies of `default` pods (priority up to
+          # portfolio-critical). With no class this pod had priority 0 and was
+          # the first thing the scheduler evicted to make room for them.
+          priorityClassName: portfolio-critical
+          # Run the test's own pod on the VPS (owner, 2026-11-30): it only drives
+          # the Velero API, and the VPS is away from the home nodes where the
+          # restored database pods and their volumes come up. Preferred, not
+          # required, so the weekly test still runs when the VPS is down.
+          affinity:
+            nodeAffinity:
+              preferredDuringSchedulingIgnoredDuringExecution:
+                - weight: 100
+                  preference:
+                    matchExpressions:
+                      - key: role
+                        operator: In
+                        values: [edge]
+          tolerations:
+            - key: role
+              operator: Equal
+              value: edge
+              effect: PreferNoSchedule
           containers:
           - name: verify
             # Use alpine + downloaded velero CLI because velero/velero:v1.17.1
@@ -100,38 +139,66 @@ spec:
                 echo "✓ Backup age: $BACKUP_AGE_HOURS hours"
               fi
 
-              # Create test restore (dry-run style - to a test namespace)
-              echo ""
-              echo "Creating test restore..."
-              TEST_RESTORE="verify-$(date +%Y%m%d%H%M%S)"
+              # Clean up the test namespace.
+              # Velero restores each PV with its ORIGINAL reclaim policy, and the
+              # Mayastor classes are Retain, so deleting the namespace alone left the
+              # restored CNPG PVs Released with live 2-replica volumes behind them
+              # (6 x 5Gi after the 2026-10-04 run). Flip them to Delete first so the
+              # PVC cascade frees the backend volumes.
+              cleanup_test_ns() {
+                for pv in $(kubectl get pv -o json | jq -r '.items[] | select(.spec.claimRef.namespace=="velero-test-restore") | .metadata.name'); do
+                  kubectl patch pv "$pv" -p '{"spec":{"persistentVolumeReclaimPolicy":"Delete"}}' >/dev/null && echo "  reclaim=Delete on $pv"
+                done
+                kubectl delete namespace velero-test-restore --ignore-not-found --wait=false
+              }
 
-              # The restore is a live copy of `default`, so leave out everything
-              # that ACTS on its own once created: CronJobs would fire on schedule
-              # (the restore takes ~30 min), ACME orders/challenges re-request
-              # certs, and CNPG Cluster CRs make the operator build duplicate
-              # database clusters with fresh PVCs.
-              # KubeBlocks (neon-cluster) likewise: the Cluster CR would build a
-              # second Neon pageserver writing to the SAME neon-storage bucket,
-              # and its children (svc/cm/secret/pvc, all labelled
-              # managed-by=kubeblocks) come back carrying
-              # component.kubeblocks.io/finalizer with no Component to clear it,
-              # wedging the namespace in Terminating (2026-09-27 run).
-              # Cloudflare tunnel connectors come back with replicas 0 (resource
-              # modifier ConfigMap below): they run on the PRODUCTION tunnel token,
-              # so a restored copy registered on the live tunnel and, with services
-              # excluded, failed every request routed to it -- litellm/ai-gateway/
-              # argocd .el-jefe.me partly erroring for the whole 2026-10-11 run.
+              # Never restore on top of an earlier run: a leftover namespace turns
+              # every item into "already exists" and proves nothing.
+              if kubectl get namespace velero-test-restore >/dev/null 2>&1; then
+                echo ""
+                echo "Leftover test namespace from an earlier run: removing it first..."
+                cleanup_test_ns
+                kubectl wait --for=delete namespace/velero-test-restore --timeout=600s || {
+                  echo "ERROR: leftover namespace velero-test-restore did not go away"; exit 1; }
+              fi
+              for old in $(velero restore get -o json | jq -r '(.items // [.])[] | select(.metadata.name // "" | startswith("verify-")) | .metadata.name'); do
+                echo "Removing leftover restore object $old"
+                velero restore delete "$old" --confirm >/dev/null
+              done
+
+              # DATA-ONLY test restore (redesigned 2026-11-30).
+              # Until then this job restored a RUNNING copy of the whole `default`
+              # namespace (about 58 pods asking for 3.6 CPU / 11 GiB with their real
+              # priority classes). The home nodes have no room for that, so every
+              # run evicted production pods.
+              # Now it restores only what proves the data comes back: the primary
+              # of each CNPG cluster (label cnpg.io/instanceRole=primary on both the
+              # pod and its PVC) and nothing else -- no Deployments, Services,
+              # CronJobs, Cluster objects or operators' children, so nothing acts on
+              # its own. Footprint: 2 pods, ~0.15 CPU / 1 GiB, priority 0 (see the
+              # resource modifier ConfigMap), two 5 Gi thin volumes for a few minutes.
+              echo ""
+              echo "Creating data-only test restore..."
+              TEST_RESTORE="verify-$(date +%Y%m%d%H%M%S)"
               velero restore create "$TEST_RESTORE" \
                 --from-backup "$LATEST_BACKUP" \
                 --include-namespaces default \
                 --namespace-mappings default:velero-test-restore \
-                --exclude-resources cronjobs.batch,orders.acme.cert-manager.io,challenges.acme.cert-manager.io,certificaterequests.cert-manager.io,clusters.postgresql.cnpg.io,backups.postgresql.cnpg.io,scheduledbackups.postgresql.cnpg.io,clusters.apps.kubeblocks.io,components.apps.kubeblocks.io,instancesets.workloads.kubeblocks.io,services \
-                --selector 'app.kubernetes.io/managed-by notin (kubeblocks)' \
-                --resource-modifier-configmap velero-verify-restore-modifiers \
-                --wait
+                --include-resources pods,persistentvolumeclaims,persistentvolumes \
+                --selector 'cnpg.io/instanceRole=primary' \
+                --resource-modifier-configmap velero-verify-restore-modifiers
 
-              # Check restore status
-              RESTORE_STATUS=$(velero restore get "$TEST_RESTORE" -o json | jq -r '.status.phase')
+              # Wait here with our own limit instead of `--wait`: a pod that cannot
+              # be scheduled would otherwise hold the restore open for hours.
+              RESTORE_STATUS=""
+              for i in $(seq 1 120); do
+                RESTORE_STATUS=$(velero restore get "$TEST_RESTORE" -o json | jq -r '.status.phase // ""')
+                case "$RESTORE_STATUS" in Completed|PartiallyFailed|Failed|FailedValidation) break ;; esac
+                sleep 15
+              done
+              echo "Restore phase after wait: ${RESTORE_STATUS:-none}"
+              echo "Test pods:"
+              kubectl -n velero-test-restore get pods -o wide --no-headers 2>/dev/null | awk '{print "  "$1, $3, $7}' || true
 
               # Capture the restore's own error/warning summary in THIS log before
               # the restore object (and its files in object storage) are deleted.
@@ -143,32 +210,39 @@ spec:
               # cut the message at the first backslash (2026-10-04 run showed `Service \`).
               velero restore logs "$TEST_RESTORE" 2>/dev/null | grep -E 'level=(error|warn)' | sed -E 's/.*msg="(.*)" logSource=.*/\1/' | sort | uniq -c | sort -rn | head -40 || true
 
-              if [ "$RESTORE_STATUS" = "Completed" ] || [ "$RESTORE_STATUS" = "PartiallyFailed" ]; then
-                echo "✓ Test restore completed with status: $RESTORE_STATUS"
+              # Volume data: every pod volume restore of this run must have completed,
+              # and there must be some (the CNPG volumes), or the test proved nothing
+              # about data.
+              PVR_JSON=$(kubectl -n velero get podvolumerestores.velero.io -l "velero.io/restore-name=$TEST_RESTORE" -o json)
+              PVR_TOTAL=$(echo "$PVR_JSON" | jq '.items | length')
+              PVR_DONE=$(echo "$PVR_JSON" | jq '[.items[] | select(.status.phase=="Completed" and ((.status.progress.bytesDone // 0) > 0))] | length')
+              echo "Volume restores completed with data: $PVR_DONE of $PVR_TOTAL"
+              echo "$PVR_JSON" | jq -r '.items[] | "  \(.spec.pod.name)/\(.spec.volume): \(.status.phase) \(((.status.progress.bytesDone // 0) / 1048576) | floor) MiB"'
+              echo "$PVR_JSON" | jq -r '.items[] | select(.status.phase!="Completed") | "  NOT completed: \(.spec.pod.name)/\(.spec.volume) \(.status.phase) \(.status.message // "")"'
 
-                # Clean up test namespace.
-                # Velero restores each PV with its ORIGINAL reclaim policy, and the
-                # Mayastor classes are Retain, so deleting the namespace alone left the
-                # restored CNPG PVs Released with live 2-replica volumes behind them
-                # (6 x 5Gi after the 2026-10-04 run). Flip them to Delete first so the
-                # PVC cascade frees the backend volumes.
-                echo "Cleaning up test namespace..."
-                for pv in $(kubectl get pv -o json | jq -r '.items[] | select(.spec.claimRef.namespace=="velero-test-restore") | .metadata.name'); do
-                  kubectl patch pv "$pv" -p '{"spec":{"persistentVolumeReclaimPolicy":"Delete"}}' >/dev/null && echo "  reclaim=Delete on $pv"
-                done
-                kubectl delete namespace velero-test-restore --wait=false
-
-                # Delete the restore object
-                velero restore delete "$TEST_RESTORE" --confirm
-
-                echo ""
-                echo "=== Verification Complete ==="
-                exit 0
+              # Only a clean restore passes. PartiallyFailed used to be accepted
+              # because of the Kubescape objects now excluded above; accepting it
+              # also hid the cancelled volume restores of 2026-11-29.
+              # At least 2 volumes are expected: one primary per CNPG cluster.
+              RESULT=0
+              if [ "$RESTORE_STATUS" != "Completed" ]; then
+                echo "ERROR: Test restore ended with status: ${RESTORE_STATUS:-still running after 30 min}"; RESULT=1
+              elif [ "$PVR_TOTAL" -lt 2 ] || [ "$PVR_DONE" -ne "$PVR_TOTAL" ]; then
+                echo "ERROR: volume data was not fully restored"; RESULT=1
               else
-                echo "ERROR: Test restore failed with status: $RESTORE_STATUS"
-                velero restore describe "$TEST_RESTORE" --details
-                exit 1
+                echo "✓ Test restore completed with status: $RESTORE_STATUS"
               fi
+
+              # Always clean up, pass or fail: a failed run must not leave test pods
+              # and volumes behind until someone notices. The summary above
+              # is the record.
+              echo "Cleaning up test namespace..."
+              cleanup_test_ns
+              velero restore delete "$TEST_RESTORE" --confirm
+
+              echo ""
+              if [ "$RESULT" -eq 0 ]; then echo "=== Verification Complete ==="; else echo "=== Verification FAILED ==="; fi
+              exit "$RESULT"
             resources:
               requests:
                 cpu: 100m
