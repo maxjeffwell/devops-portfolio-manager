@@ -39,6 +39,18 @@ pmmResources:
 # when m920s fills up (2026-11-29: a Velero test restore preempted it and it
 # landed on elitedesk). The upstream chart has no such value; it is a local
 # addition in templates/statefulset.yaml of the vendored chart in this folder.
+# Back the data volume up from a Mayastor snapshot, not by copying files out
+# of the running pod (2026-12-01). /srv holds live PostgreSQL, VictoriaMetrics
+# and ClickHouse data; a file-by-file copy taken over a minute mixes pages from
+# different moments and may not start after a restore. Excluding the volume
+# from Velero's file backup sends it down the CSI-snapshot path instead, the
+# same way the Garage and MongoDB volumes go:
+#   - weekly-offsite (snapshotMoveData) snapshots it and uploads to Backblaze;
+#   - k8s/backups/velero-pmm-daily-snapshot.yaml does the same nightly to Garage.
+# The other schedules (snapshotVolumes: false) no longer carry this volume.
+podAnnotations:
+  backup.velero.io/backup-volumes-excludes: pmm-storage
+
 priorityClassName: monitoring
 
 # CPU-heavy workload: PREFER m920s, never hard-pin (memory rule).

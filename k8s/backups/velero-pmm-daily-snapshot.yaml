@@ -1,0 +1,36 @@
+# Nightly backup of Percona Monitoring and Management from a volume snapshot
+# (added 2026-12-01).
+#
+# PMM keeps everything on one volume (/srv): its PostgreSQL (inventory,
+# settings, service accounts, real-time sessions), Grafana data, metrics and
+# query history. Until now the daily backup copied those files out of the
+# running pod, which is not a consistent copy of a live database.
+#
+# This schedule takes a Mayastor snapshot of the volume, which captures it at
+# one instant, and Velero's data mover uploads the snapshot's contents to
+# Garage. The snapshot itself is temporary and removed after the upload, so
+# nothing is left on the pool. The volume has a single replica on one disk:
+# this upload is its second copy; weekly-offsite sends a third to Backblaze.
+#
+# The PMM pod opts its volume out of the file backup with the annotation
+# backup.velero.io/backup-volumes-excludes (helm-charts/pmm/values-override.yaml);
+# without that, defaultVolumesToFsBackup would win and no snapshot is taken.
+apiVersion: velero.io/v1
+kind: Schedule
+metadata:
+  name: pmm-daily-snapshot
+  namespace: velero
+spec:
+  # 02:45 UTC: after daily-backup (02:00, about 8 minutes) and the CNPG
+  # base backups (02:10-02:40), before the 03:00 jobs.
+  schedule: "45 2 * * *"
+  skipImmediately: true
+  useOwnerReferencesInBackup: false
+  template:
+    storageLocation: default
+    includedNamespaces:
+      - pmm
+    defaultVolumesToFsBackup: false
+    snapshotVolumes: true
+    snapshotMoveData: true
+    ttl: 168h
