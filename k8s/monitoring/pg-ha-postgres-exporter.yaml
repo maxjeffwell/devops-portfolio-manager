@@ -1,0 +1,156 @@
+# PostgreSQL-level monitoring of the HA Postgres (Patroni) cluster, 2026-12-01.
+#
+# The existing pg-ha jobs and alerts (helm-charts/monitoring/templates/
+# pg-ha-scrapeconfig.yaml, pg-ha-alerts.yaml) watch the machinery around
+# PostgreSQL: Patroni roles, HAProxy, etcd, backup freshness. Nothing looked
+# inside it. Since 2026-12-01 every application database lives on this one
+# cluster, so one application can hurt all the others (a connection leak uses
+# up the shared max_connections) while Patroni reports a perfectly healthy
+# cluster.
+#
+# Exporter: postgres_exporter 0.21.1, native on the three hosts, on the LAN
+# address :9187 (k3s-cluster-config nodes/common/patroni, component `exporter`).
+# It logs in over the local socket with peer authentication as a role that
+# holds pg_monitor only and has no password.
+#
+# These live here rather than in the monitoring Helm chart so that they are
+# applied by ArgoCD (app monitoring-manifests) and do not wait for a manual
+# `helm upgrade` of the whole stack.
+#
+# Rules that only make sense on the leader are joined to
+# pg_replication_is_replica == 0: Patroni keeps a slot for every other member
+# on every member, so replicas always show inactive slots, and a replica that
+# was once leader keeps its old archiver failure count.
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: ScrapeConfig
+metadata:
+  name: pg-ha-postgres
+  namespace: monitoring
+  labels:
+    release: prometheus
+spec:
+  jobName: pg-ha-postgres
+  metricsPath: /metrics
+  scheme: HTTP
+  scrapeInterval: 30s
+  scrapeTimeout: 15s
+  staticConfigs:
+    - targets: ["192.168.50.115:9187"]
+      labels: { host: elitedesk, instance: elitedesk }
+    - targets: ["192.168.50.118:9187"]
+      labels: { host: m720q, instance: m720q }
+    - targets: ["192.168.50.155:9187"]
+      labels: { host: m920s, instance: m920s }
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: pg-ha-postgres
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/name: pg-ha
+    release: prometheus
+spec:
+  groups:
+    - name: pg-ha.postgres
+      rules:
+        - alert: PgHaConnectionsHigh
+          # Client slots = max_connections minus the ones reserved for superusers.
+          expr: |
+            sum by (instance) (pg_stat_activity_count{job="pg-ha-postgres"})
+              / on (instance)
+            (pg_settings_max_connections{job="pg-ha-postgres"} - pg_settings_superuser_reserved_connections{job="pg-ha-postgres"})
+              > 0.8
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "HA Postgres on {{ $labels.instance }}: {{ $value | humanizePercentage }} of connection slots in use"
+            description: "All application databases share one max_connections and there is no pooler in front. See who holds them: `sum by (datname, usename) (pg_stat_activity_count{instance=\"{{ $labels.instance }}\"})`. At 100% every application gets 'too many clients', Vaultwarden and auth included."
+        - alert: PgHaConnectionsExhausted
+          expr: |
+            sum by (instance) (pg_stat_activity_count{job="pg-ha-postgres"})
+              / on (instance)
+            (pg_settings_max_connections{job="pg-ha-postgres"} - pg_settings_superuser_reserved_connections{job="pg-ha-postgres"})
+              > 0.95
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: "HA Postgres on {{ $labels.instance }}: connection slots almost exhausted ({{ $value | humanizePercentage }})"
+            description: "New connections are about to fail for every application. Find the holder with `sum by (datname, usename) (pg_stat_activity_count)` and restart that workload; the three reserved slots still let `postgres` log in over the local socket."
+        - alert: PgHaReplicationSlotInactive
+          expr: |
+            (pg_replication_slots_active{job="pg-ha-postgres"} == 0)
+              and on (instance) (pg_replication_is_replica{job="pg-ha-postgres"} == 0)
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "HA Postgres: replication slot {{ $labels.slot_name }} on the leader ({{ $labels.instance }}) has no consumer"
+            description: "The leader keeps every WAL segment that slot still needs. max_slot_wal_keep_size is unlimited, so this fills the 24 GB data volume if it lasts. Normally the member named by the slot is down or not replicating: `pg-ha-ctl list`."
+        - alert: PgHaReplicationSlotRetainingWal
+          expr: |
+            (pg_replication_slots_pg_wal_lsn_diff{job="pg-ha-postgres"} > 4 * 1024 * 1024 * 1024)
+              and on (instance) (pg_replication_is_replica{job="pg-ha-postgres"} == 0)
+          for: 10m
+          labels:
+            severity: critical
+          annotations:
+            summary: "HA Postgres: slot {{ $labels.slot_name }} is holding back {{ $value | humanize1024 }}B of WAL on the leader"
+            description: "The data volume is 24 GB and nothing caps what a slot may retain. Get the member replicating again, or drop its slot if the member is gone for good (Patroni recreates it when the member returns)."
+        - alert: PgHaWalArchiveFailing
+          expr: |
+            (increase(pg_stat_archiver_failed_count{job="pg-ha-postgres"}[15m]) > 0)
+              and on (instance) (pg_replication_is_replica{job="pg-ha-postgres"} == 0)
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "HA Postgres: WAL archiving is failing on the leader ({{ $labels.instance }})"
+            description: "Base backups can still look fresh while this fires, but point-in-time recovery stops at the last archived segment, and unarchived WAL piles up on the data volume. Check the PostgreSQL log for pg-ha-wal-archive errors and that Garage answers."
+        - alert: PgHaWalArchiveStalled
+          # archive_timeout is 300 s, so the leader archives at least every five minutes.
+          expr: |
+            (pg_stat_archiver_last_archive_age{job="pg-ha-postgres"} > 1800)
+              and on (instance) (pg_replication_is_replica{job="pg-ha-postgres"} == 0)
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "HA Postgres: no WAL segment archived for {{ $value | humanizeDuration }} on the leader ({{ $labels.instance }})"
+            description: "A segment is forced out every five minutes even when idle. None for half an hour means the archiver is stuck rather than failing loudly."
+        - alert: PgHaTransactionIdAgeHigh
+          # Autovacuum freezes at 200 million. Well past that means it is not keeping up
+          # or is blocked (a long transaction, an abandoned slot or prepared transaction).
+          expr: max by (instance, datname) (pg_database_wraparound_age_datfrozenxid{job="pg-ha-postgres", datname!~"template.*"}) > 5e8
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            summary: "HA Postgres: database {{ $labels.datname }} has transaction IDs {{ $value | humanize }} old"
+            description: "PostgreSQL stops accepting writes near 2 billion. Look for what blocks vacuum: long-running or idle-in-transaction sessions, inactive replication slots, prepared transactions."
+        - alert: PgHaIdleInTransaction
+          expr: max by (instance, datname, usename) (pg_stat_activity_max_tx_duration{job="pg-ha-postgres", state=~"idle in transaction.*"}) > 900
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "HA Postgres: a {{ $labels.usename }} session on {{ $labels.datname }} has sat idle in a transaction for {{ $value | humanizeDuration }}"
+            description: "It holds its locks and stops vacuum from cleaning up anything newer than it, in every database. idle_in_transaction_session_timeout is not set, so nothing ends it. Usually an application that opened a transaction and never committed."
+        - alert: PgHaPostgresExporterCannotConnect
+          expr: pg_up{job="pg-ha-postgres"} == 0
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "HA Postgres: the exporter on {{ $labels.instance }} cannot log in to PostgreSQL"
+            description: "Either PostgreSQL is down on that host (Patroni's alerts will say so too) or the local login broke: role postgres_exporter missing, or pg_hba no longer has `local all all peer`."
+        - alert: PgHaPostgresExporterDown
+          expr: up{job="pg-ha-postgres"} == 0
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "HA Postgres: no metrics from the PostgreSQL exporter on {{ $labels.instance }}"
+            description: "The PostgreSQL-level alerts are blind for that host. `systemctl status pg-ha-postgres-exporter` there; redeploy with `deploy.sh <host> exporter` from k3s-cluster-config."
