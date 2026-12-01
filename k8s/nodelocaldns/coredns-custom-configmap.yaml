@@ -1,0 +1,43 @@
+# CoreDNS custom configuration (k3s imports /etc/coredns/custom/*.override into the
+# default server block and *.server as extra server blocks).
+# Adopted into GitOps 2026-12-01. Until then it was applied by hand and tracked by
+# nothing; a cluster rebuild would have lost it. Exported from the live object --
+# behaviour is unchanged.
+#
+#   disable-ipv6.override  answer every AAAA query with an empty NOERROR (IPv4-only cluster).
+#   doppler-proxy.override send api.doppler.com to the in-cluster doppler-proxy.
+#   home-arpa.server       names on the home LAN that pods need:
+#       asustor-smb.home.arpa  the ASUSTOR NAS
+#       pg-ha.home.arpa        the Patroni HA Postgres VIP (HAProxy, port 5000). The name
+#                              is in the PostgreSQL server certificates; seven Node.js
+#                              clients connect by it because their drivers cannot verify
+#                              a certificate against an IP address. REMOVING THIS LINE
+#                              BREAKS their database connections.
+#     Everything else under home.arpa falls through to the node's resolver.
+# CoreDNS picks up changes by itself (about a minute); no restart needed.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: coredns-custom
+  namespace: kube-system
+data:
+  disable-ipv6.override: |
+    template IN AAAA . {
+      rcode NOERROR
+    }
+  doppler-proxy.override: |
+    rewrite stop {
+      name exact api.doppler.com doppler-proxy.external-secrets.svc.cluster.local
+      answer name doppler-proxy.external-secrets.svc.cluster.local api.doppler.com
+    }
+  home-arpa.server: |
+    home.arpa:53 {
+      errors
+      cache 30
+      hosts {
+        192.168.50.149 asustor-smb.home.arpa
+        192.168.50.60 pg-ha.home.arpa
+        fallthrough
+      }
+      forward . /etc/resolv.conf
+    }
