@@ -12,12 +12,10 @@ spec:
       - mongodb-backup
       - mongodb-backup-educationelly
       - mongodb-backup-educationelly-graphql
-      - postgresql-backup
       - dns-zone-backup
       - doppler-secrets-backup
       - garage-offsite-sync
       - mongodb-restore-test
-      - postgresql-restore-test
       - dns-zone-restore-test
       - doppler-secrets-restore-test
   policyTypes: [Egress]
@@ -39,14 +37,6 @@ spec:
                                     # mongodb-backup* jobs get an instant REJECT = "Could not connect to the endpoint URL")
     - {protocol: TCP, port: 3923}   # Garage admin — in-cluster gateway host port
     - {protocol: TCP, port: 3100}   # Loki on ASUSTOR (10.0.0.4) — for any future log-shipping backup
-  # Source DB: any CNPG cluster (cnpg-codetalk, cnpg-bookmarked, cnpg-auth, cnpg-lunary)
-  - to:
-    - podSelector:
-        matchExpressions:
-        - key: cnpg.io/cluster
-          operator: Exists
-    ports:
-    - {protocol: TCP, port: 5432}
   # Source DB: MongoDB pods in default ns
   - to:
     - podSelector:

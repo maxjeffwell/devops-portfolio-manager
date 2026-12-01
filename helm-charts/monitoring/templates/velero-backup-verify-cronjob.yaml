@@ -8,27 +8,46 @@ data:
   modifiers.yaml: |
     version: v1
     resourceModifierRules:
-      # The restored database pods exist only so Velero can write the backed-up
-      # files into fresh volumes. They must not compete with production:
+      # The restored pods exist only so Velero can write the backed-up files
+      # into fresh volumes. They must not compete with production or act as a
+      # second copy of the real service:
       #  - no priority class: with priority 0 they can never evict a real pod
       #    (2026-11-30: a restored copy of `default` evicted auth-service and
       #    kubevuln; home nodes sit at 80-90 % of their CPU requests);
       #  - the default ServiceAccount, so nothing else has to be restored for
       #    the pod to be admitted;
-      #  - `sleep` instead of the CNPG instance manager, and no probes: without
-      #    its Cluster object the manager only crash-loops;
-      #  - a 5 s stop timer: CNPG pods carry a 30-minute one and `sleep` ignores
-      #    the stop signal, so on the first run (2026-11-30) the pods, their
-      #    namespace and their volumes lingered for half an hour after cleanup.
+      #  - a 5 s stop timer: `sleep` ignores the stop signal, and on the first
+      #    data-only run (2026-11-30) pods with a 30-minute timer kept their
+      #    namespace and volumes alive for half an hour after cleanup.
       - conditions:
           groupResource: pods
-          namespaces: [default]
+          namespaces: [monitoring]
         strategicPatches:
           - patchData: |
               {"spec":{"priorityClassName":null,"priority":null,"preemptionPolicy":null,
                        "terminationGracePeriodSeconds":5,
-                       "serviceAccountName":"default","serviceAccount":"default",
-                       "containers":[{"name":"postgres","command":["sleep","3600"],
+                       "serviceAccountName":"default","serviceAccount":"default"}}
+      #  - `sleep` instead of the real server, no probes, and no environment:
+      #    the Secrets the env refers to are not restored, and the copy must not
+      #    start InfluxDB or Gotify. One rule per pod because a strategic patch
+      #    addresses a container by its name.
+      - conditions:
+          groupResource: pods
+          namespaces: [monitoring]
+          resourceNameRegex: "^influxdb-0$"
+        strategicPatches:
+          - patchData: |
+              {"spec":{"containers":[{"name":"influxdb","command":["sleep","3600"],"args":null,
+                                      "env":null,"envFrom":null,
+                                      "livenessProbe":null,"readinessProbe":null,"startupProbe":null}]}}
+      - conditions:
+          groupResource: pods
+          namespaces: [monitoring]
+          resourceNameRegex: "^gotify-.*$"
+        strategicPatches:
+          - patchData: |
+              {"spec":{"containers":[{"name":"gotify","command":["sleep","3600"],"args":null,
+                                      "env":null,"envFrom":null,
                                       "livenessProbe":null,"readinessProbe":null,"startupProbe":null}]}}
 ---
 apiVersion: batch/v1
@@ -145,8 +164,8 @@ spec:
 
               # Clean up the test namespace.
               # Velero restores each PV with its ORIGINAL reclaim policy, and the
-              # Mayastor classes are Retain, so deleting the namespace alone left the
-              # restored CNPG PVs Released with live 2-replica volumes behind them
+              # Mayastor and openebs-lvmpv classes are Retain, so deleting the namespace alone left the
+              # restored PVs Released with live volumes behind them
               # (6 x 5Gi after the 2026-10-04 run). Flip them to Delete first so the
               # PVC cascade frees the backend volumes.
               cleanup_test_ns() {
@@ -170,26 +189,33 @@ spec:
                 velero restore delete "$old" --confirm >/dev/null
               done
 
-              # DATA-ONLY test restore (redesigned 2026-11-30).
-              # Until then this job restored a RUNNING copy of the whole `default`
-              # namespace (about 58 pods asking for 3.6 CPU / 11 GiB with their real
-              # priority classes). The home nodes have no room for that, so every
-              # run evicted production pods.
-              # Now it restores only what proves the data comes back: the primary
-              # of each CNPG cluster (label cnpg.io/instanceRole=primary on both the
-              # pod and its PVC) and nothing else -- no Deployments, Services,
-              # CronJobs, Cluster objects or operators' children, so nothing acts on
-              # its own. Footprint: 2 pods, ~0.15 CPU / 1 GiB, priority 0 (see the
-              # resource modifier ConfigMap), two 5 Gi thin volumes for a few minutes.
+              # DATA-ONLY test restore (redesigned 2026-11-30, new targets 2026-12-01).
+              # Until 2026-11-30 this job restored a RUNNING copy of the whole
+              # `default` namespace (about 58 pods asking for 3.6 CPU / 11 GiB with
+              # their real priority classes). The home nodes have no room for that,
+              # so every run evicted production pods.
+              # Now it restores only what proves the data comes back: two pods and
+              # their volumes and nothing else -- no Deployments, StatefulSets,
+              # Services, Secrets or ConfigMaps, so nothing acts on its own.
+              # Targets (namespace `monitoring`, label `app` is on both the pod and
+              # its claim, and neither pod mounts a ConfigMap or Secret that would
+              # have to be restored first):
+              #   influxdb-0  ~0.9 GiB, thin LVM volume on m720q (node selector)
+              #   gotify      ~0.2 GiB, thin 2-replica Mayastor volume
+              # so both storage drivers are exercised. Until 2026-12-01 the targets
+              # were the CNPG primaries in `default`; CloudNativePG was removed that
+              # day (the databases moved to Patroni, which Velero does not back up).
+              # Footprint: 2 sleeping pods, ~0.1 CPU / 450 MiB, priority 0 (see the
+              # resource modifier ConfigMap), two thin volumes for a few minutes.
               echo ""
               echo "Creating data-only test restore..."
               TEST_RESTORE="verify-$(date +%Y%m%d%H%M%S)"
               velero restore create "$TEST_RESTORE" \
                 --from-backup "$LATEST_BACKUP" \
-                --include-namespaces default \
-                --namespace-mappings default:velero-test-restore \
+                --include-namespaces monitoring \
+                --namespace-mappings monitoring:velero-test-restore \
                 --include-resources pods,persistentvolumeclaims,persistentvolumes \
-                --selector 'cnpg.io/instanceRole=primary' \
+                --selector 'app in (influxdb,gotify)' \
                 --resource-modifier-configmap velero-verify-restore-modifiers
 
               # Wait here with our own limit instead of `--wait`: a pod that cannot
@@ -215,7 +241,7 @@ spec:
               velero restore logs "$TEST_RESTORE" 2>/dev/null | grep -E 'level=(error|warn)' | sed -E 's/.*msg="(.*)" logSource=.*/\1/' | sort | uniq -c | sort -rn | head -40 || true
 
               # Volume data: every pod volume restore of this run must have completed,
-              # and there must be some (the CNPG volumes), or the test proved nothing
+              # and there must be some (the two target volumes), or the test proved nothing
               # about data.
               PVR_JSON=$(kubectl -n velero get podvolumerestores.velero.io -l "velero.io/restore-name=$TEST_RESTORE" -o json)
               PVR_TOTAL=$(echo "$PVR_JSON" | jq '.items | length')
@@ -227,7 +253,7 @@ spec:
               # Only a clean restore passes. PartiallyFailed used to be accepted
               # because of the Kubescape objects now excluded above; accepting it
               # also hid the cancelled volume restores of 2026-11-29.
-              # At least 2 volumes are expected: one primary per CNPG cluster.
+              # At least 2 volumes are expected: influxdb-0 and gotify.
               RESULT=0
               if [ "$RESTORE_STATUS" != "Completed" ]; then
                 echo "ERROR: Test restore ended with status: ${RESTORE_STATUS:-still running after 30 min}"; RESULT=1
