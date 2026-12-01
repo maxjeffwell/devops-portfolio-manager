@@ -1,0 +1,94 @@
+# k3s etcd snapshot alerts (2026-12-01). Each server (elitedesk, m720q, m920s)
+# snapshots its embedded etcd at 05:00 and 17:00 UTC, keeps 5 on its own disk and
+# uploads a copy to the Garage bucket k3s-etcd-snapshots. Nothing watched the
+# upload: a failed or missing S3 copy was only visible in the k3s journal.
+#
+# Source: k3s_etcd_snapshot_save_*_duration_seconds (k3s supervisor metrics,
+# exposed on the kubelet and apiserver endpoints alike → the rules pin
+# job="kubelet", which carries the node label). status = success | anything else.
+#
+# The counters restart at zero with k3s, and the series does not exist until the
+# first snapshot after a restart (up to 12 h). So "stale" is split in two:
+#   - the series was there 13 h ago and has not grown since, or
+#   - an etcd node has had no success series at all for 13 h.
+# 13 h = the 12 h schedule plus an hour of slack.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: k3s-etcd-snapshots
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/name: k3s-etcd-snapshots
+    release: prometheus
+spec:
+  groups:
+    - name: k3s.etcd-snapshots
+      interval: 1m
+      rules:
+        - alert: K3sEtcdSnapshotS3UploadFailed
+          # increase() misses the first sample of a new series, and the failure
+          # series is new the first time an upload fails: hence the second arm.
+          expr: |
+            sum by (node) (increase(k3s_etcd_snapshot_save_s3_duration_seconds_count{job="kubelet",status!="success"}[1h])) > 0
+            or
+            (
+              sum by (node) (k3s_etcd_snapshot_save_s3_duration_seconds_count{job="kubelet",status!="success"})
+              unless
+              sum by (node) (k3s_etcd_snapshot_save_s3_duration_seconds_count{job="kubelet",status!="success"} offset 1h)
+            ) > 0
+          labels:
+            severity: warning
+            component: backup
+          annotations:
+            summary: "k3s etcd snapshot upload to S3 failed on {{ $labels.node }}"
+            description: |
+              The snapshot is still on the node's own disk
+              (/var/lib/rancher/k3s/server/db/snapshots); only the copy in Garage is missing.
+              Check: journalctl -u k3s --since -1h | grep -i -E 'snapshot|s3'
+            gotify_priority: "5"
+
+        - alert: K3sEtcdSnapshotS3Stale
+          expr: |
+            (
+              sum by (node) (increase(k3s_etcd_snapshot_save_s3_duration_seconds_count{job="kubelet",status="success"}[13h])) < 0.5
+              and
+              sum by (node) (k3s_etcd_snapshot_save_s3_duration_seconds_count{job="kubelet",status="success"} offset 13h)
+            )
+            or
+            (
+              sum by (node) (kube_node_role{role="etcd"})
+              unless
+              sum by (node) (count_over_time(k3s_etcd_snapshot_save_s3_duration_seconds_count{job="kubelet",status="success"}[13h]))
+            )
+          for: 15m
+          labels:
+            severity: warning
+            component: backup
+          annotations:
+            summary: "No k3s etcd snapshot from {{ $labels.node }} reached S3 in 13 h"
+            description: |
+              Snapshots run at 05:00 and 17:00 UTC. Either the schedule did not run on
+              this node or the upload to Garage did not finish.
+              Check: kubectl get etcdsnapshotfiles.k3s.cattle.io | grep {{ $labels.node }}
+              and journalctl -u k3s on the node around the last scheduled time.
+            gotify_priority: "5"
+
+        - alert: K3sEtcdSnapshotLocalSaveFailed
+          expr: |
+            sum by (node) (increase(k3s_etcd_snapshot_save_local_duration_seconds_count{job="kubelet",status!="success"}[1h])) > 0
+            or
+            (
+              sum by (node) (k3s_etcd_snapshot_save_local_duration_seconds_count{job="kubelet",status!="success"})
+              unless
+              sum by (node) (k3s_etcd_snapshot_save_local_duration_seconds_count{job="kubelet",status!="success"} offset 1h)
+            ) > 0
+          labels:
+            severity: critical
+            component: backup
+          annotations:
+            summary: "k3s etcd snapshot could not be saved on {{ $labels.node }}"
+            description: |
+              Neither the local file nor the S3 copy exists for this run.
+              Check disk space in /var/lib/rancher/k3s/server/db/snapshots and
+              journalctl -u k3s --since -1h | grep -i snapshot
+            gotify_priority: "5"
