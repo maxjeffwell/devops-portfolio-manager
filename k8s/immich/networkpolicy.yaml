@@ -1,6 +1,6 @@
 # Default-deny for the immich namespace with explicit allowlists (same posture
 # as jellyfin). Server: ingress from Traefik + monitoring; egress DNS, Postgres
-# (cnpg-immich, same namespace), redis + ML in-namespace, NFS to ASUSTOR .149, and
+# (Patroni VIP 192.168.50.60:5000), redis + ML in-namespace, NFS to ASUSTOR .149, and
 # HTTPS to the public internet only (geodata, map tiles, version check).
 # ML: ingress from the server only; egress DNS + public HTTPS (model downloads).
 # Redis: ingress from the server only; no egress.
@@ -39,15 +39,8 @@ spec:
       ports:
         - { port: 53, protocol: UDP }
         - { port: 53, protocol: TCP }
-    - to:
-        - podSelector:
-            matchLabels:
-              cnpg.io/cluster: cnpg-immich
-      ports:
-        - { port: 5432, protocol: TCP }
     # Patroni HA Postgres (HAProxy on the keepalived VIP, 5000 = primary).
-    # Added 2026-11-30 for the move off cnpg-immich; the CNPG rule above stays
-    # until that cluster is retired.
+    # Since 2026-11-30; the CNPG cluster cnpg-immich was deleted 2026-12-01.
     - to:
         - ipBlock:
             cidr: 192.168.50.60/32

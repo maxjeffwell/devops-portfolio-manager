@@ -301,7 +301,7 @@ topologySpreadConstraintsClient:
 # 2026-11-30: DB moved to the native Patroni HA cluster (VIP 192.168.50.60:5000,
 # PG 18). Server-only wait (initContainersServer, portfolio-common >= 1.0.3): the
 # client runs on the edge VPS, which cannot reach the LAN VIP and does not talk
-# to Postgres. The old CNPG cluster (cnpg-bookmarked) stays read-only for a week as rollback.
+# to Postgres. The old CNPG cluster (cnpg-bookmarked) was deleted 2026-12-01.
 initContainersServer:
   - name: wait-for-db
     image: postgres:17-alpine

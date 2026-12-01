@@ -2,7 +2,7 @@
 # Postgres = native Patroni HA cluster since 2026-11-30 (HAProxy VIP
 # 192.168.50.60:5000, db/role `immich`, VectorChord 1.1.1 installed on the three
 # hosts), URL from secret immich-db (Doppler IMMICH_PG_HA_DATABASE_URL). The old
-# CNPG cluster `cnpg-immich` stays read-only for a week as rollback. /data = NFS library on
+# CNPG cluster `cnpg-immich` was deleted 2026-12-01. /data = NFS library on
 # the ASUSTOR. Pinned to elitedesk so the DB nexus, ML GPU and server share a node.
 apiVersion: apps/v1
 kind: Deployment

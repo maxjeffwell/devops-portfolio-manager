@@ -27,7 +27,7 @@ spec:
     automated:
       prune: true
       selfHeal: true
-      # allowEmpty deliberately omitted (see cnpg-clusters.yaml).
+      # allowEmpty deliberately omitted (see platform-storage.yaml).
     syncOptions:
       - CreateNamespace=false
     retry:
