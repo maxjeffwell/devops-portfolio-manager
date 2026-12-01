@@ -1,0 +1,30 @@
+# portfolio-api and devops-portfolio-api -> the HA Postgres (Patroni) VIP, on
+# HAProxy's primary port.
+#
+# This was `allow-apps-to-cnpg-auth` until 2026-12-01: adopted into GitOps on
+# 2026-08-24 for the old cnpg-auth cluster, given the Patroni rule on
+# 2026-10-23, and left with only that rule when cnpg-auth was retired on
+# 2026-11-21. Renamed once CloudNativePG was gone altogether; the new object
+# was created before the old one was removed, so egress never lapsed.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-portfolio-apis-to-pg-ha
+  namespace: default
+spec:
+  egress:
+  - ports:
+    - port: 5000
+      protocol: TCP
+    to:
+    - ipBlock:
+        cidr: 192.168.50.60/32
+  podSelector:
+    matchExpressions:
+    - key: app
+      operator: In
+      values:
+      - portfolio-api
+      - devops-portfolio-api
+  policyTypes:
+  - Egress
