@@ -20,6 +20,8 @@ spec:
       labels:
         app: nvme-exporter
     spec:
+      # The exporter never talks to the Kubernetes API.
+      automountServiceAccountToken: false
       affinity:
         nodeAffinity:
           requiredDuringSchedulingIgnoredDuringExecution:
@@ -39,10 +41,12 @@ spec:
           effect: PreferNoSchedule
       containers:
         - name: nvme-exporter
-          image: docker.io/maxjeffwell/nvme-exporter:3.0.0
+          image: docker.io/maxjeffwell/nvme-exporter:3.0.0@sha256:0c46f6097ea419ba6373cd68411b83a267d08f3885eb7c818e1e67f4407f865c
           args:
             - --web.listen-address=:9998
           # nvme-cli sends admin commands to the drives: root and privileged are required.
+          # Kept privileged on purpose: without it the container cannot open the host's
+          # NVMe character devices at all. Reach is limited by the NetworkPolicy instead.
           # Without them every scrape fails and nvme_exporter_scrape_failures_total counts up.
           securityContext:
             privileged: true

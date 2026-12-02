@@ -1,0 +1,20 @@
+# Only Prometheus may reach the exporter's metrics port (same pattern as the snmp and
+# blackbox exporters). The pod is privileged, so nothing else needs to talk to it.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: nvme-exporter-ingress
+  namespace: monitoring
+spec:
+  podSelector:
+    matchLabels:
+      app: nvme-exporter
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: prometheus
+      ports:
+        - port: 9998
+          protocol: TCP
