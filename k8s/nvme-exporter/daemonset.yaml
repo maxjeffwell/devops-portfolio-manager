@@ -1,0 +1,64 @@
+# nvme_exporter on every node that has an NVMe drive: the three servers, dm, neon and
+# marmoset. The VPS is excluded (virtual disk, no NVMe). Image: docker/nvme-exporter.
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: nvme-exporter
+  namespace: monitoring
+  labels:
+    app: nvme-exporter
+spec:
+  selector:
+    matchLabels:
+      app: nvme-exporter
+  updateStrategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 1
+  template:
+    metadata:
+      labels:
+        app: nvme-exporter
+    spec:
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values: [m920s, elitedesk, m720q, debian-marmoset, neonmarmoset, marmoset]
+      tolerations:
+        # marmoset keeps its NoSchedule taint; this pod is allowed there on purpose.
+        - key: workload
+          operator: Equal
+          value: laptop
+          effect: NoSchedule
+        - key: gpu-priority
+          operator: Exists
+          effect: PreferNoSchedule
+      containers:
+        - name: nvme-exporter
+          image: docker.io/maxjeffwell/nvme-exporter:3.0.0
+          args:
+            - --web.listen-address=:9998
+          # nvme-cli sends admin commands to the drives: root and privileged are required.
+          # Without them every scrape fails and nvme_exporter_scrape_failures_total counts up.
+          securityContext:
+            privileged: true
+            runAsUser: 0
+          ports:
+            - name: metrics
+              containerPort: 9998
+              protocol: TCP
+          readinessProbe:
+            tcpSocket:
+              port: metrics
+            initialDelaySeconds: 3
+            periodSeconds: 30
+          resources:
+            requests:
+              cpu: 10m
+              memory: 24Mi
+            limits:
+              memory: 96Mi
