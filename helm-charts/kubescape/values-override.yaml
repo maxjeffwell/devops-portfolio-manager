@@ -201,6 +201,35 @@ kubescape:
     limits:
       cpu: 600m
       memory: 1536Mi
+  # 2026-12-02: the configuration scanner prefers debian-marmoset (same pattern as kubevuln
+  # on neonmarmoset). It idles at ~0.03 cores, bursts to ~0.6 at scan time, peaked at
+  # 982 MiB over 7 days and has no volume; dm's CPU is idle and its worst-case free memory
+  # (5.5 GB, with both models loaded) covers that. The three servers remain as fallbacks.
+  tolerations:
+    - key: gpu-priority
+      operator: Exists
+      effect: PreferNoSchedule
+  affinity:
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+          - matchExpressions:
+              - key: kubernetes.io/hostname
+                operator: In
+                values: [debian-marmoset, elitedesk, m720q, m920s]
+      preferredDuringSchedulingIgnoredDuringExecution:
+        - weight: 100
+          preference:
+            matchExpressions:
+              - key: kubernetes.io/hostname
+                operator: In
+                values: [debian-marmoset]
+        - weight: 40
+          preference:
+            matchExpressions:
+              - key: homelab/cpu-tier
+                operator: In
+                values: [high]
 
 # 2026-11-27: continuous scanning watches workloads in EVERY namespace. The chart
 # default watches only Deployments in `default`, which left the full results
