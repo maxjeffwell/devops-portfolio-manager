@@ -1565,9 +1565,21 @@ garageExternal:
     - name: neonmarmoset
       address: 100.64.0.15:3903
       zone: laptop
-    # k8s gateway pod (sqlite, zero blocks; on m920s since 2026-09-25) via the in-cluster Service.
-    - name: k8s-gateway
-      address: garage.monitoring.svc.cluster.local:3903
+    # The 3 k8s gateway pods (sqlite, zero blocks), one target per pod since
+    # 2026-12-02. The in-cluster Service balanced every scrape to a random pod,
+    # so the three were recorded as one mixed "k8s-gateway" series. Per-pod DNS
+    # of the headless Service follows a pod to whatever node it runs on; the
+    # port is the pod's real admin port (:3923, hostNetwork), not the Service's :3903.
+    - name: garage-0
+      address: garage-0.garage-headless.monitoring.svc.cluster.local:3923
+      zone: k8s
+      role: gateway
+    - name: garage-1
+      address: garage-1.garage-headless.monitoring.svc.cluster.local:3923
+      zone: k8s
+      role: gateway
+    - name: garage-2
+      address: garage-2.garage-headless.monitoring.svc.cluster.local:3923
       zone: k8s
       role: gateway
   alerts:

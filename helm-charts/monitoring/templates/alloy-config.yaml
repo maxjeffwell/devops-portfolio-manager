@@ -319,7 +319,12 @@ data:
     // sync with values.garageExternal.nodes.
     prometheus.scrape "garage" {
       targets         = [
-        { "__address__" = "garage.monitoring.svc.cluster.local:3903", "instance" = "k8s-gateway" },
+        // The 3 gateway pods, one target each (2026-12-02): through the Service
+        // every scrape hit a random pod under one "k8s-gateway" label. Keep in
+        // sync with values.garageExternal.nodes.
+        { "__address__" = "garage-0.garage-headless.monitoring.svc.cluster.local:3923", "instance" = "garage-0" },
+        { "__address__" = "garage-1.garage-headless.monitoring.svc.cluster.local:3923", "instance" = "garage-1" },
+        { "__address__" = "garage-2.garage-headless.monitoring.svc.cluster.local:3923", "instance" = "garage-2" },
         { "__address__" = "10.0.0.4:3903", "instance" = "asustor" },
         { "__address__" = "100.64.0.11:3903", "instance" = "m720q" },
         { "__address__" = "10.0.0.9:3903", "instance" = "debian-marmoset" },
