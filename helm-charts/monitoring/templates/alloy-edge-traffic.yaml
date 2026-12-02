@@ -35,6 +35,7 @@ spec:
             - /etc/alloy/config.alloy
             - --storage.path=/var/lib/alloy
             - --server.http.listen-addr=0.0.0.0:12345
+            - --disable-reporting
           ports:
             - name: http-metrics
               containerPort: 12345

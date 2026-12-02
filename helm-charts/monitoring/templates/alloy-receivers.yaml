@@ -181,6 +181,7 @@ spec:
             - --storage.path=/tmp/alloy
             - --server.http.listen-addr=0.0.0.0:12345
             - --stability.level=generally-available
+            - --disable-reporting
           ports:
             - {name: http-metrics, containerPort: 12345}
             - {name: otlp-grpc, containerPort: 4317}

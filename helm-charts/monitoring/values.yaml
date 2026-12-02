@@ -381,6 +381,10 @@ kube-prometheus-stack:
         serve_from_sub_path: false
       plugins:
         allow_loading_unsigned_plugins: k8s-app
+      # Usage reports go to stats.grafana.org, which both LAN resolvers block:
+      # the lookups only failed and retried. Off since 2026-12-02.
+      analytics:
+        reporting_enabled: false
       # password comes from envValueFrom GF_DATABASE_PASSWORD (secret grafana-db)
       database:
         type: postgres
@@ -1232,6 +1236,10 @@ alloy:
   alloy:
     clustering:
       enabled: true
+    # Usage reports go to stats.grafana.org, which both LAN resolvers block:
+    # the lookups only failed and retried. Off since 2026-12-02.
+    extraArgs:
+      - --disable-reporting
     securityContext:
       privileged: true
     configMap:
