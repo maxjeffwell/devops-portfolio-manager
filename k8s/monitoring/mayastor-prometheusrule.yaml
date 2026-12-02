@@ -66,6 +66,40 @@ spec:
             description: |
               0 Unknown, 2 Degraded, 3 Faulted, 4 Suspected.
               Check: kubectl mayastor -n openebs get pools
+              Reasons the pool itself gives, by level (1 = active):
+              {{ range query (printf "diskpool_alert_critical_reason{name=%q}" $labels.name) }}critical: io_error={{ .Labels.io_error }} io_error_exc={{ .Labels.io_error_exc }} io_stalled={{ .Labels.io_stalled }} io_stall_intermittent={{ .Labels.io_stall_intermittent }} io_stall_intermittent_exc={{ .Labels.io_stall_intermittent_exc }} unknown={{ .Labels.unknown }}
+              {{ end }}{{ range query (printf "diskpool_alert_warning_reason{name=%q}" $labels.name) }}warning: io_error={{ .Labels.io_error }} io_error_exc={{ .Labels.io_error_exc }} io_stalled={{ .Labels.io_stalled }} io_stall_intermittent={{ .Labels.io_stall_intermittent }} io_stall_intermittent_exc={{ .Labels.io_stall_intermittent_exc }} unknown={{ .Labels.unknown }}
+              {{ end }}{{ range query (printf "diskpool_alert_attention_reason{name=%q}" $labels.name) }}attention: io_error={{ .Labels.io_error }} io_error_exc={{ .Labels.io_error_exc }} io_stalled={{ .Labels.io_stalled }} io_stall_intermittent={{ .Labels.io_stall_intermittent }} io_stall_intermittent_exc={{ .Labels.io_stall_intermittent_exc }} unknown={{ .Labels.unknown }}
+              {{ end }}{{ range query (printf "diskpool_alert_notice_reason{name=%q}" $labels.name) }}notice: io_error={{ .Labels.io_error }} io_error_exc={{ .Labels.io_error_exc }} io_stalled={{ .Labels.io_stalled }} io_stall_intermittent={{ .Labels.io_stall_intermittent }} io_stall_intermittent_exc={{ .Labels.io_stall_intermittent_exc }} unknown={{ .Labels.unknown }}
+              {{ end }}
+            gotify_priority: "8"
+
+        # 2026-12-02. The pool metrics come from the exporter in the io-engine pod
+        # on the SAME node as the pool. When that node dies (m920s hard freeze,
+        # 12/01 20:30) the series do not turn unhealthy, they disappear, so
+        # MayastorPoolNotOnline has nothing to compare and stays silent; only the
+        # warning-level MayastorExporterDown fired. This rule fires for any pool
+        # that reported within the last 24 h and reports nothing now.
+        # Aggregated by (name, node) because the pod label changes on every
+        # io-engine restart. A pool removed on purpose keeps this firing for up
+        # to 24 h: silence it.
+        - alert: MayastorPoolNotReporting
+          expr: |
+            max by (name, node) (max_over_time(diskpool_status[24h]))
+              unless
+            max by (name, node) (diskpool_status)
+          for: 3m
+          labels:
+            severity: critical
+            component: storage
+          annotations:
+            summary: "Mayastor pool {{ $labels.name }} on {{ $labels.node }} stopped reporting"
+            description: |
+              No diskpool_* metrics for this pool for 3 min although it reported
+              in the last 24 h: node down, io-engine pod down, or the pool was
+              removed. Replicas on it are unreachable until it is back.
+              Check: kubectl get node {{ $labels.node }} ; kubectl -n openebs get pods -o wide | grep io-engine
+              ; kubectl mayastor -n openebs get pools
             gotify_priority: "8"
 
         - alert: MayastorPoolIoStalled
@@ -102,8 +136,12 @@ spec:
           annotations:
             summary: "Mayastor pool {{ $labels.name }} on {{ $labels.node }} raised an I/O alert"
             description: |
-              Reason labels are on diskpool_alert_{notice,warning,attention,critical}_reason
-              (io_error, io_stalled, io_stall_intermittent, ...).
+              Reasons the pool itself gives, by level (1 = active):
+              {{ range query (printf "diskpool_alert_critical_reason{name=%q}" $labels.name) }}critical: io_error={{ .Labels.io_error }} io_error_exc={{ .Labels.io_error_exc }} io_stalled={{ .Labels.io_stalled }} io_stall_intermittent={{ .Labels.io_stall_intermittent }} io_stall_intermittent_exc={{ .Labels.io_stall_intermittent_exc }} unknown={{ .Labels.unknown }}
+              {{ end }}{{ range query (printf "diskpool_alert_warning_reason{name=%q}" $labels.name) }}warning: io_error={{ .Labels.io_error }} io_error_exc={{ .Labels.io_error_exc }} io_stalled={{ .Labels.io_stalled }} io_stall_intermittent={{ .Labels.io_stall_intermittent }} io_stall_intermittent_exc={{ .Labels.io_stall_intermittent_exc }} unknown={{ .Labels.unknown }}
+              {{ end }}{{ range query (printf "diskpool_alert_attention_reason{name=%q}" $labels.name) }}attention: io_error={{ .Labels.io_error }} io_error_exc={{ .Labels.io_error_exc }} io_stalled={{ .Labels.io_stalled }} io_stall_intermittent={{ .Labels.io_stall_intermittent }} io_stall_intermittent_exc={{ .Labels.io_stall_intermittent_exc }} unknown={{ .Labels.unknown }}
+              {{ end }}{{ range query (printf "diskpool_alert_notice_reason{name=%q}" $labels.name) }}notice: io_error={{ .Labels.io_error }} io_error_exc={{ .Labels.io_error_exc }} io_stalled={{ .Labels.io_stalled }} io_stall_intermittent={{ .Labels.io_stall_intermittent }} io_stall_intermittent_exc={{ .Labels.io_stall_intermittent_exc }} unknown={{ .Labels.unknown }}
+              {{ end }}
             gotify_priority: "5"
 
         - alert: MayastorPoolFillingUp
