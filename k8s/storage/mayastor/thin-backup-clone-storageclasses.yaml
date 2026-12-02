@@ -1,10 +1,28 @@
-# Thin twins of the Mayastor StorageClasses, used ONLY by Velero's data mover
-# (node-agent-config backupPVC in helm-charts/velero/values.yaml). Mayastor refuses to
-# create a volume from a snapshot unless the target class is thin
-# (ClonedSnapshotVolumeThin), and every live Mayastor class is thick, so snapshot-
-# move-data backups of Mayastor PVCs always failed. Params mirror the originals
-# (repl, pool affinity, protocol) except thin: "true". Verified 2026-09-25 with
-# repl-1 (mayastor-sata) and repl-2 (mayastor-2) snapshot clones.
+# Thin twins of the Mayastor StorageClasses.
+#
+# Two jobs:
+#  1. Velero's data mover creates its temporary snapshot clones from them
+#     (node-agent-config backupPVC in helm-charts/velero/values.yaml). Mayastor
+#     refuses to create a volume from a snapshot unless the target class is thin
+#     (ClonedSnapshotVolumeThin). Verified 2026-09-25 with repl-1 (mayastor-sata)
+#     and repl-2 (mayastor-2) snapshot clones.
+#  2. Real volumes: thin classes are also the right choice for dormant or mostly
+#     empty volumes, and mayastor-2-thin is the cluster default (see below).
+#     As of 2026-12-02: 8 volumes on mayastor-2-thin, 4 on mayastor-sata-thin.
+#
+# reclaimPolicy is Delete on all four, ON PURPOSE (2026-12-02). They were written
+# as Retain here on 2026-09-30, but the live classes (re-created 2026-10-06) have
+# been Delete ever since, and that is what the Velero job needs: the temporary
+# clone must disappear with its PVC. With Retain every snapshot backup
+# (pmm-daily-snapshot daily, weekly-offsite) would leave a clone volume behind,
+# and Mayastor's orphan-volume GC is off (csi-controller --enable-orphan-vol-gc=false).
+# => A REAL volume created from one of these classes gets a Delete PV. Protect it:
+#      kubectl patch pv <pv> -p '{"spec":{"persistentVolumeReclaimPolicy":"Retain"}}'
+#    All 21 Mayastor PVs were Retain on 2026-12-02 (10 patched that day).
+#
+# Params mirror the originals (repl, pool affinity, protocol) except thin: "true".
+# StorageClass parameters and reclaimPolicy are immutable: to change one, delete
+# the class and re-apply. Not under ArgoCD; kubectl-apply by hand.
 ---
 apiVersion: storage.k8s.io/v1
 kind: StorageClass
@@ -13,21 +31,19 @@ metadata:
   labels:
     homelab/purpose: velero-backup-clone
   annotations:
-    homelab/note: thin twin of mayastor-1; Mayastor requires snapshot clones to be
-      thin. Used only by Velero backupPVC.
+    homelab/note: "thin twin of mayastor-1; Mayastor requires snapshot clones to be thin. Velero backupPVC class."
 provisioner: io.openebs.csi-mayastor
 parameters:
   ioTimeout: '30'
   # 2026-09-26: mirrors mayastor-1 (tier: internal). mayastor-single-replica-thin
   # below deliberately has NO affinity -- its source, the helm-managed
   # mayastor-single-replica, has none either.
-  poolAffinityTopologyLabel: 'tier: internal
-
-    '
+  poolAffinityTopologyLabel: |
+    tier: internal
   protocol: nvmf
   repl: '1'
   thin: 'true'
-reclaimPolicy: Retain  # 2026-09-30: was Delete; PVC deletion must not destroy data (see k8s/storage/mayastor/README-reclaim.md)
+reclaimPolicy: Delete  # on purpose, see the header
 volumeBindingMode: Immediate
 allowVolumeExpansion: true
 ---
@@ -38,18 +54,21 @@ metadata:
   labels:
     homelab/purpose: velero-backup-clone
   annotations:
-    homelab/note: thin twin of mayastor-2; Mayastor requires snapshot clones to be
-      thin. Used only by Velero backupPVC.
+    homelab/note: "thin twin of mayastor-2 (Velero backupPVC class) and, since 2026-12-02, the CLUSTER DEFAULT: 2 replicas on two different nodes' tier=internal pools, thin."
+    # 2026-12-02: default moved here from mayastor-sata-thin (repl 1). A claim
+    # that names no class must survive a node loss: the single-replica default
+    # is how 4 of the 5 volumes that could not fail over during the m920s freeze
+    # of 2026-12-01 came about.
+    storageclass.kubernetes.io/is-default-class: "true"
 provisioner: io.openebs.csi-mayastor
 parameters:
   ioTimeout: '30'
-  poolAffinityTopologyLabel: 'tier: internal
-
-    '
+  poolAffinityTopologyLabel: |
+    tier: internal
   protocol: nvmf
   repl: '2'
   thin: 'true'
-reclaimPolicy: Retain  # 2026-09-30: was Delete; PVC deletion must not destroy data (see k8s/storage/mayastor/README-reclaim.md)
+reclaimPolicy: Delete  # on purpose, see the header
 volumeBindingMode: Immediate
 allowVolumeExpansion: true
 ---
@@ -60,20 +79,17 @@ metadata:
   labels:
     homelab/purpose: velero-backup-clone
   annotations:
-    homelab/note: thin twin of mayastor-sata; Mayastor requires snapshot clones to
-      be thin. Velero backupPVC class, and since 2026-10-09 the CLUSTER DEFAULT
-      (1 replica on m920s's tier=sata pools: BX300 + 2 TB BX500).
-    storageclass.kubernetes.io/is-default-class: "true"
+    homelab/note: "thin twin of mayastor-sata; Mayastor requires snapshot clones to be thin. Velero backupPVC class. Was the cluster default from 2026-10-09 to 2026-12-02. 1 replica on a tier=sata pool (m920s-sata2-pool or m720q-satatier-pool)."
+    storageclass.kubernetes.io/is-default-class: "false"
 provisioner: io.openebs.csi-mayastor
 parameters:
   ioTimeout: '30'
-  poolAffinityTopologyLabel: 'tier: sata
-
-    '
+  poolAffinityTopologyLabel: |
+    tier: sata
   protocol: nvmf
   repl: '1'
   thin: 'true'
-reclaimPolicy: Retain  # 2026-09-30: was Delete; PVC deletion must not destroy data (see k8s/storage/mayastor/README-reclaim.md)
+reclaimPolicy: Delete  # on purpose, see the header
 volumeBindingMode: Immediate
 allowVolumeExpansion: true
 ---
@@ -84,13 +100,12 @@ metadata:
   labels:
     homelab/purpose: velero-backup-clone
   annotations:
-    homelab/note: thin twin of mayastor-single-replica; Mayastor requires snapshot
-      clones to be thin. Used only by Velero backupPVC.
+    homelab/note: "thin twin of mayastor-single-replica; Mayastor requires snapshot clones to be thin. Velero backupPVC class."
 provisioner: io.openebs.csi-mayastor
 parameters:
   protocol: nvmf
   repl: '1'
   thin: 'true'
-reclaimPolicy: Retain  # 2026-09-30: was Delete; PVC deletion must not destroy data (see k8s/storage/mayastor/README-reclaim.md)
+reclaimPolicy: Delete  # on purpose, see the header
 volumeBindingMode: Immediate
 allowVolumeExpansion: true

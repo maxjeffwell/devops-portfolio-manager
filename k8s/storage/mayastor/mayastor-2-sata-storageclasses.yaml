@@ -1,32 +1,35 @@
-# mayastor-2-sata / mayastor-2-sata-thin StorageClasses (2026-09-26)
-# OpenEBS Mayastor (NVMe-oF/TCP), synchronous 2-way replication on the SATA
-# pools, so bulk, dormant and low-performance volumes get a second copy
-# WITHOUT spending NVMe (NVMe capacity is scarce and no more is coming).
+# mayastor-2-sata / mayastor-2-sata-thin StorageClasses (2026-09-26, repointed 2026-12-02)
+# OpenEBS Mayastor (NVMe-oF/TCP), synchronous 2-way replication on the pools
+# labelled `tier: sata`, so bulk, dormant and low-performance volumes get a
+# second copy without landing on the tier=internal NVMe pools.
 #
-# Pools matched by `media: sata` (a second label added 2026-09-26 with
-# `kubectl mayastor label pool <pool> media=sata -n openebs`, mirrored on the
-# DiskPool CRs; the existing tier labels are unchanged):
-#   - m920s-sata-pool     REMOVED 2026-11-27 (0 replicas; the BX300 is now the Zot image store)
-#   - elitedesk-usb-pool  tier=usb   media=sata  (Crucial BX500 2 TB over USB, elitedesk)
-# The two pools are on different nodes, so each volume gets one replica on each
-# and survives a single disk or node loss.
+# 2026-12-02: placement key changed from `media: sata` to `tier: sata`.
+# The classes were built for two media=sata pools on two nodes; both originals
+# are gone (m920s-sata-pool removed 2026-11-27, elitedesk-usb-pool no longer in
+# the cluster), which left ONE media=sata pool and made every claim fail
+# ("Not enough suitable pools"). No volume used either class. The pools that
+# match now:
+#   - m920s-sata2-pool     m920s  1.8 TiB  real SATA (tier=sata, media=sata)
+#   - m720q-satatier-pool  m720q  70 GiB   NVMe-backed LV carrying tier=sata
+# Different nodes, so each volume survives a single disk or node loss.
+# The m720q pool is SMALL: it is what limits how much these classes can hold.
 #
-# Keep NVMe (mayastor-2, tier=internal) for latency-sensitive data: CNPG,
-# Neon, Mayastor's own etcd. Use -thin for dormant or mostly-empty volumes
+# Keep NVMe (mayastor-2, tier=internal) for latency-sensitive data: Neon,
+# Mayastor's own etcd. Use -thin for dormant or mostly-empty volumes
 # (only written blocks consume pool space).
 #
 # StorageClass parameters are immutable: to change one, delete the SC and
 # re-apply. Existing PVs keep working. Not under ArgoCD; kubectl-apply by hand.
 # Velero: both classes have loadAffinity + backupPVC entries in
-# helm-charts/velero/values.yaml.
+# helm-charts/velero/values.yaml (mayastor-2-sata-thin is the clone class for both).
 apiVersion: storage.k8s.io/v1
 kind: StorageClass
 metadata:
   name: mayastor-2-sata
   annotations:
     description: |
-      Mayastor 2-replica on the SATA pools (m920s BX300 + elitedesk USB BX500),
-      restricted to pools labelled media=sata. Thick provisioned.
+      Mayastor 2-replica on the tier=sata pools (m920s-sata2-pool +
+      m720q-satatier-pool). Thick provisioned.
 provisioner: io.openebs.csi-mayastor
 parameters:
   ioTimeout: "30"
@@ -34,7 +37,7 @@ parameters:
   repl: "2"
   thin: "false"
   poolAffinityTopologyLabel: |
-    media: sata
+    tier: sata
 reclaimPolicy: Retain  # 2026-09-30: was Delete; PVC deletion must not destroy data (see k8s/storage/mayastor/README-reclaim.md)
 volumeBindingMode: Immediate
 allowVolumeExpansion: true
@@ -51,11 +54,13 @@ metadata:
     # 2026-10-09: NO LONGER DEFAULT. Both media=sata pools now sit on m920s (the 2 TB BX500
     # moved there), so 2-replica sata volumes cannot be created (replicas need distinct
     # nodes; 412 ReplicaCreateNumber). Default moved to mayastor-sata-thin.
+    # 2026-12-02: satisfiable again (tier: sata, two nodes) but still not the
+    # default: that is mayastor-2-thin, because m720q-satatier-pool is only 70 GiB.
     storageclass.kubernetes.io/is-default-class: "false"
     description: |
-      Mayastor 2-replica on the SATA pools (m920s BX300 + elitedesk USB BX500),
-      restricted to pools labelled media=sata. Thin provisioned: only written
-      blocks consume pool space. Cluster default StorageClass since 2026-09-30.
+      Mayastor 2-replica on the tier=sata pools (m920s-sata2-pool +
+      m720q-satatier-pool). Thin provisioned: only written blocks consume pool
+      space. Also the Velero clone class for both mayastor-2-sata classes.
 provisioner: io.openebs.csi-mayastor
 parameters:
   ioTimeout: "30"
@@ -63,7 +68,7 @@ parameters:
   repl: "2"
   thin: "true"
   poolAffinityTopologyLabel: |
-    media: sata
-reclaimPolicy: Retain  # 2026-09-30: was Delete; PVC deletion must not destroy data (see k8s/storage/mayastor/README-reclaim.md)
+    tier: sata
+reclaimPolicy: Delete  # on purpose: Velero clone class, see thin-backup-clone-storageclasses.yaml header
 volumeBindingMode: Immediate
 allowVolumeExpansion: true
