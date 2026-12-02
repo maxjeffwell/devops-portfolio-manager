@@ -1,0 +1,32 @@
+# m720q-satatier-pool DiskPool
+# Second home for the volumes whose stored placement rule is `tier: sata`.
+# Created 2026-12-02 (LV openebs-vg/mayastor-satatier-pool, 70 GiB, on
+# /dev/nvme0n1p3 — the internal Samsung 970 EVO Plus, i.e. NVMe, NOT SATA).
+#
+# Why the label says "sata" on an NVMe disk: five volumes created from the
+# mayastor-sata / mayastor-sata-thin classes carry pool_topology inclusion
+# `tier: sata`, which is fixed at creation. m920s-sata2-pool was the only pool
+# with that label, so those volumes could not get a second replica ("Not
+# enough suitable pools available, 0/1") and could not fail over when m920s
+# froze on 2026-12-01. This pool exists so they can have a copy on a second
+# node. The label is a placement key here, not a statement about the media.
+#
+# It deliberately does NOT carry `media: sata`: the mayastor-2-sata classes
+# match on that key and should keep meaning real SATA media.
+#
+# Side effect: new single-replica volumes from the mayastor-sata classes may
+# now land on either m920s or m720q.
+#
+# Standalone manifest — not under ArgoCD, kubectl-apply by hand.
+apiVersion: openebs.io/v1beta3
+kind: DiskPool
+metadata:
+  name: m720q-satatier-pool
+  namespace: openebs
+spec:
+  node: m720q
+  disks:
+    - /dev/disk/by-id/dm-uuid-LVM-jfpZicAytwHb0fbtUMzcSkDYFo17cjrfKcjY8EgegD7oGN9wdiCJBgSiUPh6tpZW
+  topology:
+    labelled:
+      tier: sata
