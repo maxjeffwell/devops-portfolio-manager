@@ -83,6 +83,53 @@ customScheduling:
                 operator: In
                 values: [high]
 
+# 2026-12-02: the vulnerability scanner (kubevuln) may run on neonmarmoset and prefers it.
+# Why: it is the one heavy periodic job in the cluster (nightly scan at 00:09 local: up to 0.83
+# cores and 2.6 GB) and it had landed on elitedesk, whose first NVMe also carries etcd. neon has
+# 16 idle threads; at night dm/neon had at least 6.8 GB free in the week measured.
+# Guard rails for a GPU node (model serving comes first there):
+#   - memory limit 3000Mi instead of the chart's 5000Mi (GOMEMLIMIT follows at 80 %), so a
+#     runaway scan is stopped instead of pushing a model server into swap;
+#   - no priority class (priority 0), below ai-workload (200): under memory pressure it is the
+#     pod that gets evicted, and it can then start on a server (they stay allowed).
+# Only kubevuln: every other Kubescape component keeps customScheduling (servers only).
+# The toleration is for neon's soft gpu-priority taint, so the preference can win.
+kubevuln:
+  resources:
+    requests:
+      cpu: 300m
+      memory: 1000Mi
+      ephemeral-storage: 5Gi
+    limits:
+      cpu: 1500m
+      memory: 3000Mi
+      ephemeral-storage: 10Gi
+  tolerations:
+    - key: gpu-priority
+      operator: Exists
+      effect: PreferNoSchedule
+  affinity:
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+          - matchExpressions:
+              - key: kubernetes.io/hostname
+                operator: In
+                values: [neonmarmoset, elitedesk, m720q, m920s]
+      preferredDuringSchedulingIgnoredDuringExecution:
+        - weight: 100
+          preference:
+            matchExpressions:
+              - key: kubernetes.io/hostname
+                operator: In
+                values: [neonmarmoset]
+        - weight: 40
+          preference:
+            matchExpressions:
+              - key: homelab/cpu-tier
+                operator: In
+                values: [high]
+
 nodeAgent:
   # m720q + m920s only. See the header for why not the laptops/VPS.
   # elitedesk REMOVED 2026-11-20: measured over the agent's first hour it cost
