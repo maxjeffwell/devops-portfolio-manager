@@ -11,6 +11,11 @@ data:
     target: all
     multitenancy_enabled: false
 
+    # Anonymous usage reports go to stats.grafana.org, which both LAN
+    # resolvers block: the lookups failed and retried all day.
+    usage_report:
+      reporting_enabled: false
+
     server:
       http_listen_port: 3200
       log_level: info

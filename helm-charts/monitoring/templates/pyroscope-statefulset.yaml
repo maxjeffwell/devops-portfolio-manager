@@ -39,6 +39,9 @@ spec:
           args:
             - -config.file=/etc/pyroscope/config.yaml
             - -config.expand-env=true
+            # Anonymous usage reports go to stats.grafana.org, which both LAN
+            # resolvers block: the lookups failed and retried all day.
+            - -usage-stats.enabled=false
           env:
             - name: GOMEMLIMIT
               value: "1800MiB"
