@@ -35,6 +35,9 @@ spec:
           args:
             - -config.file=/etc/mimir/mimir.yaml
             - -config.expand-env=true
+            # Usage reports go to stats.grafana.org, which both LAN resolvers
+            # block: the lookups only failed and retried. Off since 2026-12-02.
+            - -usage-stats.enabled=false
           ports:
             - name: http-metrics
               containerPort: 8080
