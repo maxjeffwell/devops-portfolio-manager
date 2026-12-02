@@ -4,6 +4,25 @@ Consolidated 2026-10-15. Run top to bottom after any reboot or power loss of a k
 
 Run top to bottom after ANY reboot/power loss of a k3s node. Each line = check → fix.
 
+## Before a PLANNED reboot of a Mayastor node (m920s, elitedesk, m720q)
+
+Added 2026-12-01 after a plain `systemctl reboot` of m920s hung for 4 minutes and needed a forced
+power-off. Cause: the node's own pods still had Mayastor volumes mounted. At shutdown the storage
+engine (io-engine) stops first, the kernel then retries each lost NVMe connection every 10 s
+(`nvme nvmeN: Failed reconnect attempt x/198`, up to ~33 min) and the filesystems on them cannot
+be unmounted. Seen from outside: power light on, no disk activity, ping answers, SSH gone.
+Not yet tested end to end; written from that failure.
+
+0. No Velero backup InProgress; Patroni: the node is not the leader (`curl -sk https://<host>:8008/cluster`), else switch over first.
+1. `kubectl drain <node> --ignore-daemonsets --delete-emptydir-data` and wait until no pod with a
+   Mayastor PVC is left on it. The drain cordons the node. (m720q: a drain preempts elitedesk pods.)
+2. On the node, confirm nothing Mayastor is still attached: `grep -c openebs /sys/class/nvme-subsystem/*/subsysnqn`
+   should count 0 subsystems in use, and `grep /dev/nvme.*csi-mayastor /proc/mounts` should be empty.
+3. Volumes served FROM this node to pods on other nodes stall until it is back (2026-12-01:
+   channels-dvr on debian-marmoset, garage-2 on m720q; both single-replica on m920s). They
+   reconnect by themselves if the node returns within ~33 min.
+4. `sudo systemctl reboot`, then `kubectl uncordon <node>` and run the checklist below.
+
 1. **Node/pods:** `kubectl get nodes` Ready; `kubectl get pods -A | grep -vE 'Running|Completed'` empty; uncordon if a drain preceded the reboot. Pods Failed with `UnexpectedAdmissionError … gpu.intel.com` on GPU nodes → delete the Failed pod object (Deployment recreates).
 2. **Mayastor pools FIRST:** `kubectl mayastor -n openebs get pools` all Online — WAIT for pool re-import before touching anything else ([[MEMORY_TOPICS]] io-engine trap). `get volumes` all Online (Degraded right after a nexus republish usually clears in minutes). io-engine 2/2 on all 3 engine nodes.
 3. **NVMe-oF dead paths on EVERY consumer node** (dm, neon, elitedesk, m720q, m920s) — pods stay Running on dead volumes ([[mayastor-nvmf-paths-lost-after-target-node-reboot-2026-10-11]]):
