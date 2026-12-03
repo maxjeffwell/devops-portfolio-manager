@@ -1,0 +1,79 @@
+# PgBouncer in front of HA Postgres (pg-ha). One PgBouncer per database server; HAProxy listener
+# "pooled" (VIP 192.168.50.60:6432) sends clients only to the one on the current primary's host.
+# Only applications that tolerate transaction pooling use it; the others stay on :5000.
+# Design: k3s-cluster-config docs/superpowers/specs/2026-12-03-pg-ha-pgbouncer-design.md
+# Runbook: k3s-cluster-config docs/runbooks/pg-ha.md, section PgBouncer.
+#
+# Exporter: pgbouncer_exporter 0.12.1, native on the three hosts, LAN address :9127
+# (k3s-cluster-config nodes/common/patroni, component `pgbouncer_exporter`). It reads PgBouncer's
+# console as the console-only user pgbouncer_stats.
+#
+# Own file and job, applied by ArgoCD (app monitoring-manifests) like pg-ha-postgres-exporter.yaml.
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: ScrapeConfig
+metadata:
+  name: pg-ha-pgbouncer
+  namespace: monitoring
+  labels:
+    release: prometheus
+spec:
+  jobName: pg-ha-pgbouncer
+  metricsPath: /metrics
+  scheme: HTTP
+  scrapeInterval: 30s
+  scrapeTimeout: 15s
+  staticConfigs:
+    - targets: ["192.168.50.115:9127"]
+      labels: { host: elitedesk, instance: elitedesk }
+    - targets: ["192.168.50.118:9127"]
+      labels: { host: m720q, instance: m720q }
+    - targets: ["192.168.50.155:9127"]
+      labels: { host: m920s, instance: m920s }
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: pg-ha-pgbouncer
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/name: pg-ha
+    release: prometheus
+spec:
+  groups:
+    - name: pg-ha.pgbouncer
+      rules:
+        - alert: PgBouncerDownOnPrimary
+          # Only the PgBouncer on the primary's host serves clients, so only that one matters.
+          # Joined to the PostgreSQL exporter's view of who is primary (same instance labels).
+          expr: |
+            (
+              pgbouncer_up{job="pg-ha-pgbouncer"} == 0
+                or up{job="pg-ha-pgbouncer"} == 0
+            ) and on (instance) (pg_replication_is_replica{job="pg-ha-postgres"} == 0)
+          for: 2m
+          labels:
+            severity: warning
+          annotations:
+            summary: "PgBouncer is down on the HA Postgres primary ({{ $labels.instance }})"
+            description: "Applications on the pooled port (192.168.50.60:6432) cannot connect. systemd restarts PgBouncer by itself; if this fires it did not come back: `systemctl status pgbouncer-pg-ha` and `journalctl -u pgbouncer-pg-ha` on {{ $labels.instance }}. Applications can be pointed back at :5000 meanwhile. If only the exporter is down, `systemctl status pg-ha-pgbouncer-exporter`."
+        - alert: PgBouncerClientsWaiting
+          expr: |
+            sum by (instance, database) (pgbouncer_pools_client_waiting_connections{job="pg-ha-pgbouncer"}) > 0
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "PgBouncer: clients of {{ $labels.database }} have been waiting for a server connection for 5 minutes"
+            description: "{{ $value }} client(s) queued on {{ $labels.instance }}. Either the database's cap (max_db_connections in pgbouncer.ini) is too low for its load, or transactions are being held open. `SHOW POOLS` and `SHOW CLIENTS` on the console; `pg_stat_activity` for long transactions."
+        - alert: PgBouncerPoolAtCap
+          expr: |
+            (
+              pgbouncer_databases_current_connections{job="pg-ha-pgbouncer", name!="pgbouncer"}
+                >= pgbouncer_databases_max_connections{job="pg-ha-pgbouncer", name!="pgbouncer"}
+            ) and (pgbouncer_databases_max_connections{job="pg-ha-pgbouncer", name!="pgbouncer"} > 0)
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "PgBouncer: {{ $labels.name }} has used all {{ $value }} of its server connections for 15 minutes"
+            description: "The cap is doing its job, but the application is running at it. Raise max_db_connections for {{ $labels.name }} in pgbouncer.ini.tmpl (all caps together at most 80) and deploy to the three servers, or find what holds the connections."
