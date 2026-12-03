@@ -16,6 +16,11 @@ spec:
   - ports:
     - port: 5000
       protocol: TCP
+    # 2026-12-03: the same VIP through PgBouncer. portfolio-api shares the Doppler key
+    # AUTH_DATABASE_URL with the vertex-platform auth-service, which moved to 6432; without this
+    # port its new pods could not reach the database (ECONNREFUSED). 5000 stays: the way back.
+    - port: 6432
+      protocol: TCP
     to:
     - ipBlock:
         cidr: 192.168.50.60/32
