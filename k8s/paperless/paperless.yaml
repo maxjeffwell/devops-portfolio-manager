@@ -20,6 +20,18 @@ data:
   # Only the airscan backend is loaded, so listing devices does not probe anything else.
   dll.conf: |
     airscan
+  # Only single-file PDF output is offered. With any other format (JPG, PNG, TIF) a multi-page scan
+  # is bundled into a .zip, which Paperless ignores silently, so the scan never arrives.
+  # PDF from high-quality JPG comes first and is therefore the default. scanservjs's own OCR
+  # variants are dropped too: Paperless does the OCR.
+  config.local.js: |
+    module.exports = {
+      afterConfig(config) {
+        config.pipelines = config.pipelines
+          .filter((p) => /^PDF \(/.test(p.description))
+          .sort((a, b) => Number(b.description.includes('JPG | @:pipeline.high-quality')) - Number(a.description.includes('JPG | @:pipeline.high-quality')));
+      },
+    };
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -159,6 +171,7 @@ spec:
             - { name: documents, mountPath: /var/lib/scanservjs/output, subPath: consume }
             - { name: scanservjs-sane, mountPath: /etc/sane.d/airscan.conf, subPath: airscan.conf, readOnly: true }
             - { name: scanservjs-sane, mountPath: /etc/sane.d/dll.conf, subPath: dll.conf, readOnly: true }
+            - { name: scanservjs-sane, mountPath: /etc/scanservjs/config.local.js, subPath: config.local.js, readOnly: true }
             - { name: scanservjs-tmp, mountPath: /tmp }
       volumes:
         - name: documents

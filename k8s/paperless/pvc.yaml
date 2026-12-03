@@ -7,6 +7,10 @@ kind: PersistentVolumeClaim
 metadata:
   name: paperless-documents
   namespace: paperless
+  annotations:
+    # Never deleted by ArgoCD, not even when the Application itself is deleted or renamed (it has a
+    # deletion finalizer, and the app-of-apps prunes).
+    argocd.argoproj.io/sync-options: Delete=false,Prune=false
 spec:
   accessModes: [ReadWriteOnce]
   storageClassName: mayastor-2-sata

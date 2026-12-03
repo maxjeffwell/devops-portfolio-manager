@@ -103,6 +103,25 @@ def test_scanservjs_data_folders_are_prepared():
     assert work and any(m["name"] == work[0] and m["mountPath"] != "/var/lib/scanservjs" for m in init["volumeMounts"])
 
 
+def test_scanner_only_offers_single_file_pdf():
+    # Final review C1: any non-PDF format turns a multi-page scan into a .zip, which Paperless
+    # ignores without a word; the scan then sits in the consume folder for ever.
+    cm = named("ConfigMap", "scanservjs-sane")["data"]["config.local.js"]
+    assert "afterConfig" in cm and "config.pipelines" in cm and "filter" in cm
+    assert "/^PDF \\(/" in cm, "keep only pipelines whose description starts with 'PDF ('"
+    assert "high-quality" in cm, "PDF from high-quality JPG is listed first, so it is the default"
+    m = [v for v in containers("paperless")["scanservjs"]["volumeMounts"] if v["mountPath"] == "/etc/scanservjs/config.local.js"]
+    assert len(m) == 1 and m[0]["subPath"] == "config.local.js" and m[0]["name"] == "scanservjs-sane"
+
+
+def test_documents_survive_deleting_the_argocd_application():
+    # Final review I1: the Application has a deletion finalizer and its parent prunes, so removing
+    # or renaming the Application file would delete the claim and the namespace.
+    for d in (named("PersistentVolumeClaim", "paperless-documents"), named("Namespace", "paperless")):
+        opts = d["metadata"]["annotations"]["argocd.argoproj.io/sync-options"]
+        assert "Delete=false" in opts and "Prune=false" in opts, d["kind"]
+
+
 def test_images_pinned_and_resources():
     for dep in kind("Deployment"):
         sp = dep["spec"]["template"]["spec"]
