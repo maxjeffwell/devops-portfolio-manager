@@ -1,4 +1,4 @@
-# Stirling-PDF: PDF toolbox. Stateless (scratch space only). Login required (admin, password in
+# Stirling-PDF: PDF toolbox. Accounts and settings on a small volume; files being worked on are scratch. Login required (admin, password in
 # Doppler STIRLING_ADMIN_PASSWORD). Reachable from the LAN and tailnet only, through HAProxy on the
 # VIP (port 8012).
 apiVersion: apps/v1
@@ -9,6 +9,9 @@ metadata:
   labels: { app: stirling-pdf }
 spec:
   replicas: 1
+  # The config volume is ReadWriteOnce: the old pod must be gone before the new one can mount it.
+  strategy:
+    type: Recreate
   selector:
     matchLabels: { app: stirling-pdf }
   template:
@@ -36,9 +39,9 @@ spec:
         - name: stirling-pdf
           image: docker.io/stirlingtools/stirling-pdf:3.5.0@sha256:f5a38801f2dd551c26d0089ee3ea48d86a565e3adb414cb31e974bc9562cb48a
           env:
-            # Login on (owner decision 2026-12-03). Users live in scratch space, so the admin is
-            # seeded from Doppler on every start; without this each restart would fall back to
-            # the well-known default password. Other users created in the UI do not survive a restart.
+            # Login on (owner decision 2026-12-03). Accounts and settings live in /configs on the
+            # stirling-pdf-config volume. The admin is seeded from Doppler when the store is empty,
+            # so a fresh volume never starts with the well-known default password.
             - { name: SECURITY_ENABLELOGIN, value: "true" }
             - { name: DISABLE_ADDITIONAL_FEATURES, value: "false" }
             - { name: SECURITY_INITIALLOGIN_USERNAME, value: "admin" }
@@ -58,11 +61,13 @@ spec:
             requests: { cpu: 50m, memory: 512Mi }
             limits: { memory: 2Gi }
           volumeMounts:
-            - { name: scratch, mountPath: /configs, subPath: configs }
+            - { name: config, mountPath: /configs }
             - { name: scratch, mountPath: /logs, subPath: logs }
             - { name: scratch, mountPath: /pipeline, subPath: pipeline }
             - { name: scratch, mountPath: /customFiles, subPath: customFiles }
             - { name: scratch, mountPath: /tmp, subPath: tmp }
       volumes:
+        - name: config
+          persistentVolumeClaim: { claimName: stirling-pdf-config }
         - name: scratch
           emptyDir: {}

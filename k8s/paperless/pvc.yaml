@@ -17,3 +17,18 @@ spec:
   resources:
     requests:
       storage: 20Gi
+---
+# Stirling-PDF's accounts and settings (/configs). Owner decision 2026-12-03.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: stirling-pdf-config
+  namespace: paperless
+  annotations:
+    argocd.argoproj.io/sync-options: Delete=false,Prune=false
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: mayastor-2-sata
+  resources:
+    requests:
+      storage: 1Gi

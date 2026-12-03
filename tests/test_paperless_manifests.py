@@ -135,6 +135,19 @@ def test_stirling_login_is_on_with_a_seeded_admin():
     assert [d["remoteRef"]["key"] for d in es["data"]] == ["STIRLING_ADMIN_PASSWORD"]
 
 
+def test_stirling_accounts_persist():
+    # Owner decision 2026-12-03: Stirling-PDF's accounts and settings (/configs) on a small volume.
+    p = named("PersistentVolumeClaim", "stirling-pdf-config")
+    assert p["spec"]["storageClassName"] == "mayastor-2-sata" and p["spec"]["resources"]["requests"]["storage"] == "1Gi"
+    assert p["spec"]["accessModes"] == ["ReadWriteOnce"]
+    assert "Delete=false" in p["metadata"]["annotations"]["argocd.argoproj.io/sync-options"]
+    d = named("Deployment", "stirling-pdf")
+    assert d["spec"]["strategy"]["type"] == "Recreate", "RWO volume: old pod must go first"
+    vols = {v["name"]: v for v in pod("stirling-pdf")["volumes"]}
+    m = [x for x in containers("stirling-pdf")["stirling-pdf"]["volumeMounts"] if x["mountPath"] == "/configs"]
+    assert len(m) == 1 and vols[m[0]["name"]]["persistentVolumeClaim"]["claimName"] == "stirling-pdf-config"
+
+
 def test_images_pinned_and_resources():
     for dep in kind("Deployment"):
         sp = dep["spec"]["template"]["spec"]
