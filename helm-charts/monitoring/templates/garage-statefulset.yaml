@@ -66,16 +66,18 @@ spec:
               cp /etc/garage-template/garage.toml /etc/garage/garage.toml
               sed -i "s|__RPC_SECRET__|${GARAGE_RPC_SECRET}|g" /etc/garage/garage.toml
               sed -i "s|__ADMIN_TOKEN__|${GARAGE_ADMIN_TOKEN}|g" /etc/garage/garage.toml
-              sed -i "s|__HOST_IP__|${HOST_IP}|g" /etc/garage/garage.toml
-              # One-time (2026-12-01): drop the saved peer list so the gateway
-              # starts from bootstrap_peers alone. The saved list held overlay
-              # addresses, and Garage keeps dialing whatever it has saved. The
-              # marker file makes this run once per volume; Garage rebuilds the
-              # list within a minute from the peers it connects to.
-              M=/var/lib/garage/meta
-              if [ -d "$M" ] && [ ! -f "$M/.peer-list-reset-20261201" ]; then
-                rm -f "$M/peer_list" && touch "$M/.peer-list-reset-20261201"
-              fi
+              # Advertise the node's LAN address (hostIP is the overlay address, and
+              # peers that learn it by gossip may pick it on any reconnect).
+              PUB="${HOST_IP}"
+              {{- range $node, $ip := .Values.garage.lanAddrByNode }}
+              [ "${NODE_NAME}" = "{{ $node }}" ] && PUB="{{ $ip }}"
+              {{- end }}
+              sed -i "s|__HOST_IP__|${PUB}|g" /etc/garage/garage.toml
+              # Drop the saved peer list on every start: a gateway holds no data,
+              # and Garage re-dials whatever address it saved last (an overlay one
+              # after a peer fell back). bootstrap_peers lists all storage nodes by
+              # LAN address; Garage rebuilds the list within a minute.
+              rm -f /var/lib/garage/meta/peer_list
           env:
             - name: GARAGE_RPC_SECRET
               valueFrom:
@@ -91,6 +93,10 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: status.hostIP
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
           volumeMounts:
             - name: config-template
               mountPath: /etc/garage-template

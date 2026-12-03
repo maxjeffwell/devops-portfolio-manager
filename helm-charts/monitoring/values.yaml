@@ -1007,6 +1007,12 @@ garage:
   # via named targetPorts, so nothing client-side changes.
   # History: 2 replicas (vmi2951245 + vmi3115606) until 2026-09-06; moved to
   # m920s 2026-09-25 with a hostname pin (removed 2026-10-01, see above).
+  # LAN address each gateway pod advertises (rpc_public_addr), by node name.
+  # Without an entry the pod advertises status.hostIP (the overlay address).
+  lanAddrByNode:
+    m920s: 192.168.50.155
+    elitedesk: 192.168.50.115
+    m720q: 192.168.50.118
   ports:
     s3: 3920
     rpc: 3921
