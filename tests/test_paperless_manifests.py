@@ -156,6 +156,12 @@ def test_stirling_mcp_server_is_on_with_api_keys():
     assert "AIENGINE_ENABLED" not in e or e["AIENGINE_ENABLED"] == "false"
 
 
+def test_stirling_keeps_no_files():
+    # Owner decision 2026-12-03: Paperless is in charge of storage. Stirling-PDF's server-side file
+    # library sits on the container filesystem and would lose its files at every restart: off.
+    assert env(containers("stirling-pdf")["stirling-pdf"])["STORAGE_ENABLED"] == "false"
+
+
 def test_images_pinned_and_resources():
     for dep in kind("Deployment"):
         sp = dep["spec"]["template"]["spec"]

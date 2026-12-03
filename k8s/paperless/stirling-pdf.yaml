@@ -52,6 +52,11 @@ spec:
             # identity provider, no cloud. The AI engine is not deployed: PDF tools only.
             - { name: MCP_ENABLED, value: "true" }
             - { name: MCP_AUTH_MODE, value: "apikey" }
+            # No server-side file library (owner decision 2026-12-03): Paperless keeps documents,
+            # Stirling-PDF only processes them. The library would live on the container filesystem
+            # and lose its files at every restart. This also switches off share links and shared
+            # signing, which depend on it.
+            - { name: STORAGE_ENABLED, value: "false" }
             - { name: SYSTEM_ENABLEANALYTICS, value: "false" }
             - { name: LANGS, value: "en_GB" }
           ports: [{ containerPort: 8080, name: http }]
