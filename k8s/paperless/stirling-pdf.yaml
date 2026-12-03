@@ -47,6 +47,11 @@ spec:
             - { name: SECURITY_INITIALLOGIN_USERNAME, value: "admin" }
             - name: SECURITY_INITIALLOGIN_PASSWORD
               valueFrom: { secretKeyRef: { name: stirling-pdf-secrets, key: admin-password } }
+            # MCP server at /mcp (owner decision 2026-12-03), so Claude Code can use the PDF tools.
+            # Authenticated with a Stirling per-user API key (header X-API-KEY); no external
+            # identity provider, no cloud. The AI engine is not deployed: PDF tools only.
+            - { name: MCP_ENABLED, value: "true" }
+            - { name: MCP_AUTH_MODE, value: "apikey" }
             - { name: SYSTEM_ENABLEANALYTICS, value: "false" }
             - { name: LANGS, value: "en_GB" }
           ports: [{ containerPort: 8080, name: http }]

@@ -148,6 +148,14 @@ def test_stirling_accounts_persist():
     assert len(m) == 1 and vols[m[0]["name"]]["persistentVolumeClaim"]["claimName"] == "stirling-pdf-config"
 
 
+def test_stirling_mcp_server_is_on_with_api_keys():
+    # Owner decision 2026-12-03: Stirling-PDF's own MCP server, per-user API key, no cloud.
+    e = env(containers("stirling-pdf")["stirling-pdf"])
+    assert e["MCP_ENABLED"] == "true" and e["MCP_AUTH_MODE"] == "apikey"
+    assert e["SECURITY_ENABLELOGIN"] == "true", "API keys belong to accounts: login must stay on"
+    assert "AIENGINE_ENABLED" not in e or e["AIENGINE_ENABLED"] == "false"
+
+
 def test_images_pinned_and_resources():
     for dep in kind("Deployment"):
         sp = dep["spec"]["template"]["spec"]
