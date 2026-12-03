@@ -66,14 +66,23 @@ spec:
             summary: "PgBouncer: clients of {{ $labels.database }} have been waiting for a server connection for 5 minutes"
             description: "{{ $value }} client(s) queued on {{ $labels.instance }}. Either the database's cap (max_db_connections in pgbouncer.ini) is too low for its load, or transactions are being held open. `SHOW POOLS` and `SHOW CLIENTS` on the console; `pg_stat_activity` for long transactions."
         - alert: PgBouncerPoolAtCap
+          # At the cap AND somebody had to wait in the same window. Being at the cap alone means
+          # nothing: PgBouncer keeps idle server connections open (server_idle_timeout), so a
+          # database with a cap of 2 sits "at cap" after any two parallel queries. On 2026-12-03 a
+          # test left two idle connections on `bookmarked` and the first version of this rule went
+          # pending with no client waiting.
           expr: |
             (
               pgbouncer_databases_current_connections{job="pg-ha-pgbouncer", name!="pgbouncer"}
                 >= pgbouncer_databases_max_connections{job="pg-ha-pgbouncer", name!="pgbouncer"}
-            ) and (pgbouncer_databases_max_connections{job="pg-ha-pgbouncer", name!="pgbouncer"} > 0)
+            )
+            and (pgbouncer_databases_max_connections{job="pg-ha-pgbouncer", name!="pgbouncer"} > 0)
+            and on (instance, name) label_replace(
+              max by (instance, database) (max_over_time(pgbouncer_pools_client_waiting_connections{job="pg-ha-pgbouncer"}[15m])) > 0,
+              "name", "$1", "database", "(.+)")
           for: 15m
           labels:
             severity: warning
           annotations:
-            summary: "PgBouncer: {{ $labels.name }} has used all {{ $value }} of its server connections for 15 minutes"
-            description: "The cap is doing its job, but the application is running at it. Raise max_db_connections for {{ $labels.name }} in pgbouncer.ini.tmpl (all caps together at most 80) and deploy to the three servers, or find what holds the connections."
+            summary: "PgBouncer: {{ $labels.name }} is at its cap of server connections and clients have had to wait"
+            description: "For 15 minutes {{ $labels.name }} has used all of its server connections (max_db_connections) and at least one client queued in that time. Raise its cap in pgbouncer.ini.tmpl (all caps together at most 80) and deploy to the three servers, or find what holds the connections."
