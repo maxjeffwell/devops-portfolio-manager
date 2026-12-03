@@ -32,6 +32,9 @@ spec:
       - qdrant
       - vaultwarden
       - vertex-platform
+      # 2026-12-03: the document archive (Paperless-ngx). This list is an allowlist: a new
+      # namespace is NOT backed up here until it is added.
+      - paperless
       # jellyfin removed 2026-06-11 — decommissioned to ASUSTOR (scaled to 0), no pod to fs-backup.
       # cluster-nfs removed 2026-09-05 — namespace no longer exists; it made every run
       # PartiallyFailed ("fail to get the namespace cluster-nfs").

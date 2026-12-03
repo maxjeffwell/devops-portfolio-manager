@@ -1,0 +1,53 @@
+# Paperless's task broker. Its own small instance, no persistence: queued tasks are re-created.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: redis
+  namespace: paperless
+  labels: { app: redis }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: redis }
+  template:
+    metadata:
+      labels: { app: redis }
+    spec:
+      affinity:
+        nodeAffinity:
+          # The three servers only: never the GPU laptops, the daily-driver laptop or the edge VPS.
+          # OCR is CPU-heavy, so m920s is preferred (not required).
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values: [m920s, elitedesk, m720q]
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values: [m920s]
+      securityContext: { runAsUser: 999, runAsGroup: 999, runAsNonRoot: true }
+      containers:
+        - name: redis
+          image: docker.io/library/redis:8.12.0-alpine@sha256:5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483
+          args: ["--save", "", "--appendonly", "no"]
+          ports: [{ containerPort: 6379, name: redis }]
+          readinessProbe:
+            tcpSocket: { port: 6379 }
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 20m, memory: 64Mi }
+            limits: { memory: 256Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis
+  namespace: paperless
+spec:
+  selector: { app: redis }
+  ports: [{ name: redis, port: 6379, targetPort: 6379 }]

@@ -1,0 +1,158 @@
+# Paperless-ngx with scanservjs as a second container.
+# Why one pod: the documents volume (Mayastor, ReadWriteOnce) can be mounted on one node only, and
+# the scanner app must write into the folder Paperless watches. Sharing the pod shares the folder.
+# Both containers run as uid/gid 1000 (pod securityContext), so Paperless can read and delete what
+# scanservjs writes.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: scanservjs-sane
+  namespace: paperless
+data:
+  # Driverless network scanning (eSCL/AirScan) to the Brother HL-L2395DW. No USB, no vendor
+  # driver, no privileged container. Discovery is off: the device is named here.
+  airscan.conf: |
+    [devices]
+    "Brother HL-L2395DW" = http://192.168.50.102/eSCL
+
+    [options]
+    discovery = disable
+  # Only the airscan backend is loaded, so listing devices does not probe anything else.
+  dll.conf: |
+    airscan
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: paperless
+  namespace: paperless
+  labels: { app: paperless }
+spec:
+  replicas: 1
+  # The volume is ReadWriteOnce: the old pod must be gone before the new one can mount it.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels: { app: paperless }
+  template:
+    metadata:
+      labels: { app: paperless }
+    spec:
+      affinity:
+        nodeAffinity:
+          # The three servers only: never the GPU laptops, the daily-driver laptop or the edge VPS.
+          # OCR is CPU-heavy, so m920s is preferred (not required).
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values: [m920s, elitedesk, m720q]
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values: [m920s]
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+      containers:
+        - name: paperless
+          image: ghcr.io/paperless-ngx/paperless-ngx:3.5.1@sha256:8508853b8a0f8394074260957d0be186c8c64f346973b24a7583de4580f306b9
+          ports: [{ containerPort: 8000, name: http }]
+          env:
+            # --- how it is reached: plain HTTP on the VIP, names repointed at cutover ---
+            - { name: PAPERLESS_URL, value: "http://paperless.home.arpa:8010" }
+            - { name: PAPERLESS_ALLOWED_HOSTS, value: "paperless.home.arpa,192.168.50.60,10.43.80.110,localhost" }
+            - { name: PAPERLESS_CSRF_TRUSTED_ORIGINS, value: "http://paperless.home.arpa:8010,http://192.168.50.60:8010" }
+            - { name: PAPERLESS_PORT, value: "8000" }
+            - { name: PAPERLESS_TIME_ZONE, value: "America/New_York" }
+            - { name: PAPERLESS_OCR_LANGUAGE, value: "eng" }
+            # --- database: pg-ha, DIRECT port 5000 (not PgBouncer: not checked for session locks) ---
+            - { name: PAPERLESS_DBENGINE, value: "postgresql" }
+            - { name: PAPERLESS_DBHOST, value: "pg-ha.home.arpa" }
+            - { name: PAPERLESS_DBPORT, value: "5000" }
+            - { name: PAPERLESS_DBNAME, value: "paperless" }
+            - { name: PAPERLESS_DBUSER, value: "paperless" }
+            - { name: PAPERLESS_DBSSLMODE, value: "verify-full" }
+            - { name: PAPERLESS_DBSSLROOTCERT, value: "/etc/pg-ha/ca.crt" }
+            - name: PAPERLESS_DBPASS
+              valueFrom: { secretKeyRef: { name: paperless-secrets, key: db-password } }
+            - { name: PAPERLESS_REDIS, value: "redis://redis:6379" }
+            - name: PAPERLESS_SECRET_KEY
+              valueFrom: { secretKeyRef: { name: paperless-secrets, key: secret-key } }
+            - name: PAPERLESS_ADMIN_USER
+              valueFrom: { secretKeyRef: { name: paperless-secrets, key: admin-user } }
+            - name: PAPERLESS_ADMIN_PASSWORD
+              valueFrom: { secretKeyRef: { name: paperless-secrets, key: admin-password } }
+            # --- Office documents and e-mail ---
+            - { name: PAPERLESS_TIKA_ENABLED, value: "1" }
+            - { name: PAPERLESS_TIKA_ENDPOINT, value: "http://tika:9998" }
+            - { name: PAPERLESS_TIKA_GOTENBERG_ENDPOINT, value: "http://gotenberg:3000" }
+            # --- AI: suggestions, chat and the LLM index (RAG). Local models ONLY. ---
+            # Embeddings: the cluster's OpenVINO model server. qwen3-embedding-0.6b truncates long
+            # inputs; e5-large on the same server rejects anything over 512 tokens.
+            # Language model: local-llama through LiteLLM, with a key limited to that model.
+            - { name: PAPERLESS_AI_ENABLED, value: "true" }
+            - { name: PAPERLESS_AI_LLM_ALLOW_INTERNAL_ENDPOINTS, value: "true" }
+            - { name: PAPERLESS_AI_LLM_EMBEDDING_BACKEND, value: "openai-like" }
+            - { name: PAPERLESS_AI_LLM_EMBEDDING_ENDPOINT, value: "http://ovms-embeddings.ovms.svc.cluster.local:8000/v3" }
+            - { name: PAPERLESS_AI_LLM_EMBEDDING_MODEL, value: "qwen3-embedding-0.6b" }
+            # The model server asks for no key; the client library insists on a non-empty one.
+            - { name: PAPERLESS_AI_LLM_EMBEDDING_API_KEY, value: "not-needed" }
+            - { name: PAPERLESS_AI_LLM_BACKEND, value: "openai-like" }
+            - { name: PAPERLESS_AI_LLM_ENDPOINT, value: "http://litellm.default.svc.cluster.local:4000/v1" }
+            - { name: PAPERLESS_AI_LLM_MODEL, value: "local-llama" }
+            - name: PAPERLESS_AI_LLM_API_KEY
+              valueFrom: { secretKeyRef: { name: paperless-secrets, key: litellm-key } }
+          startupProbe:
+            httpGet: { path: /accounts/login/, port: 8000, httpHeaders: [{ name: Host, value: localhost }] }
+            periodSeconds: 10
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: { path: /accounts/login/, port: 8000, httpHeaders: [{ name: Host, value: localhost }] }
+            periodSeconds: 15
+          resources:
+            requests: { cpu: 250m, memory: 1Gi }
+            limits: { memory: 3Gi }
+          volumeMounts:
+            - { name: documents, mountPath: /usr/src/paperless/media, subPath: media }
+            - { name: documents, mountPath: /usr/src/paperless/data, subPath: data }
+            - { name: documents, mountPath: /usr/src/paperless/consume, subPath: consume }
+            - { name: documents, mountPath: /usr/src/paperless/export, subPath: export }
+            - { name: pg-ha-ca, mountPath: /etc/pg-ha, readOnly: true }
+            - { name: paperless-tmp, mountPath: /tmp }
+        - name: scanservjs
+          image: docker.io/sbs20/scanservjs:v3.3.0@sha256:7a0c0dfd546f483c2fe8c5ccdcd8fc96301a41fb0d4309747fc8268108defb6a
+          ports: [{ containerPort: 8080, name: scan }]
+          readinessProbe:
+            httpGet: { path: /, port: 8080 }
+            periodSeconds: 15
+            failureThreshold: 6
+          resources:
+            requests: { cpu: 20m, memory: 128Mi }
+            limits: { memory: 1Gi }
+          volumeMounts:
+            # scans land in Paperless's consume folder
+            - { name: scanservjs-work, mountPath: /var/lib/scanservjs }
+            - { name: documents, mountPath: /var/lib/scanservjs/output, subPath: consume }
+            - { name: scanservjs-sane, mountPath: /etc/sane.d/airscan.conf, subPath: airscan.conf, readOnly: true }
+            - { name: scanservjs-sane, mountPath: /etc/sane.d/dll.conf, subPath: dll.conf, readOnly: true }
+            - { name: scanservjs-tmp, mountPath: /tmp }
+      volumes:
+        - name: documents
+          persistentVolumeClaim: { claimName: paperless-documents }
+        - name: pg-ha-ca
+          secret: { secretName: pg-ha-ca }
+        - name: scanservjs-sane
+          configMap: { name: scanservjs-sane }
+        - name: paperless-tmp
+          emptyDir: {}
+        - name: scanservjs-work
+          emptyDir: {}
+        - name: scanservjs-tmp
+          emptyDir: {}

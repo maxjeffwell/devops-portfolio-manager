@@ -1,0 +1,12 @@
+# Paperless-ngx, scanservjs, Stirling-PDF, Tika, Gotenberg, Redis (2026-12-03).
+# Design: k3s-cluster-config docs/superpowers/specs/2026-12-03-paperless-stack-design.md
+# Runbook: k3s-cluster-config docs/runbooks/paperless.md
+# LAN and Tailscale only: there is deliberately NO Ingress and NO NodePort in this namespace.
+# The way in is HAProxy on the keepalived VIP 192.168.50.60 (ports 8010, 8011, 8012), which
+# forwards to the fixed ClusterIPs in services.yaml and accepts LAN source addresses only.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: paperless
+  labels:
+    app.kubernetes.io/part-of: paperless

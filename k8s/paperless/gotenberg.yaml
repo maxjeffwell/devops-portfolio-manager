@@ -1,0 +1,58 @@
+# Gotenberg: renders Office documents and e-mail to PDF for Paperless.
+# Version and flags as pinned by Paperless v3.5.1's own reference setup: JavaScript off and only
+# local temp files loadable, because it renders content that arrives from outside.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gotenberg
+  namespace: paperless
+  labels: { app: gotenberg }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: gotenberg }
+  template:
+    metadata:
+      labels: { app: gotenberg }
+    spec:
+      affinity:
+        nodeAffinity:
+          # The three servers only: never the GPU laptops, the daily-driver laptop or the edge VPS.
+          # OCR is CPU-heavy, so m920s is preferred (not required).
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values: [m920s, elitedesk, m720q]
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values: [m920s]
+      containers:
+        - name: gotenberg
+          image: docker.io/gotenberg/gotenberg:8.38@sha256:aa552cc115db488e0f0bcb07446aac13071ad51505b642c84bb894500907b42b
+          command:
+            - gotenberg
+            - "--chromium-disable-javascript=true"
+            - "--chromium-allow-list=^file:///tmp/.*"
+          ports: [{ containerPort: 3000, name: http }]
+          readinessProbe:
+            httpGet: { path: /health, port: 3000 }
+            periodSeconds: 10
+            failureThreshold: 6
+          resources:
+            requests: { cpu: 50m, memory: 256Mi }
+            limits: { memory: 1Gi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: gotenberg
+  namespace: paperless
+spec:
+  selector: { app: gotenberg }
+  ports: [{ name: http, port: 3000, targetPort: 3000 }]

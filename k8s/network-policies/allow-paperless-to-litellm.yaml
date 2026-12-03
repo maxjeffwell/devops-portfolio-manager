@@ -1,0 +1,24 @@
+# Paperless-ngx (namespace paperless) -> LiteLLM, for its AI suggestions and document chat.
+# Its key is limited to the model local-llama. default-deny-all blocks this path otherwise.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-paperless-to-litellm
+  namespace: default
+spec:
+  podSelector:
+    matchLabels:
+      app: litellm
+  policyTypes:
+  - Ingress
+  ingress:
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: paperless
+      podSelector:
+        matchLabels:
+          app: paperless
+    ports:
+    - port: 4000
+      protocol: TCP

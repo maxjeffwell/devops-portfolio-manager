@@ -1,0 +1,61 @@
+# Stirling-PDF: PDF toolbox. Stateless (scratch space only). No login: it is reachable from the
+# LAN and tailnet only, through HAProxy on the VIP (port 8012).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: stirling-pdf
+  namespace: paperless
+  labels: { app: stirling-pdf }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: stirling-pdf }
+  template:
+    metadata:
+      labels: { app: stirling-pdf }
+    spec:
+      affinity:
+        nodeAffinity:
+          # The three servers only: never the GPU laptops, the daily-driver laptop or the edge VPS.
+          # OCR is CPU-heavy, so m920s is preferred (not required).
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values: [m920s, elitedesk, m720q]
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values: [m920s]
+      containers:
+        - name: stirling-pdf
+          image: docker.io/stirlingtools/stirling-pdf:3.5.0@sha256:f5a38801f2dd551c26d0089ee3ea48d86a565e3adb414cb31e974bc9562cb48a
+          env:
+            - { name: SECURITY_ENABLELOGIN, value: "false" }
+            - { name: DOCKER_ENABLE_SECURITY, value: "false" }
+            - { name: SYSTEM_ENABLEANALYTICS, value: "false" }
+            - { name: LANGS, value: "en_GB" }
+          ports: [{ containerPort: 8080, name: http }]
+          startupProbe:
+            httpGet: { path: /, port: 8080 }
+            periodSeconds: 10
+            failureThreshold: 30
+          readinessProbe:
+            httpGet: { path: /, port: 8080 }
+            periodSeconds: 15
+          resources:
+            requests: { cpu: 50m, memory: 512Mi }
+            limits: { memory: 2Gi }
+          volumeMounts:
+            - { name: scratch, mountPath: /configs, subPath: configs }
+            - { name: scratch, mountPath: /logs, subPath: logs }
+            - { name: scratch, mountPath: /pipeline, subPath: pipeline }
+            - { name: scratch, mountPath: /customFiles, subPath: customFiles }
+            - { name: scratch, mountPath: /tmp, subPath: tmp }
+      volumes:
+        - name: scratch
+          emptyDir: {}

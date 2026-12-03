@@ -1,0 +1,37 @@
+# The three web entry points, with FIXED cluster addresses: HAProxy on the VIP 192.168.50.60
+# (k3s-cluster-config nodes/common/patroni/haproxy.cfg.tmpl, listeners paperless-web :8010,
+# paperless-scan :8011, paperless-pdf :8012) forwards to exactly these. Change one and the other
+# must change with it. Deliberately ClusterIP, never NodePort: a node port would listen on every
+# address of every node, including the tailnet addresses and the edge VPS.
+apiVersion: v1
+kind: Service
+metadata:
+  name: paperless
+  namespace: paperless
+spec:
+  type: ClusterIP
+  clusterIP: 10.43.80.110
+  selector: { app: paperless }
+  ports: [{ name: http, port: 8000, targetPort: 8000 }]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: scanservjs
+  namespace: paperless
+spec:
+  type: ClusterIP
+  clusterIP: 10.43.80.111
+  selector: { app: paperless }
+  ports: [{ name: http, port: 8080, targetPort: 8080 }]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: stirling-pdf
+  namespace: paperless
+spec:
+  type: ClusterIP
+  clusterIP: 10.43.80.112
+  selector: { app: stirling-pdf }
+  ports: [{ name: http, port: 8080, targetPort: 8080 }]

@@ -1,0 +1,53 @@
+# Apache Tika: text extraction from Office documents and e-mail for Paperless.
+# Version as pinned by Paperless v3.5.1's own reference setup.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tika
+  namespace: paperless
+  labels: { app: tika }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: tika }
+  template:
+    metadata:
+      labels: { app: tika }
+    spec:
+      affinity:
+        nodeAffinity:
+          # The three servers only: never the GPU laptops, the daily-driver laptop or the edge VPS.
+          # OCR is CPU-heavy, so m920s is preferred (not required).
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values: [m920s, elitedesk, m720q]
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values: [m920s]
+      containers:
+        - name: tika
+          image: docker.io/apache/tika:3.3.1.0@sha256:90b7fa1dc018434075fce9e1d9b88b1e3d0ea6979d0cf86e116c79a8073ae973
+          ports: [{ containerPort: 9998, name: http }]
+          readinessProbe:
+            httpGet: { path: /tika, port: 9998 }
+            periodSeconds: 10
+            failureThreshold: 6
+          resources:
+            requests: { cpu: 50m, memory: 384Mi }
+            limits: { memory: 1Gi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: tika
+  namespace: paperless
+spec:
+  selector: { app: tika }
+  ports: [{ name: http, port: 9998, targetPort: 9998 }]

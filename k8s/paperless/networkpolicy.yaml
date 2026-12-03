@@ -1,0 +1,102 @@
+# Everything is denied unless listed here.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+  namespace: paperless
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns
+  namespace: paperless
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: kube-system }
+      ports:
+        - { port: 53, protocol: UDP }
+        - { port: 53, protocol: TCP }
+---
+# The web ports are reached only by HAProxy on the three servers (host network). A server reaches
+# a pod on its own node from its cni0 address (10.42.N.1) and a pod on another node from its
+# flannel address (10.42.N.0); N = 2 (m920s), 4 (elitedesk), 5 (m720q).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-web-from-servers
+  namespace: paperless
+spec:
+  podSelector:
+    matchExpressions:
+      - { key: app, operator: In, values: [paperless, stirling-pdf] }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - ipBlock: { cidr: 10.42.2.0/32 }
+        - ipBlock: { cidr: 10.42.2.1/32 }
+        - ipBlock: { cidr: 10.42.4.0/32 }
+        - ipBlock: { cidr: 10.42.4.1/32 }
+        - ipBlock: { cidr: 10.42.5.0/32 }
+        - ipBlock: { cidr: 10.42.5.1/32 }
+      ports:
+        - { port: 8000, protocol: TCP }
+        - { port: 8080, protocol: TCP }
+---
+# Redis, Tika and Gotenberg take connections from the Paperless pod only.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-backends-from-paperless
+  namespace: paperless
+spec:
+  podSelector:
+    matchExpressions:
+      - { key: app, operator: In, values: [redis, tika, gotenberg] }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: { app: paperless }
+      ports:
+        - { port: 6379, protocol: TCP }
+        - { port: 9998, protocol: TCP }
+        - { port: 3000, protocol: TCP }
+---
+# What the Paperless pod (Paperless + scanservjs) may reach, besides DNS. Nothing on the internet.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: paperless-egress
+  namespace: paperless
+spec:
+  podSelector:
+    matchLabels: { app: paperless }
+  policyTypes: [Egress]
+  egress:
+    # pg-ha, direct port
+    - to: [{ ipBlock: { cidr: 192.168.50.60/32 } }]
+      ports: [{ port: 5000, protocol: TCP }]
+    # the Brother HL-L2395DW (eSCL)
+    - to: [{ ipBlock: { cidr: 192.168.50.102/32 } }]
+      ports: [{ port: 80, protocol: TCP }]
+    - to: [{ podSelector: { matchLabels: { app: redis } } }]
+      ports: [{ port: 6379, protocol: TCP }]
+    - to: [{ podSelector: { matchLabels: { app: tika } } }]
+      ports: [{ port: 9998, protocol: TCP }]
+    - to: [{ podSelector: { matchLabels: { app: gotenberg } } }]
+      ports: [{ port: 3000, protocol: TCP }]
+    # embeddings: OpenVINO model server
+    - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: ovms } } }]
+      ports: [{ port: 8000, protocol: TCP }]
+    # language model: LiteLLM (key limited to local-llama)
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: default } }
+          podSelector: { matchLabels: { app: litellm } }
+      ports: [{ port: 4000, protocol: TCP }]

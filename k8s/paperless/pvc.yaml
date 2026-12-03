@@ -1,0 +1,15 @@
+# The documents, on the Mayastor SATA tier with two replicas (m920s-sata2-pool + m720q-satatier-pool).
+# Owner decision 2026-12-03: 20 GiB. The class has reclaim policy Retain.
+# One volume, four sub-paths: media (the documents), data (search index, classifier, LLM index),
+# consume (where scanservjs writes and Paperless picks up) and export.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: paperless-documents
+  namespace: paperless
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: mayastor-2-sata
+  resources:
+    requests:
+      storage: 20Gi
