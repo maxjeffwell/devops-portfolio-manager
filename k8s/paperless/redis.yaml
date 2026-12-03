@@ -34,10 +34,20 @@ spec:
       containers:
         - name: redis
           image: docker.io/library/redis:8.12.0-alpine@sha256:5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483
-          args: ["--save", "", "--appendonly", "no"]
+          # Password required. scanservjs runs inside the Paperless pod, so a network policy cannot
+          # keep it away from Redis; only the Paperless container is given the password.
+          # It reaches redis-server as configuration on stdin, never on the command line.
+          command:
+            - sh
+            - -c
+            - printf 'requirepass %s\nsave ""\nappendonly no\n' "$REDIS_PASSWORD" | exec redis-server -
+          env:
+            - name: REDIS_PASSWORD
+              valueFrom: { secretKeyRef: { name: paperless-redis, key: password } }
           ports: [{ containerPort: 6379, name: redis }]
           readinessProbe:
-            tcpSocket: { port: 6379 }
+            exec:
+              command: ["sh", "-c", "REDISCLI_AUTH=\"$REDIS_PASSWORD\" redis-cli ping | grep -q PONG"]
             periodSeconds: 10
           resources:
             requests: { cpu: 20m, memory: 64Mi }

@@ -82,7 +82,8 @@ spec:
             - { name: PAPERLESS_DBSSLROOTCERT, value: "/etc/pg-ha/ca.crt" }
             - name: PAPERLESS_DBPASS
               valueFrom: { secretKeyRef: { name: paperless-secrets, key: db-password } }
-            - { name: PAPERLESS_REDIS, value: "redis://redis:6379" }
+            - name: PAPERLESS_REDIS
+              valueFrom: { secretKeyRef: { name: paperless-redis, key: url } }
             - name: PAPERLESS_SECRET_KEY
               valueFrom: { secretKeyRef: { name: paperless-secrets, key: secret-key } }
             - name: PAPERLESS_ADMIN_USER

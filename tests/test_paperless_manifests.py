@@ -121,7 +121,7 @@ def test_paperless_settings():
     want = {
         "PAPERLESS_DBENGINE": "postgresql", "PAPERLESS_DBHOST": "pg-ha.home.arpa", "PAPERLESS_DBPORT": "5000",
         "PAPERLESS_DBNAME": "paperless", "PAPERLESS_DBUSER": "paperless", "PAPERLESS_DBSSLMODE": "verify-full",
-        "PAPERLESS_DBSSLROOTCERT": "/etc/pg-ha/ca.crt", "PAPERLESS_REDIS": "redis://redis:6379",
+        "PAPERLESS_DBSSLROOTCERT": "/etc/pg-ha/ca.crt",
         "PAPERLESS_URL": "http://paperless.home.arpa:8010",
         "PAPERLESS_TIKA_ENABLED": "1", "PAPERLESS_TIKA_ENDPOINT": "http://tika:9998",
         "PAPERLESS_TIKA_GOTENBERG_ENDPOINT": "http://gotenberg:3000",
@@ -152,6 +152,26 @@ def test_no_hosted_model_and_no_secret_values():
             assert "value" not in e and e["valueFrom"]["secretKeyRef"]["name"] == "paperless-secrets", e["name"]
     assert secret_env <= {e["name"] for e in c["env"]}
     assert not kind("Secret"), "secrets come from ExternalSecrets only"
+
+
+def test_redis_needs_a_password_only_paperless_holds():
+    # scanservjs shares the Paperless pod, so a network policy cannot keep it away from Redis.
+    cs = containers("paperless")
+    r = [e for e in cs["paperless"]["env"] if e["name"] == "PAPERLESS_REDIS"][0]
+    assert "value" not in r and r["valueFrom"]["secretKeyRef"] == {"name": "paperless-redis", "key": "url"}
+    assert not cs["scanservjs"].get("env") and not cs["scanservjs"].get("envFrom"), "scanservjs gets no secrets"
+    rc = containers("redis")["redis"]
+    pw = [e for e in rc["env"] if e["name"] == "REDIS_PASSWORD"][0]
+    assert pw["valueFrom"]["secretKeyRef"] == {"name": "paperless-redis", "key": "password"}
+    start = " ".join(rc.get("command", []) + rc.get("args", []))
+    assert "requirepass" in start and "redis-server -" in start, "password reaches redis as config on stdin"
+    assert "--requirepass" not in start, "never on the command line"
+    es = named("ExternalSecret", "paperless-redis")["spec"]
+    assert [d["remoteRef"]["key"] for d in es["data"]] == ["PAPERLESS_REDIS_PASSWORD"]
+    assert set(es["target"]["template"]["data"]) == {"password", "url"}
+    assert es["target"]["template"]["data"]["url"].startswith("redis://:{{") and es["target"]["template"]["data"]["url"].endswith("@redis:6379")
+    probe = rc["readinessProbe"]
+    assert "exec" in probe, "readiness must prove the password is enforced path works (authenticated ping)"
 
 
 def test_external_secrets():
