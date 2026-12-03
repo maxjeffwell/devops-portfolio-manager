@@ -1446,7 +1446,10 @@ crowdsec:
     database:
       enabled: true
       host: 192.168.50.60
-      port: 5000
+      # 6432 since 2026-12-03: the same VIP through PgBouncer (transaction pooling; k3s-cluster-config
+      # docs/runbooks/pg-ha.md, section PgBouncer). 5000 is the direct port and the way back.
+      # Applied live by patching the ConfigMap to exactly what this renders, then restarting LAPI.
+      port: 6432
       user: crowdsec
       name: crowdsec
     # Still needed with Postgres: /etc/crowdsec (CAPI credentials) + hub data files.
