@@ -120,8 +120,9 @@ def test_paperless_settings():
     e = env(containers("paperless")["paperless"])
     want = {
         "PAPERLESS_DBENGINE": "postgresql", "PAPERLESS_DBHOST": "pg-ha.home.arpa", "PAPERLESS_DBPORT": "5000",
-        "PAPERLESS_DBNAME": "paperless", "PAPERLESS_DBUSER": "paperless", "PAPERLESS_DBSSLMODE": "verify-full",
-        "PAPERLESS_DBSSLROOTCERT": "/etc/pg-ha/ca.crt",
+        "PAPERLESS_DBNAME": "paperless", "PAPERLESS_DBUSER": "paperless",
+        # v3: the separate DBSSL* variables are deprecated and will be removed
+        "PAPERLESS_DB_OPTIONS": "sslmode=verify-full,sslrootcert=/etc/pg-ha/ca.crt",
         "PAPERLESS_URL": "http://paperless.home.arpa:8010",
         "PAPERLESS_TIKA_ENABLED": "1", "PAPERLESS_TIKA_ENDPOINT": "http://tika:9998",
         "PAPERLESS_TIKA_GOTENBERG_ENDPOINT": "http://gotenberg:3000",
@@ -135,6 +136,7 @@ def test_paperless_settings():
     }
     for k, v in want.items():
         assert e.get(k) == v, f"{k}: {e.get(k)!r} != {v!r}"
+    assert "PAPERLESS_DBSSLMODE" not in e and "PAPERLESS_DBSSLROOTCERT" not in e
     assert "192.168.50.60" in e["PAPERLESS_ALLOWED_HOSTS"] and "paperless.home.arpa" in e["PAPERLESS_ALLOWED_HOSTS"]
     assert "http://192.168.50.60:8010" in e["PAPERLESS_CSRF_TRUSTED_ORIGINS"]
     assert "http://paperless.home.arpa:8010" in e["PAPERLESS_CSRF_TRUSTED_ORIGINS"]

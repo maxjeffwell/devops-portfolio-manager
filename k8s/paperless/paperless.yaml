@@ -78,8 +78,8 @@ spec:
             - { name: PAPERLESS_DBPORT, value: "5000" }
             - { name: PAPERLESS_DBNAME, value: "paperless" }
             - { name: PAPERLESS_DBUSER, value: "paperless" }
-            - { name: PAPERLESS_DBSSLMODE, value: "verify-full" }
-            - { name: PAPERLESS_DBSSLROOTCERT, value: "/etc/pg-ha/ca.crt" }
+            # TLS with full verification of the server certificate against the pg-ha CA.
+            - { name: PAPERLESS_DB_OPTIONS, value: "sslmode=verify-full,sslrootcert=/etc/pg-ha/ca.crt" }
             - name: PAPERLESS_DBPASS
               valueFrom: { secretKeyRef: { name: paperless-secrets, key: db-password } }
             - name: PAPERLESS_REDIS
