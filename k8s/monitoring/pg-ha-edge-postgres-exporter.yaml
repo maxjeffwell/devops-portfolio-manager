@@ -77,6 +77,18 @@ spec:
           annotations:
             summary: "Edge Postgres copy is {{ $value | humanize1024 }}B of WAL behind home"
             description: "More than 64 MiB behind for 15 minutes. The copy uses no replication slot, so home is not holding WAL for it; it catches up from the archive. Check the link (tailscale) and `journalctl -u patroni-edge` on the VPS."
+        - alert: PgHaEdgeOlderThanHome
+          # A standby may run a newer minor version than its primary, never an older one.
+          # Fires when home was upgraded first. 180006 = 18.6.
+          expr: |
+            max(pg_settings_server_version_num{job="pg-ha-edge-postgres"})
+              < max(pg_settings_server_version_num{job="pg-ha-postgres"})
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Edge Postgres copy runs an older PostgreSQL ({{ $value }}) than home"
+            description: "WAL written by a newer minor version may not replay on an older one. Upgrade PostgreSQL on the VPS to at least home's version (runbook: Upgrades). The rule is: VPS first, home second."
         - alert: PgHaEdgeMetricsStale
           # The textfile collector keeps serving an old file forever: without this rule a dead
           # timer would freeze "streaming 1" and hide a broken copy.
