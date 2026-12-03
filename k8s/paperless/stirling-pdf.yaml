@@ -1,5 +1,6 @@
-# Stirling-PDF: PDF toolbox. Stateless (scratch space only). No login: it is reachable from the
-# LAN and tailnet only, through HAProxy on the VIP (port 8012).
+# Stirling-PDF: PDF toolbox. Stateless (scratch space only). Login required (admin, password in
+# Doppler STIRLING_ADMIN_PASSWORD). Reachable from the LAN and tailnet only, through HAProxy on the
+# VIP (port 8012).
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -35,8 +36,14 @@ spec:
         - name: stirling-pdf
           image: docker.io/stirlingtools/stirling-pdf:3.5.0@sha256:f5a38801f2dd551c26d0089ee3ea48d86a565e3adb414cb31e974bc9562cb48a
           env:
-            - { name: SECURITY_ENABLELOGIN, value: "false" }
-            - { name: DOCKER_ENABLE_SECURITY, value: "false" }
+            # Login on (owner decision 2026-12-03). Users live in scratch space, so the admin is
+            # seeded from Doppler on every start; without this each restart would fall back to
+            # the well-known default password. Other users created in the UI do not survive a restart.
+            - { name: SECURITY_ENABLELOGIN, value: "true" }
+            - { name: DISABLE_ADDITIONAL_FEATURES, value: "false" }
+            - { name: SECURITY_INITIALLOGIN_USERNAME, value: "admin" }
+            - name: SECURITY_INITIALLOGIN_PASSWORD
+              valueFrom: { secretKeyRef: { name: stirling-pdf-secrets, key: admin-password } }
             - { name: SYSTEM_ENABLEANALYTICS, value: "false" }
             - { name: LANGS, value: "en_GB" }
           ports: [{ containerPort: 8080, name: http }]

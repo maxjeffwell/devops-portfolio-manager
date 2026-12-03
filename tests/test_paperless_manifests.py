@@ -122,6 +122,19 @@ def test_documents_survive_deleting_the_argocd_application():
         assert "Delete=false" in opts and "Prune=false" in opts, d["kind"]
 
 
+def test_stirling_login_is_on_with_a_seeded_admin():
+    # Owner decision 2026-12-03: login on. Its user store is scratch space, so every start must
+    # seed the admin from Doppler; otherwise each restart falls back to the well-known default.
+    c = containers("stirling-pdf")["stirling-pdf"]; e = env(c)
+    assert e["SECURITY_ENABLELOGIN"] == "true" and e["DISABLE_ADDITIONAL_FEATURES"] == "false"
+    assert "DOCKER_ENABLE_SECURITY" not in e
+    assert e["SECURITY_INITIALLOGIN_USERNAME"] == "admin"
+    pw = [x for x in c["env"] if x["name"] == "SECURITY_INITIALLOGIN_PASSWORD"][0]
+    assert "value" not in pw and pw["valueFrom"]["secretKeyRef"] == {"name": "stirling-pdf-secrets", "key": "admin-password"}
+    es = named("ExternalSecret", "stirling-pdf-secrets")["spec"]
+    assert [d["remoteRef"]["key"] for d in es["data"]] == ["STIRLING_ADMIN_PASSWORD"]
+
+
 def test_images_pinned_and_resources():
     for dep in kind("Deployment"):
         sp = dep["spec"]["template"]["spec"]
