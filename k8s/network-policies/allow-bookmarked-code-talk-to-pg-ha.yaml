@@ -2,6 +2,8 @@
 # (HAProxy on the keepalived VIP 192.168.50.60, port 5000 = primary).
 # Added 2026-11-30 for the move of both databases off CNPG. default-deny-all
 # blocks this path otherwise; allow-postgres-external only covers port 5432.
+# 2026-12-03: port 6432 = the same VIP through PgBouncer (HAProxy "pooled"), transaction pooling.
+# 5000 stays allowed: it is the way back if an application misbehaves on the pooler.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -11,6 +13,8 @@ spec:
   egress:
   - ports:
     - port: 5000
+      protocol: TCP
+    - port: 6432
       protocol: TCP
     to:
     - ipBlock:
