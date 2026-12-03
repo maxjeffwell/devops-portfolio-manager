@@ -1,0 +1,99 @@
+# The edge copy of HA Postgres: pg-ha-edge, a one-member Patroni standby cluster on the VPS that
+# follows pg-ha at home (read-only, encrypted at rest, promoted only by hand).
+# Design and runbook: k3s-cluster-config docs/superpowers/specs/2026-12-02-pg-ha-edge-standby-cluster-design.md
+# and docs/runbooks/pg-ha-edge-standby.md.
+#
+# Kept apart from pg-ha-postgres-exporter.yaml on purpose, with its own job name: the home rules
+# count leaders, replicas and slots per job, and must never see this extra instance.
+#
+# Two sources:
+#   - postgres_exporter on the VPS, tailscale address :9187 (component `edge_exporter`). It keeps
+#     running while the encrypted volume is locked and then answers pg_up 0.
+#   - pg_ha_edge_* from /usr/local/bin/pg-ha-edge-metrics, every 30 s, through the node exporter's
+#     textfile collector on the VPS. postgres_exporter's WAL receiver collector emits nothing
+#     without a replication slot, and the copy uses none (so it can never make home retain WAL).
+#
+# After a VPS reboot the volume is locked until someone runs `sudo pg-ha-edge-unlock`:
+# PgHaEdgeDown firing then is expected and is the reminder to do so.
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: ScrapeConfig
+metadata:
+  name: pg-ha-edge-postgres
+  namespace: monitoring
+  labels:
+    release: prometheus
+spec:
+  jobName: pg-ha-edge-postgres
+  metricsPath: /metrics
+  scheme: HTTP
+  scrapeInterval: 30s
+  scrapeTimeout: 15s
+  staticConfigs:
+    - targets: ["100.64.0.14:9187"]
+      labels: { host: vps, instance: vps }
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: pg-ha-edge-postgres
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/name: pg-ha-edge
+    release: prometheus
+spec:
+  groups:
+    - name: pg-ha-edge.postgres
+      rules:
+        - alert: PgHaEdgeDown
+          expr: |
+            pg_up{job="pg-ha-edge-postgres"} == 0
+              or absent(pg_up{job="pg-ha-edge-postgres"})
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Edge Postgres copy on the VPS is down"
+            description: "PostgreSQL on the VPS does not answer (or its exporter is unreachable). Most likely cause after a VPS reboot: the encrypted volume is locked. Connect (WireGuard from the iPad works without home) and run `sudo pg-ha-edge-unlock`. Otherwise `systemctl status patroni-edge`. Home is not affected. Runbook: k3s-cluster-config docs/runbooks/pg-ha-edge-standby.md."
+        - alert: PgHaEdgeNotStreaming
+          # Up but not receiving WAL from home: link or listener trouble, a diverged timeline
+          # after a home failover (the copy then stops by design), or a promoted copy.
+          expr: |
+            (pg_ha_edge_wal_receiver_streaming == 0)
+              and on () (pg_ha_edge_up == 1)
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Edge Postgres copy is up but not streaming from home"
+            description: "It falls back to the WAL archive by itself, so it may still be current to within minutes. Check `sudo -u postgres pg-ha-edge-ctl list` and `journalctl -u patroni-edge` on the VPS. If the log speaks of a diverged timeline, re-clone it (runbook: rebuild the copy)."
+        - alert: PgHaEdgeBehind
+          # Position based (WAL bytes), so an idle primary can never look like lag.
+          expr: |
+            max(pg_replication_slots_slot_current_wal_lsn{job="pg-ha-postgres"})
+              - max(pg_ha_edge_replay_lsn_bytes) > 67108864
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Edge Postgres copy is {{ $value | humanize1024 }}B of WAL behind home"
+            description: "More than 64 MiB behind for 15 minutes. The copy uses no replication slot, so home is not holding WAL for it; it catches up from the archive. Check the link (tailscale) and `journalctl -u patroni-edge` on the VPS."
+        - alert: PgHaEdgeMetricsStale
+          # The textfile collector keeps serving an old file forever: without this rule a dead
+          # timer would freeze "streaming 1" and hide a broken copy.
+          expr: time() - node_textfile_mtime_seconds{file=~".*/pg_ha_edge\\.prom"} > 300
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Edge Postgres copy state has not been refreshed for {{ $value | humanizeDuration }}"
+            description: "`systemctl status pg-ha-edge-metrics.timer pg-ha-edge-metrics.service` on the VPS. Until it runs again PgHaEdgeNotStreaming and PgHaEdgeBehind are blind."
+        - alert: PgHaEdgeVolumeFilling
+          expr: |
+            node_filesystem_avail_bytes{mountpoint="/var/lib/postgresql", device="/dev/mapper/pg-ha-edge"}
+              / node_filesystem_size_bytes{mountpoint="/var/lib/postgresql", device="/dev/mapper/pg-ha-edge"} < 0.25
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Edge Postgres copy: encrypted volume has only {{ $value | humanizePercentage }} free"
+            description: "The 10 GiB volume holds the data, WAL and the local etcd. WAL piling up while the copy cannot replay is the usual cause. If it fills, PostgreSQL on the VPS stops; home is not affected."
