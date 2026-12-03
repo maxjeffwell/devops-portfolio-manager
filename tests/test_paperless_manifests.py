@@ -90,6 +90,19 @@ def test_paperless_pod_shares_the_volume():
         assert "runAsUser" not in (c.get("securityContext") or {}), "both containers use the pod's user"
 
 
+def test_scanservjs_data_folders_are_prepared():
+    # The scratch volume hides the folders the image ships in /var/lib/scanservjs; without
+    # preview/ (and its default.jpg), temp/ and thumbnail/ every scan ends in "unable to open image".
+    init = {c["name"]: c for c in pod("paperless").get("initContainers", [])}["scanservjs-data"]
+    main = containers("paperless")["scanservjs"]
+    assert init["image"] == main["image"]
+    script = " ".join(init["command"])
+    for need in ("preview", "default.jpg", "temp", "thumbnail"):
+        assert need in script, need
+    work = [m["name"] for m in main["volumeMounts"] if m["mountPath"] == "/var/lib/scanservjs"]
+    assert work and any(m["name"] == work[0] and m["mountPath"] != "/var/lib/scanservjs" for m in init["volumeMounts"])
+
+
 def test_images_pinned_and_resources():
     for dep in kind("Deployment"):
         sp = dep["spec"]["template"]["spec"]

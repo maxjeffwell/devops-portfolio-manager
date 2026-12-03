@@ -60,6 +60,22 @@ spec:
         runAsGroup: 1000
         fsGroup: 1000
         fsGroupChangePolicy: OnRootMismatch
+      initContainers:
+        # scanservjs keeps its working folders in /var/lib/scanservjs. In the image they belong to
+        # another user, so a writable scratch volume is mounted there, which hides them. This
+        # recreates them (with the placeholder preview image) on every start; without preview/,
+        # temp/ and thumbnail/ every scan ends in "unable to open image".
+        - name: scanservjs-data
+          image: docker.io/sbs20/scanservjs:v3.3.0@sha256:7a0c0dfd546f483c2fe8c5ccdcd8fc96301a41fb0d4309747fc8268108defb6a
+          command:
+            - sh
+            - -c
+            - mkdir -p /work/preview /work/temp /work/thumbnail /work/output && cp /var/lib/scanservjs/preview/default.jpg /work/preview/default.jpg
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { memory: 64Mi }
+          volumeMounts:
+            - { name: scanservjs-work, mountPath: /work }
       containers:
         - name: paperless
           image: ghcr.io/paperless-ngx/paperless-ngx:3.5.1@sha256:8508853b8a0f8394074260957d0be186c8c64f346973b24a7583de4580f306b9
