@@ -51,6 +51,9 @@ spec:
       ports:
         - port: 5000
           protocol: TCP
+        # 2026-12-03: the same VIP through PgBouncer (transaction pooling). 5000 stays: the way back.
+        - port: 6432
+          protocol: TCP
     # Outbound HTTPS for favicon icon fetching + HIBP password checks
     # (mirrors the jellyfin egress-to-internet convention).
     - to:
