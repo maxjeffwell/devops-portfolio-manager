@@ -14,6 +14,9 @@ spec:
   - ports:
     - port: 5000
       protocol: TCP
+    # 2026-12-03: the same VIP through PgBouncer (transaction pooling). 5000 stays: the way back.
+    - port: 6432
+      protocol: TCP
     to:
     - ipBlock:
         cidr: 192.168.50.60/32
