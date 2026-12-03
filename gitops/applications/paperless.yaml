@@ -1,0 +1,38 @@
+---
+# Paperless-ngx, scanservjs, Stirling-PDF, Tika, Gotenberg, Redis: plain manifests in k8s/paperless.
+# LAN and Tailscale only (no Ingress, no NodePort); the way in is HAProxy on the VIP 192.168.50.60.
+# Design: k3s-cluster-config docs/superpowers/specs/2026-12-03-paperless-stack-design.md
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: paperless
+  namespace: argocd
+  labels:
+    app: paperless
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/maxjeffwell/devops-portfolio-manager.git
+    targetRevision: main
+    path: k8s/paperless
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: paperless
+  ignoreDifferences:
+    - group: external-secrets.io
+      kind: ExternalSecret
+      jqPathExpressions:
+        - .spec.data[].remoteRef.conversionStrategy
+        - .spec.data[].remoteRef.decodingStrategy
+        - .spec.data[].remoteRef.metadataPolicy
+  syncPolicy:
+    automated:
+      # No prune: an accidental removal from git must not delete the documents volume claim.
+      prune: false
+      selfHeal: true
+    syncOptions:
+      - RespectIgnoreDifferences=true
+    retry:
+      limit: 5
