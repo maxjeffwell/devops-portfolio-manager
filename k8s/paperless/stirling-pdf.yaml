@@ -68,7 +68,7 @@ spec:
             httpGet: { path: /, port: 8080 }
             periodSeconds: 15
           resources:
-            requests: { cpu: 50m, memory: 512Mi }
+            requests: { cpu: 50m, memory: 1Gi }
             limits: { memory: 2Gi }
           volumeMounts:
             - { name: config, mountPath: /configs }
