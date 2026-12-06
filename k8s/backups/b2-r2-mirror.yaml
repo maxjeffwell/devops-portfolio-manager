@@ -1,7 +1,7 @@
 # Second off-site copy: Backblaze B2 -> Cloudflare R2 (added 2026-11-27).
 #
 # B2 holds every off-site backup (restic, Velero, NAS apps, CNPG barman, Patroni).
-# This job mirrors six B2 buckets to R2 once a day, so losing the B2 account or a
+# This job mirrors seven B2 buckets to R2 once a day, so losing the B2 account or a
 # bad change there no longer loses the only off-site copy. R2 was seeded once by
 # Cloudflare Super Slurper; this job keeps it current.
 #
@@ -92,6 +92,7 @@ spec:
                 Marmoset:marmoset
                 DS423-Backups:ds423-backups
                 restic-backup-neonmarmoset:restic-backup-neonmarmoset
+                restic-backup-m920s:restic-backup-m920s
             - name: RECYCLE_BUCKET
               value: "b2-mirror-recycle"
             # Same ceiling as the other off-site jobs: 2 MiB/s, about half the home uplink.
