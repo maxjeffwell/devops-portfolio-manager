@@ -126,11 +126,11 @@ spec:
               value: "app-dumps"
             - name: NEON_BUCKET
               value: "neon-storage"
-            # restic only (owner, 2026-11-26). The Kopia mirror (kopia-zenbook-sync,
-            # 75 GiB) backs up the same folder, so sending it too would upload the
-            # laptop twice; it stays at home, on the Synology and in Garage.
+            # restic and, since 2026-12-06 (owner), the Kopia mirror as well
+            # (kopia-zenbook-sync, ~71 GiB). From 2026-11-26 to 12-06 Kopia stayed at
+            # home only, to spare the uplink; the owner now wants both off-site.
             - name: ZENBOOK_BUCKETS
-              value: "restic-zenbook"
+              value: "restic-zenbook kopia-zenbook-sync"
             - name: MODEL_BUCKETS
               value: "ovms-models"
             # Upload ceiling for every rclone call in this job (bytes per second,
