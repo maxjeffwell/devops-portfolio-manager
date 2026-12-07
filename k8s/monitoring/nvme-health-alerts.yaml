@@ -1,0 +1,67 @@
+# Drive-health alerts for every NVMe drive the nvme-exporter DaemonSet sees (added 2026-12-07).
+#
+# The exporter reads each drive's SMART log. Until now only the Mayastor path rules used it, so a
+# drive reporting trouble notified nobody. On marmoset (the laptop) it is the only source of drive
+# health at all: the smartctl exporter has no pod there.
+#
+# Mayastor's NVMe-over-TCP volumes also appear as nvme devices. They report 0 for spare and for
+# the spare threshold, so the spare rule only looks at devices with a real threshold.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: nvme-health
+  namespace: monitoring
+  labels:
+    app: nvme-health
+    release: prometheus
+    role: alert-rules
+spec:
+  groups:
+    - name: nvme-health
+      rules:
+        - alert: NvmeCriticalWarning
+          # The drive's own summary flag: spare below threshold, temperature out of range,
+          # reliability degraded, read-only mode, or volatile backup failed. 0 on a healthy drive.
+          expr: 'nvme_critical_warning > 0'
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: "NVMe drive {{ $labels.device }} on {{ $labels.node }} reports a critical warning (flags {{ $value }})"
+            description: >-
+              `sudo nvme smart-log {{ $labels.device }}` on {{ $labels.node }} shows which flag is
+              set. Check backups of that node before anything else.
+        - alert: NvmeMediaErrorsIncreasing
+          # Unrecovered data integrity errors. Every drive in the fleet read 0 on 2026-12-07.
+          expr: 'increase(nvme_media_errors[24h]) > 0'
+          for: 0m
+          labels:
+            severity: warning
+          annotations:
+            summary: "NVMe drive {{ $labels.device }} on {{ $labels.node }} logged new media errors in the last 24 h"
+            description: >-
+              The drive could not read or write data correctly. `sudo nvme smart-log` and
+              `sudo nvme error-log {{ $labels.device }}` on {{ $labels.node }}; plan a replacement
+              if the count keeps rising.
+        - alert: NvmeSpareLow
+          # Remaining spare blocks within 10 points of the drive's own failure threshold.
+          expr: '(nvme_avail_spare - nvme_spare_thresh) <= 10 and nvme_spare_thresh > 0'
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "NVMe drive {{ $labels.device }} on {{ $labels.node }} is close to its spare-capacity threshold"
+            description: >-
+              Spare capacity is {{ $value }} points above the threshold at which the drive
+              declares itself failing. Replace it before it gets there.
+        - alert: NvmeWearHigh
+          # The drive's estimate of rated life consumed. Highest in the fleet on 2026-12-07: 14 %.
+          expr: 'nvme_percent_used >= 90'
+          for: 1h
+          labels:
+            severity: info
+          annotations:
+            summary: "NVMe drive {{ $labels.device }} on {{ $labels.node }} has used {{ $value }} % of its rated life"
+            description: >-
+              Not a failure by itself; drives often outlive the estimate. Worth planning a
+              replacement.
