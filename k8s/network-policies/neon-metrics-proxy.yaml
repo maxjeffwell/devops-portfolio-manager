@@ -17,12 +17,16 @@ data:
   default.conf: |
       # Forwards GET /metrics only. Everything else on Neon's management ports answers 403 here.
       # The upstream is a variable so nginx re-resolves the pod address after a Neon pod restarts.
+      # The upstream URL carries the fixed path /metrics: with a variable that includes a path, nginx
+      # sends exactly that and never the client's own request line. Without it the raw, un-normalised
+      # URI would be forwarded, and a request that nginx normalises to /metrics (dot segments,
+      # encoded characters) could reach the daemon as a different path.
       resolver 10.43.0.10 valid=15s ipv6=off;
       server {
         listen 9101;
         location = /metrics {
           limit_except GET { deny all; }
-          set $upstream "http://neon-cluster-neon-pageserver-0.neon-cluster-neon-pageserver-headless.default.svc.cluster.local:9898";
+          set $upstream "http://neon-cluster-neon-pageserver-0.neon-cluster-neon-pageserver-headless.default.svc.cluster.local:9898/metrics";
           proxy_pass $upstream;
           proxy_connect_timeout 3s;
           proxy_read_timeout 10s;
@@ -33,7 +37,7 @@ data:
         listen 9110;
         location = /metrics {
           limit_except GET { deny all; }
-          set $upstream "http://neon-cluster-neon-safekeeper-0.neon-cluster-neon-safekeeper-headless.default.svc.cluster.local:7676";
+          set $upstream "http://neon-cluster-neon-safekeeper-0.neon-cluster-neon-safekeeper-headless.default.svc.cluster.local:7676/metrics";
           proxy_pass $upstream;
           proxy_connect_timeout 3s;
           proxy_read_timeout 10s;
@@ -44,7 +48,7 @@ data:
         listen 9111;
         location = /metrics {
           limit_except GET { deny all; }
-          set $upstream "http://neon-cluster-neon-safekeeper-1.neon-cluster-neon-safekeeper-headless.default.svc.cluster.local:7676";
+          set $upstream "http://neon-cluster-neon-safekeeper-1.neon-cluster-neon-safekeeper-headless.default.svc.cluster.local:7676/metrics";
           proxy_pass $upstream;
           proxy_connect_timeout 3s;
           proxy_read_timeout 10s;
@@ -55,7 +59,7 @@ data:
         listen 9112;
         location = /metrics {
           limit_except GET { deny all; }
-          set $upstream "http://neon-cluster-neon-safekeeper-2.neon-cluster-neon-safekeeper-headless.default.svc.cluster.local:7676";
+          set $upstream "http://neon-cluster-neon-safekeeper-2.neon-cluster-neon-safekeeper-headless.default.svc.cluster.local:7676/metrics";
           proxy_pass $upstream;
           proxy_connect_timeout 3s;
           proxy_read_timeout 10s;
@@ -76,6 +80,7 @@ spec:
   template:
     metadata:
       labels: {app.kubernetes.io/name: neon-metrics-proxy, neon-cluster: neon-cluster}
+      annotations: {neon-metrics-proxy/config-revision: "2"}   # bump to roll the pod when the config changes
     spec:
       automountServiceAccountToken: false
       securityContext: {runAsNonRoot: true, runAsUser: 101, runAsGroup: 101, seccompProfile: {type: RuntimeDefault}}
@@ -179,12 +184,16 @@ data:
   default.conf: |
       # Forwards GET /metrics only. Everything else on Neon's management ports answers 403 here.
       # The upstream is a variable so nginx re-resolves the pod address after a Neon pod restarts.
+      # The upstream URL carries the fixed path /metrics: with a variable that includes a path, nginx
+      # sends exactly that and never the client's own request line. Without it the raw, un-normalised
+      # URI would be forwarded, and a request that nginx normalises to /metrics (dot segments,
+      # encoded characters) could reach the daemon as a different path.
       resolver 10.43.0.10 valid=15s ipv6=off;
       server {
         listen 9101;
         location = /metrics {
           limit_except GET { deny all; }
-          set $upstream "http://tenantflow-neon-neon-pageserver-0.tenantflow-neon-neon-pageserver-headless.neon.svc.cluster.local:9898";
+          set $upstream "http://tenantflow-neon-neon-pageserver-0.tenantflow-neon-neon-pageserver-headless.neon.svc.cluster.local:9898/metrics";
           proxy_pass $upstream;
           proxy_connect_timeout 3s;
           proxy_read_timeout 10s;
@@ -195,7 +204,7 @@ data:
         listen 9110;
         location = /metrics {
           limit_except GET { deny all; }
-          set $upstream "http://tenantflow-neon-neon-safekeeper-0.tenantflow-neon-neon-safekeeper-headless.neon.svc.cluster.local:7676";
+          set $upstream "http://tenantflow-neon-neon-safekeeper-0.tenantflow-neon-neon-safekeeper-headless.neon.svc.cluster.local:7676/metrics";
           proxy_pass $upstream;
           proxy_connect_timeout 3s;
           proxy_read_timeout 10s;
@@ -206,7 +215,7 @@ data:
         listen 9111;
         location = /metrics {
           limit_except GET { deny all; }
-          set $upstream "http://tenantflow-neon-neon-safekeeper-1.tenantflow-neon-neon-safekeeper-headless.neon.svc.cluster.local:7676";
+          set $upstream "http://tenantflow-neon-neon-safekeeper-1.tenantflow-neon-neon-safekeeper-headless.neon.svc.cluster.local:7676/metrics";
           proxy_pass $upstream;
           proxy_connect_timeout 3s;
           proxy_read_timeout 10s;
@@ -217,7 +226,7 @@ data:
         listen 9112;
         location = /metrics {
           limit_except GET { deny all; }
-          set $upstream "http://tenantflow-neon-neon-safekeeper-2.tenantflow-neon-neon-safekeeper-headless.neon.svc.cluster.local:7676";
+          set $upstream "http://tenantflow-neon-neon-safekeeper-2.tenantflow-neon-neon-safekeeper-headless.neon.svc.cluster.local:7676/metrics";
           proxy_pass $upstream;
           proxy_connect_timeout 3s;
           proxy_read_timeout 10s;
@@ -238,6 +247,7 @@ spec:
   template:
     metadata:
       labels: {app.kubernetes.io/name: neon-metrics-proxy, neon-cluster: tenantflow-neon}
+      annotations: {neon-metrics-proxy/config-revision: "2"}   # bump to roll the pod when the config changes
     spec:
       automountServiceAccountToken: false
       securityContext: {runAsNonRoot: true, runAsUser: 101, runAsGroup: 101, seccompProfile: {type: RuntimeDefault}}

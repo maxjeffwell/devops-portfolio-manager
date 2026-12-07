@@ -25,41 +25,6 @@ spec:
       ports:
         - protocol: TCP
           port: 55432
----
-# 2026-12-07: PMM Server also scrapes the Prometheus endpoints of neon-cluster's storage layer
-# (pageserver :9898/metrics, safekeepers :7676/metrics), from the PMM Server pod only.
-# ACCEPTED RISK, NOT "metrics only": these are Neon's HTTP MANAGEMENT ports. /metrics shares the
-# listener with the unauthenticated management API (/v1/tenant, /v1/status, timeline and tenant
-# operations), and a NetworkPolicy cannot filter by path. This rule therefore lets the PMM Server
-# pod reach neon-cluster's storage management API. Ways to close it: enable Neon's HTTP API
-# authentication (http_auth_type = NeonJWT) on pageserver and safekeepers, or put a small proxy
-# that forwards only /metrics in front of them and allow PMM to reach the proxy instead.
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: allow-pmm-to-neon-storage-metrics
-  namespace: default
-spec:
-  podSelector:
-    matchExpressions:
-      - key: app.kubernetes.io/instance
-        operator: In
-        values: [neon-cluster]
-      - key: apps.kubeblocks.io/component-name
-        operator: In
-        values: [neon-pageserver, neon-safekeeper]
-  policyTypes:
-    - Ingress
-  ingress:
-    - from:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: pmm
-          podSelector:
-            matchLabels:
-              app.kubernetes.io/name: pmm
-      ports:
-        - protocol: TCP
-          port: 9898
-        - protocol: TCP
-          port: 7676
+# (2026-12-07: a second rule here briefly let PMM reach the pageserver and safekeeper ports directly.
+# Those are unauthenticated management ports, so it was replaced the same day by the metrics-only
+# proxy in neon-metrics-proxy.yaml; PMM no longer has any path to them.)
