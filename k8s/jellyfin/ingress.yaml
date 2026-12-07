@@ -1,3 +1,7 @@
+# 2026-12-07: closed to the internet. kube-system/home-and-tailnet-only admits the home address, the
+# OMR egress and the cluster pod range (how tailnet devices arrive: headscale resolves this name to
+# the VPS's tailnet address for them). The middleware is written by crowdsec-home-wan-sync on
+# m720q/elitedesk, NOT by this repo; if it is missing Traefik refuses the route.
 # Standard Ingress catches all traffic to jellyfin-k8s.el-jefe.me with the
 # CrowdSec bouncer middleware (cluster-wide IP reputation filtering).
 # cert-manager provisions jellyfin-tls automatically via the annotation.
@@ -11,7 +15,7 @@ metadata:
   annotations:
     cert-manager.io/cluster-issuer: letsencrypt-prod
     traefik.ingress.kubernetes.io/router.entrypoints: websecure
-    traefik.ingress.kubernetes.io/router.middlewares: kube-system-crowdsec-bouncer@kubernetescrd,jellyfin-jellyfin-hsts@kubernetescrd
+    traefik.ingress.kubernetes.io/router.middlewares: kube-system-home-and-tailnet-only@kubernetescrd,kube-system-crowdsec-bouncer@kubernetescrd,jellyfin-jellyfin-hsts@kubernetescrd
     traefik.ingress.kubernetes.io/router.tls: "true"
 spec:
   ingressClassName: traefik

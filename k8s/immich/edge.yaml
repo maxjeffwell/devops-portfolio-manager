@@ -60,6 +60,8 @@ spec:
     - match: Host(`immich.el-jefe.me`) && PathRegexp(`(?i)^/+api/+auth/+login`)
       kind: Rule
       middlewares:
+        - name: home-and-tailnet-only
+          namespace: kube-system
         - name: crowdsec-bouncer
           namespace: kube-system
         - name: immich-ratelimit
@@ -82,6 +84,8 @@ spec:
     - match: Host(`immich.el-jefe.me`) && PathRegexp(`(?i)^/+api/+auth/+(admin-sign-up|change-password|pin-code|session/+unlock)`)
       kind: Rule
       middlewares:
+        - name: home-and-tailnet-only
+          namespace: kube-system
         - name: crowdsec-bouncer
           namespace: kube-system
         - name: immich-ratelimit
