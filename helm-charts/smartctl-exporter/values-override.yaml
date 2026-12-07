@@ -46,6 +46,12 @@ extraInstances:
       requests: {cpu: 10m, memory: 32Mi}
       limits: {memory: 128Mi}
     config:
+      # 2026-12-07 (user): query m720q's drives once an hour instead of every 2 minutes. Two of
+      # them sit behind the RTL9201 USB bridges that stall; SMART is an ATA pass-through command
+      # and the only regular traffic to them besides ordinary I/O. No evidence it causes stalls;
+      # this just removes it as a factor. Metrics for this node are up to 1 h old; the alert
+      # rules use 24 h windows or steady states, so they are unaffected. Other nodes stay at 120s.
+      collect_not_more_than_period: 1h
       devices:
         - /hostdev/disk/by-id/nvme-Samsung_SSD_970_EVO_Plus_1TB_S4EWNX0WA55367V;nvme
         - /hostdev/disk/by-id/ata-WDC_WDS100T1R0A-68A4W0_25083C801066;sat
