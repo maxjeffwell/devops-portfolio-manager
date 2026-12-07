@@ -293,10 +293,38 @@ kube-prometheus-stack:
               memory: 25Mi
             limits:
               memory: 50Mi
-      # No remote_write: Mimir is fed by Alloy. Prometheus keeps its own 15d
+      # No remote_write to Mimir: Mimir is fed by Alloy. Prometheus keeps its own 15d
       # TSDB. (A previous remote_write to a dead prometheus-mimir-gateway
       # Service retried 422M samples forever — removed 2026-08-23.)
-      remoteWrite: []
+      # 2026-12-07: forward a small copy of the Kubernetes metrics to PMM so its "Kubernetes Cluster
+      # Overview" and "Databases on Kubernetes" dashboards have data. Only the ~35 metrics those two
+      # dashboards query are sent (about 10,000 series; the kubelet alone has ~240,000). PMM's
+      # dashboards filter on the label k8s_cluster_id, added here on the copy only, so nothing in this
+      # Prometheus or its alerts changes. This replaces Percona's documented approach (a separate
+      # VictoriaMetrics stack with its own kube-state-metrics), which would duplicate what runs here.
+      # Token: Secret monitoring/pmm-remote-write-token (key token) = a PMM service account token
+      # ("k8s-metrics-remote-write"; PMM's write endpoint accepts only the Admin role). It is created
+      # by hand, is not in git, and does not rotate: if PMM is rebuilt, create a new one.
+      remoteWrite:
+        - name: pmm-kubernetes
+          url: https://monitoring-service.pmm.svc/victoriametrics/api/v1/write
+          authorization:
+            type: Bearer
+            credentials:
+              name: pmm-remote-write-token
+              key: token
+          tlsConfig:
+            insecureSkipVerify: true   # PMM serves a self-signed certificate
+          queueConfig:
+            capacity: 5000
+            maxShards: 2
+            maxSamplesPerSend: 2000
+          writeRelabelConfigs:
+            - sourceLabels: [__name__]
+              regex: 'container_cpu_(system|usage)_seconds_total|container_memory_working_set_bytes|container_network_(receive|transmit)_(bytes|errors|packets_dropped|packets)_total|kube_node_(info|status_capacity|status_condition)|kube_persistentvolumeclaim_(info|labels|status_phase)|kube_pod_container_resource_(limits|requests)|kube_pod_container_status_(last_terminated_reason|restarts_total)|kube_pod_(labels|status_phase)|kube_storageclass_info|kubelet_volume_stats_(capacity|used)_bytes|kube_(pg|psmdb|pxc)_(backup_status_state|info|status_state)'
+              action: keep
+            - targetLabel: k8s_cluster_id
+              replacement: homelab-k3s
       # Service monitors for scraping application metrics
       serviceMonitorSelectorNilUsesHelmValues: false
       podMonitorSelectorNilUsesHelmValues: false
@@ -820,6 +848,13 @@ kube-prometheus-stack:
       scheme: http
 
   kube-state-metrics:
+    # 2026-12-07: expose the standard app.kubernetes.io labels of pods and volume claims as
+    # kube_pod_labels / kube_persistentvolumeclaim_labels. PMM's Kubernetes dashboards group by
+    # them (which pods belong to which database cluster); without an allow-list kube-state-metrics
+    # publishes no labels at all. About 450 small series.
+    metricLabelsAllowlist:
+      - pods=[app.kubernetes.io/name,app.kubernetes.io/instance,app.kubernetes.io/component,app.kubernetes.io/managed-by,app.kubernetes.io/part-of,app.kubernetes.io/replset]
+      - persistentvolumeclaims=[app.kubernetes.io/name,app.kubernetes.io/instance,app.kubernetes.io/component,app.kubernetes.io/managed-by,app.kubernetes.io/part-of,app.kubernetes.io/replset]
     # Deliberately NOT pinned to a node. It used to carry
     # nodeSelector kubernetes.io/hostname: elitedesk, but elitedesk sits at ~99%
     # of allocatable CPU in *requests* (only ~30% real usage), so KSM had no room
