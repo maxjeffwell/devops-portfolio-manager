@@ -1,0 +1,95 @@
+# Network policies for the neon namespace (tenantflow-neon) (added 2026-12-07).
+#
+# This namespace had NO policies: any pod in the cluster could reach tenantflow-neon's compute and
+# the unauthenticated management API of its pageserver and safekeepers. The default namespace's
+# neon-cluster has been fenced since September; this mirrors those rules.
+# Built from a week of observed traffic (Caretta): the only flows were Neon's own
+# (compute -> pageserver / safekeepers, storage -> broker), pageserver -> Garage, the KubeBlocks
+# operator, and PMM. No application connects to this compute today (bookmarked and codetalk moved to
+# Patroni); an app that starts using it needs an ingress rule to the compute on tcp/55432.
+# Sync waves: the allow rules land before the deny, so Neon never loses its internal links.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-tenantflow-neon-internal
+  namespace: neon
+  annotations: {argocd.argoproj.io/sync-wave: "-1"}
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/instance: tenantflow-neon}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {app.kubernetes.io/instance: tenantflow-neon}
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: kb-system}
+  egress:
+    - to:
+        - podSelector:
+            matchLabels: {app.kubernetes.io/instance: tenantflow-neon}
+    - ports:
+        - {port: 443, protocol: TCP}
+        - {port: 6443, protocol: TCP}
+    # Garage S3 (pageserver remote storage): the in-cluster gateways and the storage nodes' addresses,
+    # the same destinations as default/allow-neon-cluster-internal and allow-neon-to-garage.
+    - ports:
+        - {port: 3900, protocol: TCP}
+        - {port: 3920, protocol: TCP}
+        - {port: 3923, protocol: TCP}
+      to:
+        - ipBlock: {cidr: 10.0.0.0/24}
+        - ipBlock: {cidr: 10.43.207.237/32}
+        - ipBlock: {cidr: 100.64.0.0/10}
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: monitoring}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns
+  namespace: neon
+  annotations: {argocd.argoproj.io/sync-wave: "-1"}
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: kube-system}
+      ports:
+        - {port: 53, protocol: UDP}
+        - {port: 53, protocol: TCP}
+---
+# PMM Server monitors the compute as a remote PostgreSQL service.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-pmm-to-tenantflow-neon-compute
+  namespace: neon
+  annotations: {argocd.argoproj.io/sync-wave: "-1"}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: tenantflow-neon
+      apps.kubeblocks.io/component-name: neon-compute
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: pmm}
+          podSelector:
+            matchLabels: {app.kubernetes.io/name: pmm}
+      ports:
+        - {port: 55432, protocol: TCP}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+  namespace: neon
+  annotations: {argocd.argoproj.io/sync-wave: "1"}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]

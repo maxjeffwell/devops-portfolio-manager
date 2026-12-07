@@ -1,0 +1,333 @@
+# Metrics-only proxy in front of Neon's storage daemons (added 2026-12-07).
+#
+# The pageserver (:9898) and safekeepers (:7676) serve /metrics on the same listener as their
+# UNAUTHENTICATED management API (/v1/tenant, timeline and tenant operations). A NetworkPolicy cannot
+# filter by path, so letting a scraper reach those ports hands it the management API as well.
+# This small nginx answers GET /metrics only (one port per daemon) and returns 403 for anything
+# else. PMM Server scrapes the proxy; nothing outside each Neon cluster reaches the storage ports.
+#   9101 -> pageserver-0     9110 / 9111 / 9112 -> safekeeper-0 / -1 / -2
+# It lives with the network policies because it is a network control, not an application.
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: neon-metrics-proxy
+  namespace: default
+data:
+  default.conf: |
+      # Forwards GET /metrics only. Everything else on Neon's management ports answers 403 here.
+      # The upstream is a variable so nginx re-resolves the pod address after a Neon pod restarts.
+      resolver 10.43.0.10 valid=15s ipv6=off;
+      server {
+        listen 9101;
+        location = /metrics {
+          limit_except GET { deny all; }
+          set $upstream "http://neon-cluster-neon-pageserver-0.neon-cluster-neon-pageserver-headless.default.svc.cluster.local:9898";
+          proxy_pass $upstream;
+          proxy_connect_timeout 3s;
+          proxy_read_timeout 10s;
+        }
+        location / { return 403; }
+      }
+      server {
+        listen 9110;
+        location = /metrics {
+          limit_except GET { deny all; }
+          set $upstream "http://neon-cluster-neon-safekeeper-0.neon-cluster-neon-safekeeper-headless.default.svc.cluster.local:7676";
+          proxy_pass $upstream;
+          proxy_connect_timeout 3s;
+          proxy_read_timeout 10s;
+        }
+        location / { return 403; }
+      }
+      server {
+        listen 9111;
+        location = /metrics {
+          limit_except GET { deny all; }
+          set $upstream "http://neon-cluster-neon-safekeeper-1.neon-cluster-neon-safekeeper-headless.default.svc.cluster.local:7676";
+          proxy_pass $upstream;
+          proxy_connect_timeout 3s;
+          proxy_read_timeout 10s;
+        }
+        location / { return 403; }
+      }
+      server {
+        listen 9112;
+        location = /metrics {
+          limit_except GET { deny all; }
+          set $upstream "http://neon-cluster-neon-safekeeper-2.neon-cluster-neon-safekeeper-headless.default.svc.cluster.local:7676";
+          proxy_pass $upstream;
+          proxy_connect_timeout 3s;
+          proxy_read_timeout 10s;
+        }
+        location / { return 403; }
+      }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: neon-metrics-proxy
+  namespace: default
+  labels: {app.kubernetes.io/name: neon-metrics-proxy, neon-cluster: neon-cluster}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: neon-metrics-proxy}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: neon-metrics-proxy, neon-cluster: neon-cluster}
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {runAsNonRoot: true, runAsUser: 101, runAsGroup: 101, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: nginx
+          image: nginxinc/nginx-unprivileged:1.27-alpine
+          ports:
+            - {name: pageserver, containerPort: 9101}
+            - {name: safekeeper-0, containerPort: 9110}
+            - {name: safekeeper-1, containerPort: 9111}
+            - {name: safekeeper-2, containerPort: 9112}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          resources:
+            requests: {cpu: 5m, memory: 16Mi}
+            limits: {memory: 48Mi}
+          readinessProbe: {tcpSocket: {port: 9101}, periodSeconds: 10}
+          volumeMounts:
+            - {name: conf, mountPath: /etc/nginx/conf.d}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: conf
+          configMap: {name: neon-metrics-proxy}
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: neon-metrics-proxy
+  namespace: default
+spec:
+  selector: {app.kubernetes.io/name: neon-metrics-proxy}
+  ports:
+    - {name: pageserver, port: 9101, targetPort: 9101}
+    - {name: safekeeper-0, port: 9110, targetPort: 9110}
+    - {name: safekeeper-1, port: 9111, targetPort: 9111}
+    - {name: safekeeper-2, port: 9112, targetPort: 9112}
+---
+# The proxy may reach the storage pods' HTTP ports; only PMM Server may reach the proxy.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: neon-metrics-proxy
+  namespace: default
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: neon-metrics-proxy}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: pmm}
+          podSelector:
+            matchLabels: {app.kubernetes.io/name: pmm}
+      ports:
+        - {protocol: TCP, port: 9101}
+        - {protocol: TCP, port: 9110}
+        - {protocol: TCP, port: 9111}
+        - {protocol: TCP, port: 9112}
+  egress:
+    - to:
+        - podSelector:
+            matchExpressions:
+              - {key: app.kubernetes.io/instance, operator: In, values: [neon-cluster]}
+              - {key: apps.kubeblocks.io/component-name, operator: In, values: [neon-pageserver, neon-safekeeper]}
+      ports:
+        - {protocol: TCP, port: 9898}
+        - {protocol: TCP, port: 7676}
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: kube-system}
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-metrics-proxy-to-neon-storage
+  namespace: default
+spec:
+  podSelector:
+    matchExpressions:
+      - {key: app.kubernetes.io/instance, operator: In, values: [neon-cluster]}
+      - {key: apps.kubeblocks.io/component-name, operator: In, values: [neon-pageserver, neon-safekeeper]}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {app.kubernetes.io/name: neon-metrics-proxy}
+      ports:
+        - {protocol: TCP, port: 9898}
+        - {protocol: TCP, port: 7676}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: neon-metrics-proxy
+  namespace: neon
+data:
+  default.conf: |
+      # Forwards GET /metrics only. Everything else on Neon's management ports answers 403 here.
+      # The upstream is a variable so nginx re-resolves the pod address after a Neon pod restarts.
+      resolver 10.43.0.10 valid=15s ipv6=off;
+      server {
+        listen 9101;
+        location = /metrics {
+          limit_except GET { deny all; }
+          set $upstream "http://tenantflow-neon-neon-pageserver-0.tenantflow-neon-neon-pageserver-headless.neon.svc.cluster.local:9898";
+          proxy_pass $upstream;
+          proxy_connect_timeout 3s;
+          proxy_read_timeout 10s;
+        }
+        location / { return 403; }
+      }
+      server {
+        listen 9110;
+        location = /metrics {
+          limit_except GET { deny all; }
+          set $upstream "http://tenantflow-neon-neon-safekeeper-0.tenantflow-neon-neon-safekeeper-headless.neon.svc.cluster.local:7676";
+          proxy_pass $upstream;
+          proxy_connect_timeout 3s;
+          proxy_read_timeout 10s;
+        }
+        location / { return 403; }
+      }
+      server {
+        listen 9111;
+        location = /metrics {
+          limit_except GET { deny all; }
+          set $upstream "http://tenantflow-neon-neon-safekeeper-1.tenantflow-neon-neon-safekeeper-headless.neon.svc.cluster.local:7676";
+          proxy_pass $upstream;
+          proxy_connect_timeout 3s;
+          proxy_read_timeout 10s;
+        }
+        location / { return 403; }
+      }
+      server {
+        listen 9112;
+        location = /metrics {
+          limit_except GET { deny all; }
+          set $upstream "http://tenantflow-neon-neon-safekeeper-2.tenantflow-neon-neon-safekeeper-headless.neon.svc.cluster.local:7676";
+          proxy_pass $upstream;
+          proxy_connect_timeout 3s;
+          proxy_read_timeout 10s;
+        }
+        location / { return 403; }
+      }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: neon-metrics-proxy
+  namespace: neon
+  labels: {app.kubernetes.io/name: neon-metrics-proxy, neon-cluster: tenantflow-neon}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: neon-metrics-proxy}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: neon-metrics-proxy, neon-cluster: tenantflow-neon}
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {runAsNonRoot: true, runAsUser: 101, runAsGroup: 101, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: nginx
+          image: nginxinc/nginx-unprivileged:1.27-alpine
+          ports:
+            - {name: pageserver, containerPort: 9101}
+            - {name: safekeeper-0, containerPort: 9110}
+            - {name: safekeeper-1, containerPort: 9111}
+            - {name: safekeeper-2, containerPort: 9112}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          resources:
+            requests: {cpu: 5m, memory: 16Mi}
+            limits: {memory: 48Mi}
+          readinessProbe: {tcpSocket: {port: 9101}, periodSeconds: 10}
+          volumeMounts:
+            - {name: conf, mountPath: /etc/nginx/conf.d}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: conf
+          configMap: {name: neon-metrics-proxy}
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: neon-metrics-proxy
+  namespace: neon
+spec:
+  selector: {app.kubernetes.io/name: neon-metrics-proxy}
+  ports:
+    - {name: pageserver, port: 9101, targetPort: 9101}
+    - {name: safekeeper-0, port: 9110, targetPort: 9110}
+    - {name: safekeeper-1, port: 9111, targetPort: 9111}
+    - {name: safekeeper-2, port: 9112, targetPort: 9112}
+---
+# The proxy may reach the storage pods' HTTP ports; only PMM Server may reach the proxy.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: neon-metrics-proxy
+  namespace: neon
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: neon-metrics-proxy}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: pmm}
+          podSelector:
+            matchLabels: {app.kubernetes.io/name: pmm}
+      ports:
+        - {protocol: TCP, port: 9101}
+        - {protocol: TCP, port: 9110}
+        - {protocol: TCP, port: 9111}
+        - {protocol: TCP, port: 9112}
+  egress:
+    - to:
+        - podSelector:
+            matchExpressions:
+              - {key: app.kubernetes.io/instance, operator: In, values: [tenantflow-neon]}
+              - {key: apps.kubeblocks.io/component-name, operator: In, values: [neon-pageserver, neon-safekeeper]}
+      ports:
+        - {protocol: TCP, port: 9898}
+        - {protocol: TCP, port: 7676}
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: kube-system}
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-metrics-proxy-to-neon-storage
+  namespace: neon
+spec:
+  podSelector:
+    matchExpressions:
+      - {key: app.kubernetes.io/instance, operator: In, values: [tenantflow-neon]}
+      - {key: apps.kubeblocks.io/component-name, operator: In, values: [neon-pageserver, neon-safekeeper]}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {app.kubernetes.io/name: neon-metrics-proxy}
+      ports:
+        - {protocol: TCP, port: 9898}
+        - {protocol: TCP, port: 7676}
