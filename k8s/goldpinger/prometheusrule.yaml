@@ -49,11 +49,17 @@ spec:
         # spiking to 1-2s during pod startup. 750ms catches genuine WG flaps
         # without paging on normal tail latency. Tighten after a week of
         # baseline data if 750ms proves too loose.
+        # 2026-12-07: split by path after a week of data. Between home nodes p99 is above
+        # 750 ms only 0.35 % of the time, so the rule below stays as it was for them. Towards the
+        # VPS (100.64.0.14, over the internet) p99 was above 750 ms 5.9 % of the time and the
+        # rule sat in "pending" for most of the week while firing 6 minutes: single slow pings,
+        # not a slow path. The median there exceeded 250 ms only 0.1 % of the time, so the VPS
+        # path now alerts on the median.
         - alert: GoldpingerPeerSlow
           expr: |
             histogram_quantile(0.99,
               sum by (le, goldpinger_instance, host_ip) (
-                rate(goldpinger_peers_response_time_s_bucket[5m])
+                rate(goldpinger_peers_response_time_s_bucket{host_ip!="100.64.0.14", goldpinger_instance!="vmi3610371"}[5m])
               )
             ) > 0.75
           for: 10m
@@ -66,6 +72,27 @@ spec:
               The pod-network path from {{ $labels.goldpinger_instance }} to
               host {{ $labels.host_ip }} has p99 latency above 750ms for 10m.
               Check WG mesh, NIC saturation, and CPU pressure on either node.
+
+        - alert: GoldpingerVpsPathSlow
+          # Half of all pings between a home node and the VPS slower than 500 ms, for 10 minutes.
+          expr: |
+            histogram_quantile(0.5,
+              sum by (le, goldpinger_instance, host_ip) (
+                rate(goldpinger_peers_response_time_s_bucket{host_ip="100.64.0.14", goldpinger_instance!="vmi3610371"}[5m])
+                or
+                rate(goldpinger_peers_response_time_s_bucket{host_ip!="100.64.0.14", goldpinger_instance="vmi3610371"}[5m])
+              )
+            ) > 0.5
+          for: 10m
+          labels:
+            severity: warning
+            component: networking
+          annotations:
+            summary: "the path between {{ $labels.goldpinger_instance }} and {{ $labels.host_ip }} (home <-> VPS) is slow: median ping above 500 ms"
+            description: |
+              Not an occasional slow ping: half of them are slow. Check the home uplink
+              (a large upload saturating it), the VPS, and Tailscale's path
+              (`tailscale status` should show a direct connection, not a relay).
 
         - alert: GoldpingerDNSFailure
           expr: |
