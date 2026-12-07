@@ -50,6 +50,9 @@ data:
     [s3_api]
     s3_region = "garage"
     api_bind_addr = "[::]:{{ .Values.garage.ports.s3 | default 3900 }}"
+    # Endpoint clients should use for these gateways; reported by the admin API and web UI
+    # (recommended since Garage v2.5).
+    public_endpoint = "https://{{ .Values.garage.ingress.host }}"
     {{- if .Values.garage.ingress.virtualHostedStyle }}
     # Tells Garage which DNS suffix to strip from the Host header to extract
     # the bucket name. Required for virtual-hosted-style S3 addressing
