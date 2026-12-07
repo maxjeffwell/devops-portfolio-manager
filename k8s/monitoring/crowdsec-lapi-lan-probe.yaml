@@ -1,0 +1,70 @@
+# Probe + alert for the CrowdSec ban API as home devices reach it (added 2026-12-06).
+#
+# Since the 2026-11-09 consolidation every home-side client (BE88U firewall bouncer, Synology
+# firewall bouncer, the ASUSTOR log processor) uses ONE address: m920s, NodePort 30808
+# (svc crowdsec-lapi-lan). CrowdsecLapiDown only watches the Deployment; this watches the path:
+# m920s down, the NodePort gone, or the API not answering. Bouncers keep the bans they have
+# but stop receiving new ones, and the ASUSTOR stops reporting what it sees.
+# Probed from inside the LAN by blackbox-exporter-home.
+apiVersion: monitoring.coreos.com/v1
+kind: Probe
+metadata:
+  name: crowdsec-lapi-lan-probe
+  namespace: monitoring
+  labels:
+    app: blackbox-exporter-home
+    probe-type: http
+    release: prometheus
+spec:
+  jobName: crowdsec-lapi-lan
+  module: http_2xx
+  interval: 30s
+  scrapeTimeout: 10s
+  prober:
+    url: blackbox-exporter-home.monitoring.svc.cluster.local:9115
+    path: /probe
+  targets:
+    staticConfig:
+      static:
+        - http://192.168.50.155:30808/health
+      labels:
+        probe_target: crowdsec-lapi-lan
+        vantage: home
+        host: m920s
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: crowdsec-lapi-lan
+  namespace: monitoring
+  labels:
+    app: crowdsec-lapi-lan
+    release: prometheus
+    role: alert-rules
+spec:
+  groups:
+    - name: crowdsec-lapi-lan
+      rules:
+        - alert: CrowdsecLapiLanUnreachable
+          expr: 'probe_success{job="crowdsec-lapi-lan"} == 0'
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "the CrowdSec ban API is unreachable at m920s:30808, the address home devices use"
+            description: >-
+              The router and Synology firewall bouncers and the ASUSTOR log processor all use
+              http://192.168.50.155:30808. They keep existing bans but receive no new ones, and
+              router/NAS logs are not being analysed. Check m920s, then
+              `kubectl get svc,endpoints -n monitoring crowdsec-lapi-lan` and the
+              crowdsec-lapi pod. Traefik and the VPS firewall use the ClusterIP and are not affected.
+        - alert: CrowdsecLapiLanProbeMissing
+          expr: 'absent(probe_success{job="crowdsec-lapi-lan"})'
+          for: 15m
+          labels:
+            severity: info
+          annotations:
+            summary: "no probe results for the CrowdSec ban API on m920s:30808"
+            description: >-
+              The home blackbox exporter is not reporting this probe, so
+              CrowdsecLapiLanUnreachable cannot fire. Check blackbox-exporter-home.
