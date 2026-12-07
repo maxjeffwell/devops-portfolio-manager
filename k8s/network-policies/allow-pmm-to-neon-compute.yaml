@@ -25,3 +25,35 @@ spec:
       ports:
         - protocol: TCP
           port: 55432
+---
+# 2026-12-07: PMM Server also scrapes the Prometheus endpoints of neon-cluster's storage layer
+# (pageserver :9898, safekeepers :7676). Metrics ports only, from the PMM Server pod only.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-pmm-to-neon-storage-metrics
+  namespace: default
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app.kubernetes.io/instance
+        operator: In
+        values: [neon-cluster]
+      - key: apps.kubeblocks.io/component-name
+        operator: In
+        values: [neon-pageserver, neon-safekeeper]
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: pmm
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: pmm
+      ports:
+        - protocol: TCP
+          port: 9898
+        - protocol: TCP
+          port: 7676
