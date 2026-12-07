@@ -1,0 +1,48 @@
+# Loki ruler alert for Backrest on marmoset (2026-12-06).
+#
+# Backrest (a UI and scheduler around restic) backs up marmoset's home directory to the
+# Synology every two days. From 2025-11 to 2026-12-06 every run failed with "repository does
+# not exist" and nothing reported it: the only trace was an ERROR line in its journal.
+#
+# Stream: the cluster's Alloy tails marmoset's journal,
+#   {job="systemd-journal", unit="backrest.service"}   (no `level` label on this stream)
+# Backrest writes   ERROR … task failed   for a failed backup, prune or check, and after a
+# backup that worked it schedules the follow-up:   INFO scheduled task {"task": "forget for plan …
+# It has no line that says "backup succeeded", so that follow-up is used as the success mark.
+#
+# The rule compares the TIME of the newest failure with the time of the newest success mark
+# (within 7 days) and fires only while the failure is the newer one. A plain "any failure in
+# the last N hours" would keep firing for N hours after the problem was fixed, and would go
+# quiet between two failing runs if N were shorter than the two-day interval.
+#
+# Limits: a failed monthly prune or check stops alerting at the next good backup (it has
+# notified by then). If marmoset is off, no lines arrive and the state simply stays as it was.
+#
+# DEPLOY (Loki on the ASUSTOR at 10.0.0.4:3100; rules live in the ruler's bucket, NOT read
+# from disk). One group per POST, without the top-level `groups:` key:
+#   python3 -c "import yaml,sys;print(yaml.safe_dump(yaml.safe_load(open(sys.argv[1]))['groups'][0]))" \
+#     k8s/loki-rules/backrest-rules.yaml \
+#   | curl -sf -X POST -H 'Content-Type: application/yaml' --data-binary @- \
+#       http://10.0.0.4:3100/loki/api/v1/rules/backrest
+# Check:  curl -s http://10.0.0.4:3100/loki/api/v1/rules/backrest
+# Remove: curl -X DELETE http://10.0.0.4:3100/loki/api/v1/rules/backrest/backrest-logs
+groups:
+  - name: backrest-logs
+    interval: 5m
+    rules:
+      - alert: BackrestTaskFailing
+        expr: |
+          max(max_over_time({job="systemd-journal", unit="backrest.service"} |= "task failed" | label_format ts=`{{ __timestamp__ | unixEpoch }}` | unwrap ts [7d]))
+          unless
+          (
+            max(max_over_time({job="systemd-journal", unit="backrest.service"} |= "scheduled task" |= "forget for plan" | label_format ts=`{{ __timestamp__ | unixEpoch }}` | unwrap ts [7d]))
+            >=
+            max(max_over_time({job="systemd-journal", unit="backrest.service"} |= "task failed" | label_format ts=`{{ __timestamp__ | unixEpoch }}` | unwrap ts [7d]))
+          )
+        for: 10m
+        labels:
+          severity: warning
+          component: backup
+        annotations:
+          summary: "Backrest on marmoset: the latest task failed and no backup has succeeded since"
+          description: "Backrest logged 'task failed' and has not completed a backup after it. On marmoset: journalctl -u backrest -n 40, or the UI at http://127.0.0.1:9898. Past cause: the repository folder on the Synology (homes/maxjeffwell/backups/marmoset, reached over SFTP) was gone, so every run failed with 'repository does not exist'."
