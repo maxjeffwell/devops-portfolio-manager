@@ -4,6 +4,10 @@
 # Reuses jellyfin-tls Secret created by cert-manager from the standard Ingress.
 # 2026-11-22: case-insensitive regex (also accepts repeated slashes). Jellyfin's
 # routes ignore case, so PathPrefix let /users/authenticatebyname skip this limiter.
+# 2026-12-06: also the password-reset endpoints (/Users/ForgotPassword and .../Pin) and the two
+# QuickConnect calls that start a session and trade it for a login. NOT /QuickConnect/Connect or
+# /QuickConnect/Enabled: a waiting device polls Connect every few seconds and the limiter
+# (5 a minute) would break QuickConnect.
 apiVersion: traefik.io/v1alpha1
 kind: IngressRoute
 metadata:
@@ -13,7 +17,7 @@ spec:
   entryPoints:
     - websecure
   routes:
-    - match: Host(`jellyfin-k8s.el-jefe.me`) && PathRegexp(`(?i)^/+Users/+(AuthenticateByName|Public)`)
+    - match: Host(`jellyfin-k8s.el-jefe.me`) && PathRegexp(`(?i)^/+(Users/+(AuthenticateByName|AuthenticateWithQuickConnect|ForgotPassword|Public)|QuickConnect/+Initiate)`)
       kind: Rule
       middlewares:
         # CrowdSec first: this route REPLACES the standard Ingress's middleware chain for the

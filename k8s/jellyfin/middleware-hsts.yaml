@@ -11,3 +11,6 @@ metadata:
 spec:
   headers:
     stsSeconds: 31536000
+    # 2026-12-06: same browser hardening as Immich's route. Only browsers act on these.
+    contentTypeNosniff: true
+    customFrameOptionsValue: SAMEORIGIN
