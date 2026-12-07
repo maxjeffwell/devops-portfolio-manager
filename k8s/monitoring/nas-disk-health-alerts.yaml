@@ -1,0 +1,74 @@
+# Hard-disk and RAID alerts for the two NAS units (added 2026-12-07).
+#
+# Neither NAS exposed its hard disks' health to Prometheus: SNMP here only walks storage usage,
+# the NVMe exporter cannot see SATA disks, and the cluster's RAID rules only match job
+# "node-exporter". A small script on each NAS (asustor-observability-stack, scripts/nas-disk-health)
+# reads SMART and /proc/mdstat every 15 minutes and writes:
+#   nas_disk_smart_passed{host,device,model}        nas_disk_smart_attribute{host,device,attribute}
+#   nas_md_degraded{host,array}                     nas_disk_health_check_timestamp_seconds{host}
+# ASUSTOR: root cron -> Alloy's textfile folder (job asustor-textfile).
+# Synology: root systemd timer -> node exporter's textfile folder (job synology-node).
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: nas-disk-health
+  namespace: monitoring
+  labels:
+    app: nas-disk-health
+    release: prometheus
+    role: alert-rules
+spec:
+  groups:
+    - name: nas-disk-health
+      rules:
+        - alert: NasDiskSmartFailed
+          expr: 'nas_disk_smart_passed == 0'
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: "hard disk {{ $labels.device }} ({{ $labels.model }}) in the {{ $labels.host }} NAS fails its SMART health check"
+            description: >-
+              The disk itself predicts failure. Both NAS volumes are two-disk mirrors: replace
+              this disk while the other is healthy. `smartctl -a /dev/{{ $labels.device }}` on the NAS.
+        - alert: NasDiskBadSectors
+          # Reallocated, pending or uncorrectable sectors. Every disk read 0 when this was added.
+          expr: 'nas_disk_smart_attribute{attribute=~"reallocated_sector_ct|reallocated_event_count|current_pending_sector|offline_uncorrectable|reported_uncorrect"} > 0'
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "hard disk {{ $labels.device }} in the {{ $labels.host }} NAS reports {{ $labels.attribute }} = {{ $value }}"
+            description: >-
+              The disk has started losing or remapping sectors. One or two that never grow can be
+              lived with; a rising count means plan the replacement now.
+        - alert: NasDiskLinkErrorsIncreasing
+          # CRC errors are counted on the cable/backplane link, not the platters.
+          expr: 'increase(nas_disk_smart_attribute{attribute="udma_crc_error_count"}[24h]) > 0'
+          for: 0m
+          labels:
+            severity: warning
+          annotations:
+            summary: "hard disk {{ $labels.device }} in the {{ $labels.host }} NAS logged new link (CRC) errors in the last 24 h"
+            description: >-
+              Usually a connector or backplane contact, not the disk. Reseat the drive tray.
+        - alert: NasRaidDegraded
+          expr: 'nas_md_degraded == 1'
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: "RAID array {{ $labels.array }} on the {{ $labels.host }} NAS is degraded"
+            description: >-
+              A mirror is running on one member. `cat /proc/mdstat` on the NAS shows which disk
+              is missing or rebuilding. A second failure now loses the volume.
+        - alert: NasDiskHealthCheckStale
+          expr: 'time() - nas_disk_health_check_timestamp_seconds > 3600'
+          for: 15m
+          labels:
+            severity: info
+          annotations:
+            summary: "the disk health check on the {{ $labels.host }} NAS has not run for {{ $value | humanizeDuration }}"
+            description: >-
+              ASUSTOR: root crontab entry for /usr/local/bin/nas-disk-health. Synology: timer
+              nas-disk-health.timer. Without it the other NAS disk alerts cannot fire.

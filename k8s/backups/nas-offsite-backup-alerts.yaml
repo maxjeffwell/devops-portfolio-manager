@@ -39,7 +39,8 @@ spec:
   # container restart and would only add churn.
   metricRelabelings:
     - sourceLabels: [__name__]
-      regex: (nas_offsite_backup|borg_fullcheck|node)_.*
+      # nas_* also carries the hard-disk health metrics (nas_disk_*, nas_md_*; 2026-12-07).
+      regex: (nas|borg_fullcheck|node)_.*
       action: keep
     - sourceLabels: [device]
       regex: veth.*
