@@ -1,0 +1,50 @@
+# The ASUSTOR's nightly borg backup to the Synology (05:00) (added 2026-12-07).
+#
+# It carries the NAS's application data and Garage's own daily metadata snapshots. Until now the script
+# ignored borg's exit codes and nothing reported a run that failed or never started (only a monthly
+# integrity check was monitored). The script now writes, through Alloy's textfile folder (job asustor-textfile):
+#   nas_borg_backup_last_success_timestamp_seconds{backup}   nas_borg_backup_last_run_timestamp_seconds{backup}
+#   nas_borg_backup_last_status{backup,step="create"|"prune"}   (borg exit code: 0 ok, 1 warning, 2+ error)
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: asustor-borg-backup
+  namespace: monitoring
+  labels:
+    app: asustor-borg-backup
+    release: prometheus
+    role: alert-rules
+spec:
+  groups:
+    - name: asustor-borg-backup
+      rules:
+        - alert: AsustorBorgBackupStale
+          # Runs daily at 05:00; 30 h allows one late or slow run.
+          expr: 'time() - nas_borg_backup_last_success_timestamp_seconds{backup="asustor-to-synology"} > 30 * 3600'
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "the ASUSTOR's borg backup to the Synology has not succeeded for {{ $value | humanizeDuration }}"
+            description: >-
+              See /var/log/borg-volume1.log on the ASUSTOR (lost on a NAS reboot). Usual causes: the
+              Synology is unreachable over SSH, its borg binary moved, a stale repository lock, or the
+              cron entry is gone. Rerun: /usr/local/bin/borg-backup-volume1.sh as root on the ASUSTOR.
+        - alert: AsustorBorgBackupFailed
+          expr: 'nas_borg_backup_last_status{backup="asustor-to-synology"} >= 2'
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "the ASUSTOR's last borg run failed at the {{ $labels.step }} step (exit code {{ $value }})"
+            description: >-
+              borg returned an error. The log on the ASUSTOR (/var/log/borg-volume1.log) has the
+              message; "Failed to create/acquire the lock" means a stale lock (borg break-lock).
+        - alert: AsustorBorgBackupMetricMissing
+          expr: 'absent(nas_borg_backup_last_success_timestamp_seconds{backup="asustor-to-synology"})'
+          for: 2h
+          labels:
+            severity: warning
+          annotations:
+            summary: "the ASUSTOR's borg backup reports no metrics"
+            description: "The metric file is written by /usr/local/bin/borg-backup-volume1.sh into Alloy's textfile folder on the ASUSTOR."
