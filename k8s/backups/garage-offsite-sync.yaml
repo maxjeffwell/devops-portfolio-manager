@@ -105,7 +105,11 @@ spec:
               # servers pull from (converted OpenVINO models, the custom-trained
               # interval_ai model, the rescued bge-reranker). Only copy at home was
               # Garage itself. Models are not secret, so a plain copy is fine.
-              for bucket in ${ZENBOOK_BUCKETS} ${MODEL_BUCKETS}; do
+              # NAS_BUCKETS (2026-12-06): the ASUSTOR's own restic repository. Its rclone job to
+              # Backblaze sends only Web, Calibre, home and Media; this repository also holds all
+              # of /volume1/Docker (app configurations), Public and the Channels database, which
+              # had no off-site copy. Listed last: it is the largest, so the others go out first.
+              for bucket in ${ZENBOOK_BUCKETS} ${MODEL_BUCKETS} ${NAS_BUCKETS}; do
                 echo "[$(date -u)] --- syncing bucket: ${bucket} ---"
                 rclone sync \
                   "garage:${bucket}" \
@@ -133,6 +137,9 @@ spec:
               value: "restic-zenbook kopia-zenbook-sync"
             - name: MODEL_BUCKETS
               value: "ovms-models"
+            # ~67 GiB on 2026-12-06; velero-key has READ-only on it.
+            - name: NAS_BUCKETS
+              value: "restic-asustor"
             # Upload ceiling for every rclone call in this job (bytes per second,
             # rclone units). 2M = 2 MiB/s, about half of the home uplink, the same
             # ceiling the two NAS sync jobs use. Was 20M until 2026-11-26, which is
