@@ -1,0 +1,81 @@
+# TLS certificate for PMM Server from a private authority (added 2026-12-07).
+#
+# PMM generates a self-signed certificate (O=Main Org., names localhost / 127.0.0.1 only), so clients
+# could encrypt but never verify it. Prometheus now forwards Kubernetes metrics to PMM with an ADMIN
+# token (PMM's write endpoint accepts nothing less); sending that without verifying the receiver
+# means anything able to answer as monitoring-service.pmm.svc could collect the token.
+# This gives PMM a certificate carrying its service names, signed by an authority kept in this
+# namespace, so that client can verify it (Prometheus: tlsConfig.ca + serverName).
+#
+#   selfsigned (Issuer) -> pmm-ca (CA certificate, 10 years) -> pmm-ca-issuer -> pmm-server-tls
+#
+# The server certificate is mounted over PMM's own files (helm-charts/pmm/values-override.yaml).
+# nginx reads it at start-up only, so a renewed certificate needs a PMM restart; hence the long
+# lifetime (5 years) and a renewal window of 90 days. The Percona MongoDB sidecars connect with
+# PMM_AGENT_SERVER_INSECURE_TLS=1 and are unaffected.
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: pmm-selfsigned
+  namespace: pmm
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: pmm-ca
+  namespace: pmm
+spec:
+  isCA: true
+  commonName: pmm internal CA
+  secretName: pmm-ca
+  duration: 87600h
+  renewBefore: 8760h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  issuerRef:
+    name: pmm-selfsigned
+    kind: Issuer
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: pmm-ca-issuer
+  namespace: pmm
+spec:
+  ca:
+    secretName: pmm-ca
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: pmm-server-tls
+  namespace: pmm
+spec:
+  secretName: pmm-server-tls
+  commonName: monitoring-service.pmm.svc
+  duration: 43800h
+  renewBefore: 2160h
+  privateKey:
+    algorithm: RSA
+    size: 2048
+    rotationPolicy: Never
+  usages: [server auth, digital signature, key encipherment]
+  dnsNames:
+    - monitoring-service
+    - monitoring-service.pmm
+    - monitoring-service.pmm.svc
+    - monitoring-service.pmm.svc.cluster.local
+    - pmm-tailnet
+    - pmm-tailnet.pmm
+    - pmm-tailnet.pmm.svc
+    - pmm-tailnet.pmm.svc.cluster.local
+    - localhost
+  ipAddresses:
+    - 127.0.0.1
+    - "::1"
+  issuerRef:
+    name: pmm-ca-issuer
+    kind: Issuer
