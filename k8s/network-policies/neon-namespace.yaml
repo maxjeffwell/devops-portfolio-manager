@@ -6,7 +6,12 @@
 # Built from a week of observed traffic (Caretta): the only flows were Neon's own
 # (compute -> pageserver / safekeepers, storage -> broker), pageserver -> Garage, the KubeBlocks
 # operator, and PMM. No application connects to this compute today (bookmarked and codetalk moved to
-# Patroni); an app that starts using it needs an ingress rule to the compute on tcp/55432.
+# Patroni).
+# CORRECTION, same day: that week of traffic was not the whole picture. TenantFlow (namespace
+# multi-tenant-platform) uses this cluster on demand: its backend calls the pageserver's management
+# API to branch the template timeline for each new tenant, then creates a per-tenant compute pod in
+# THIS namespace that tenant apps reach on tcp/55432. No tenant existed that week, so none of it showed
+# up, and the first version of this file cut it off. The TenantFlow rules below restore it.
 # Sync waves: the allow rules land before the deny, so Neon never loses its internal links.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -83,6 +88,99 @@ spec:
             matchLabels: {app.kubernetes.io/name: pmm}
       ports:
         - {port: 55432, protocol: TCP}
+---
+# TenantFlow's backend creates and deletes tenant branches through the pageserver's management API.
+# This is the one client that legitimately needs that API; nothing else may reach it.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-tenantflow-backend-to-pageserver
+  namespace: neon
+  annotations: {argocd.argoproj.io/sync-wave: "-1"}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: tenantflow-neon
+      apps.kubeblocks.io/component-name: neon-pageserver
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: multi-tenant-platform}
+          podSelector:
+            matchLabels: {app: platform-backend}
+      ports:
+        - {port: 9898, protocol: TCP}
+---
+# Per-tenant compute pods (created by TenantFlow in this namespace, labelled
+# app.kubernetes.io/managed-by=multi-tenant-platform, component=neon-compute): they read pages from
+# the pageserver (6400) and write WAL to the safekeepers (5454), and serve PostgreSQL on 55432.
+# Before 2026-12-07 this namespace was open, so 55432 stays reachable from any namespace here;
+# each tenant namespace's own egress policy (written by TenantFlow) is what limits who can dial it,
+# and every branch has its own password.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-tenant-computes
+  namespace: neon
+  annotations: {argocd.argoproj.io/sync-wave: "-1"}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/managed-by: multi-tenant-platform
+      app.kubernetes.io/component: neon-compute
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector: {}
+      ports:
+        - {port: 55432, protocol: TCP}
+  egress:
+    - to:
+        - podSelector:
+            matchLabels: {app.kubernetes.io/instance: tenantflow-neon}
+      ports:
+        - {port: 6400, protocol: TCP}
+        - {port: 5454, protocol: TCP}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-tenant-computes-to-neon-storage
+  namespace: neon
+  annotations: {argocd.argoproj.io/sync-wave: "-1"}
+spec:
+  podSelector:
+    matchExpressions:
+      - {key: app.kubernetes.io/instance, operator: In, values: [tenantflow-neon]}
+      - {key: apps.kubeblocks.io/component-name, operator: In, values: [neon-pageserver, neon-safekeeper]}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/managed-by: multi-tenant-platform
+              app.kubernetes.io/component: neon-compute
+      ports:
+        - {port: 6400, protocol: TCP}
+        - {port: 5454, protocol: TCP}
+---
+# The template bootstrap Job (k8s-multi-tenant-platform repo) drives the template compute with
+# kubectl exec, so it needs the Kubernetes API.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-template-bootstrap-to-k8s-api
+  namespace: neon
+  annotations: {argocd.argoproj.io/sync-wave: "-1"}
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: neon-template-bootstrap}
+  policyTypes: [Egress]
+  egress:
+    - ports:
+        - {port: 443, protocol: TCP}
+        - {port: 6443, protocol: TCP}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
