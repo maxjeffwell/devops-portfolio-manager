@@ -36,26 +36,28 @@ spec:
   groups:
     - name: synology-crowdsec-bouncer-rules
       rules:
-        - alert: SynologyCrowdsecBouncerRulesMissing
+        # 2026-12-07: generalised from the Synology to every host that runs the rules check
+        # (the VPS writes the same metric through its node exporter).
+        - alert: CrowdsecBouncerRulesMissing
           # The check restarts the bouncer by itself; 15 minutes at 0 means three runs could
           # not bring the rules back, or the bouncer is stopped.
-          expr: 'crowdsec_bouncer_rules_ok{host="synology"} == 0'
+          expr: 'max by (host) (crowdsec_bouncer_rules_ok) == 0'
           for: 15m
           labels:
             severity: warning
           annotations:
-            summary: "the Synology's CrowdSec firewall rules are missing and the check could not restore them"
+            summary: "CrowdSec firewall rules on {{ $labels.host }} are missing and its check could not restore them"
             description: >-
-              On the Synology: `sudo iptables -S | grep CROWDSEC`,
-              `systemctl status crowdsec-firewall-bouncer` and the log
-              /var/log/crowdsec-firewall-bouncer.log. DSM firewall changes clear the rules.
-        - alert: SynologyCrowdsecBouncerRulesCheckStale
-          expr: 'time() - crowdsec_bouncer_rules_check_timestamp_seconds{host="synology"} > 1800'
+              Synology: `sudo iptables -S | grep CROWDSEC` (DSM firewall changes clear the rules).
+              VPS: `sudo nft list table ip crowdsec`. Then `systemctl status
+              crowdsec-firewall-bouncer` and /var/log/crowdsec-firewall-bouncer.log.
+        - alert: CrowdsecBouncerRulesCheckStale
+          expr: 'time() - max by (host) (crowdsec_bouncer_rules_check_timestamp_seconds) > 1800'
           for: 15m
           labels:
             severity: info
           annotations:
-            summary: "the Synology's bouncer rules check has not run for {{ $value | humanizeDuration }}"
+            summary: "the bouncer rules check on {{ $labels.host }} has not run for {{ $value | humanizeDuration }}"
             description: >-
-              The 5-minute timer crowdsec-bouncer-rules-check on the Synology has stopped, so
+              The 5-minute timer crowdsec-bouncer-rules-check on {{ $labels.host }} has stopped, so
               missing rules would go unrepaired and unreported.
