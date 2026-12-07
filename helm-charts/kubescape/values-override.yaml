@@ -193,13 +193,17 @@ nodeAgent:
 
 # 2026-11-27: memory headroom for continuous scanning (was the chart's 1Gi limit
 # with ~700Mi in use before enabling it).
+# 2026-12-07: memory request 400Mi -> 800Mi and CPU limit 600m -> 1. Measured over 7 days: memory
+# averages 608 MiB and reaches ~1000-1170 MiB on most days, so 400Mi under-declared it to the
+# scheduler; CPU peaked at 0.59 cores against the 0.6 limit and was throttled in 3.9% of periods
+# (scan time only). The memory limit (peak = 76% of it) is unchanged.
 kubescape:
   resources:
     requests:
       cpu: 250m
-      memory: 400Mi
+      memory: 800Mi
     limits:
-      cpu: 600m
+      cpu: "1"
       memory: 1536Mi
   # 2026-12-02: the configuration scanner prefers debian-marmoset (same pattern as kubevuln
   # on neonmarmoset). It idles at ~0.03 cores, bursts to ~0.6 at scan time, peaked at
