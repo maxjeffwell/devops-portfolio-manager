@@ -1,0 +1,53 @@
+# Nightly cold copy of the Velero buckets onto a USB disk on the Synology (added 2026-12-07).
+#
+# A script run by DSM Task Scheduler at 06:00 copies the Garage buckets "velero" and "velero-local"
+# to plain files on a USB disk: readable without Garage, the cluster or any credentials. Until now
+# its only record was a log file on the NAS. The script now writes, through the Synology's node
+# exporter (job synology-node):
+#   velero_cold_export_last_success_timestamp_seconds   velero_cold_export_last_run_timestamp_seconds
+#   velero_cold_export_last_status (rclone exit code)   velero_cold_export_size_bytes
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: velero-cold-export
+  namespace: monitoring
+  labels:
+    app: velero-cold-export
+    release: prometheus
+    role: alert-rules
+spec:
+  groups:
+    - name: velero-cold-export
+      rules:
+        - alert: VeleroColdExportStale
+          # Runs daily at 06:00; 30 h allows one late or slow run.
+          expr: 'time() - velero_cold_export_last_success_timestamp_seconds > 30 * 3600'
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "the Velero cold export on the Synology has not succeeded for {{ $value | humanizeDuration }}"
+            description: >-
+              Check the log in the admin user's home folder on the NAS (velero-export.log). Usual
+              causes: the USB disk is not mounted (the script skips and exits), the task is disabled
+              in DSM Task Scheduler, or Garage refused the read-only key.
+        - alert: VeleroColdExportFailed
+          expr: 'velero_cold_export_last_status != 0'
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "the last Velero cold export run on the Synology ended with rclone exit code {{ $value }}"
+            description: >-
+              The copy on the USB disk may be incomplete. Read velero-export.log on the NAS for the
+              rclone error, then rerun the script as root.
+        - alert: VeleroColdExportMetricMissing
+          expr: 'absent(velero_cold_export_last_success_timestamp_seconds)'
+          for: 2h
+          labels:
+            severity: warning
+          annotations:
+            summary: "the Velero cold export on the Synology reports no metrics"
+            description: >-
+              The metric file is gone or the Synology's node exporter no longer reads its textfile
+              folder. The other Synology textfile metrics (nas_disk_health_*) would be missing too.
