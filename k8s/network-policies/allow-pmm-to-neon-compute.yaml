@@ -1,0 +1,27 @@
+# PMM Server monitors the neon-cluster compute as a remote PostgreSQL service (added 2026-12-07).
+# The default namespace denies all ingress, and allow-neon-cluster-internal admits only Neon's own
+# pods, so PMM's exporter (which runs inside the PMM Server pod) could not reach the compute.
+# Only the compute's PostgreSQL port, only from the PMM Server pod.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-pmm-to-neon-compute
+  namespace: default
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: neon-cluster
+      apps.kubeblocks.io/component-name: neon-compute
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: pmm
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: pmm
+      ports:
+        - protocol: TCP
+          port: 55432
