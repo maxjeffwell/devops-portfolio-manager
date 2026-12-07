@@ -1,0 +1,45 @@
+# Hourly restic snapshots of each server's own system (added 2026-12-07).
+#
+# elitedesk, debian-marmoset, neonmarmoset keep them on an iSCSI disk from the ASUSTOR; m920s and
+# m720q on one from the Synology. Nothing watched these jobs: a damaged pack on elitedesk made the
+# once-a-day prune step fail and it was found only by chance. Two systemd drop-ins on
+# restic-hourly.service write, through node exporter's textfile collector:
+#   host_hourly_snapshot_last_success_timestamp_seconds   (ExecStartPost, on exit 0)
+#   host_hourly_snapshot_last_failure_timestamp_seconds   (ExecStopPost, on any failed run)
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: host-hourly-snapshot
+  namespace: monitoring
+  labels:
+    app: host-hourly-snapshot
+    release: prometheus
+    role: alert-rules
+spec:
+  groups:
+    - name: host-hourly-snapshot
+      rules:
+        - alert: HostHourlySnapshotStale
+          expr: 'time() - host_hourly_snapshot_last_success_timestamp_seconds > 3 * 3600'
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "no successful hourly snapshot on {{ $labels.instance }} for {{ $value | humanizeDuration }}"
+            description: >-
+              `systemctl status restic-hourly.service` and `journalctl -u restic-hourly.service` on the
+              node. Usual causes: the iSCSI disk at /mnt/snapshots is not mounted (paths lost, or the
+              NAS no longer offers the disk to this initiator name), or a stale restic lock.
+        - alert: HostHourlySnapshotFailed
+          # A run that fails once a day (the prune step at 04:xx) never makes the job "stale",
+          # because the other 23 runs succeed. This catches it; it clears 24 h after the last failure.
+          expr: 'time() - host_hourly_snapshot_last_failure_timestamp_seconds < 86400'
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "an hourly snapshot run failed on {{ $labels.instance }} within the last day"
+            description: >-
+              `journalctl -u restic-hourly.service --since -26h | grep -E "Fatal|error|locked"` on the
+              node. "ciphertext verification failed" = a damaged pack: `restic check --read-data`,
+              then `restic repair packs <id>`, a `backup --force`, and `restic repair snapshots --forget`.
