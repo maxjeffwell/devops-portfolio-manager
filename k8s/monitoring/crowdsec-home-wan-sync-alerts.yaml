@@ -1,0 +1,50 @@
+# Alerts for crowdsec-home-wan-sync (added 2026-12-06).
+#
+# A systemd timer on m720q and elitedesk checks the home WAN address every 15 minutes and
+# keeps it on the cluster CrowdSec allowlist "own-addresses" (source: k3s-cluster-config,
+# nodes/common/crowdsec-home-wan). Each run that verifies the address and the allowlist
+# writes crowdsec_home_wan_sync_last_success_timestamp_seconds{host}. A run that cannot
+# decide (lookups disagree, CrowdSec unreachable, deployment renamed) changes nothing and
+# writes nothing, so the age grows.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: crowdsec-home-wan-sync
+  namespace: monitoring
+  labels:
+    app: crowdsec-home-wan-sync
+    release: prometheus
+    role: alert-rules
+spec:
+  groups:
+    - name: crowdsec-home-wan-sync
+      rules:
+        - alert: CrowdsecHomeWanSyncFailing
+          # Either host succeeding is enough. One hour = four missed runs on both hosts, or
+          # the metric gone from both.
+          expr: |
+            (time() - max(crowdsec_home_wan_sync_last_success_timestamp_seconds) > 3600)
+            or
+            absent(crowdsec_home_wan_sync_last_success_timestamp_seconds)
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "the home WAN address has not been verified on the CrowdSec allowlist for over an hour"
+            description: >-
+              crowdsec-home-wan-sync is failing on both m720q and elitedesk. If Spectrum changes
+              the home address now, home devices become bannable at the edge. On either host:
+              `journalctl -t crowdsec-home-wan-sync` and `sudo crowdsec-home-wan-sync --dry-run`.
+              Usual causes: CrowdSec LAPI down, the deployment `crowdsec-lapi` in `monitoring`
+              renamed, or the address lookups blocked.
+        - alert: CrowdsecHomeWanSyncHostStale
+          # One of the two hosts has stopped succeeding while it is up: the job has lost its spare.
+          expr: 'time() - crowdsec_home_wan_sync_last_success_timestamp_seconds > 6 * 3600'
+          for: 30m
+          labels:
+            severity: info
+          annotations:
+            summary: "crowdsec-home-wan-sync has not succeeded on {{ $labels.host }} for {{ $value | humanizeDuration }}"
+            description: >-
+              The other host may still be keeping the allowlist current. On {{ $labels.host }}:
+              `systemctl status crowdsec-home-wan-sync.timer crowdsec-home-wan-sync.service`.
