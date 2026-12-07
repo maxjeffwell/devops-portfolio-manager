@@ -115,9 +115,11 @@ spec:
 # Per-tenant compute pods (created by TenantFlow in this namespace, labelled
 # app.kubernetes.io/managed-by=multi-tenant-platform, component=neon-compute): they read pages from
 # the pageserver (6400) and write WAL to the safekeepers (5454), and serve PostgreSQL on 55432.
-# Before 2026-12-07 this namespace was open, so 55432 stays reachable from any namespace here;
-# each tenant namespace's own egress policy (written by TenantFlow) is what limits who can dial it,
-# and every branch has its own password.
+# 55432 is reachable only from TENANT namespaces, which TenantFlow labels
+# app.kubernetes.io/managed-by=multi-tenant-platform when it creates them (the backend itself never
+# opens a database connection to a compute; it only hands out the connection string).
+# Remaining gap: one tenant's namespace can still dial another tenant's compute; each branch has its
+# own password. Closing that needs TenantFlow to write a per-tenant ingress rule next to each compute.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -132,7 +134,8 @@ spec:
   policyTypes: [Ingress, Egress]
   ingress:
     - from:
-        - namespaceSelector: {}
+        - namespaceSelector:
+            matchLabels: {app.kubernetes.io/managed-by: multi-tenant-platform}
       ports:
         - {port: 55432, protocol: TCP}
   egress:
