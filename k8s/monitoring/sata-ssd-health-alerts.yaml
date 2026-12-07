@@ -1,0 +1,65 @@
+# Health alerts for SATA SSDs on the cluster nodes (added 2026-12-07): m920s's three, m720q's
+# internal one and m720q's two USB-attached Garage drives.
+#
+# These rules add NO load on the drives. They only read metrics the smartctl exporter already
+# collects every 120 s (smartctl_device_attribute). Before this, SATA drives had just the overall
+# SMART status and a temperature rule; the other existing SMART rules are NVMe-only fields.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: sata-ssd-health
+  namespace: monitoring
+  labels:
+    app: sata-ssd-health
+    release: prometheus
+    role: alert-rules
+spec:
+  groups:
+    - name: sata-ssd-health
+      rules:
+        - alert: SataDriveBadBlocks
+          # Reallocated, pending or uncorrectable blocks. Every drive read 0 on 2026-12-07.
+          expr: |
+            smartctl_device_attribute{attribute_value_type="raw", attribute_name=~"Reallocated_Sector_Ct|Reallocate_NAND_Blk_Cnt|Reallocated_Event_Count|Current_Pending_Sector|Current_Pending_ECC_Cnt|Offline_Uncorrectable|Reported_Uncorrect"} > 0
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "SATA drive on {{ $labels.node }} reports {{ $labels.attribute_name }} = {{ $value }}"
+            description: >-
+              Device {{ $labels.device }}. The drive has started retiring or failing blocks. A small
+              count that never grows can be lived with; a rising one means plan the replacement.
+        - alert: SataDriveLinkErrorsIncreasing
+          # CRC errors are counted on the link (cable, connector, USB bridge), not the flash.
+          # Several drives carry old counts (m720q USB 6.4: 1680 from a disturbed cable on 11/4),
+          # so only growth alerts.
+          expr: 'increase(smartctl_device_attribute{attribute_value_type="raw", attribute_name="UDMA_CRC_Error_Count"}[24h]) > 0'
+          for: 0m
+          labels:
+            severity: warning
+          annotations:
+            summary: "SATA drive on {{ $labels.node }} logged {{ $value | humanize }} new link (CRC) errors in 24 h"
+            description: >-
+              Device {{ $labels.device }}. Cable, connector or bridge trouble. On m720q's USB
+              drives this is evidence for the cable/bridge side of the stall question.
+        - alert: SataSsdWearHigh
+          # Crucial drives: normalized value = percent of life remaining (100 = new).
+          expr: 'smartctl_device_attribute{attribute_value_type="value", attribute_name="Percent_Lifetime_Remain"} <= 10'
+          for: 1h
+          labels:
+            severity: info
+          annotations:
+            summary: "SATA SSD on {{ $labels.node }} has {{ $value }} % of its rated life left"
+            description: "Device {{ $labels.device }}. Not a failure by itself; plan a replacement."
+        - alert: UsbDrivePowerLoss
+          # m720q's USB-attached drives count every unexpected power loss. Flat through all five
+          # stall days in Nov/Dec 2026; a rise means the hub or its supply dropped a drive.
+          expr: 'increase(smartctl_device_attribute{attribute_value_type="raw", attribute_name=~"Unexpect_Power_Loss_Ct|Unexpected_Power_Loss", device=~".*usb.*"}[24h]) > 0'
+          for: 0m
+          labels:
+            severity: warning
+          annotations:
+            summary: "a USB-attached drive on {{ $labels.node }} lost power unexpectedly ({{ $value | humanize }} time(s) in 24 h)"
+            description: >-
+              Device {{ $labels.device }}. Check the powered hub and its supply. A planned
+              shutdown that cuts hub power also counts.
