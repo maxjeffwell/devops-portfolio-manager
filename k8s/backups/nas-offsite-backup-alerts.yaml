@@ -33,10 +33,17 @@ spec:
       # No `host` label here: the metric files carry their own host label.
       labels:
         source: asustor-alloy
+  # 2026-12-06: widened from the textfile metrics to all host metrics (node_*), so alert rules
+  # can see the NAS itself (eth2 disappearing, see the asustor-eth2 rules). Mimir already had
+  # them, but evaluates no rules. Container veth interfaces are dropped: they change with every
+  # container restart and would only add churn.
   metricRelabelings:
     - sourceLabels: [__name__]
-      regex: (nas_offsite_backup|borg_fullcheck|node_textfile)_.*
+      regex: (nas_offsite_backup|borg_fullcheck|node)_.*
       action: keep
+    - sourceLabels: [device]
+      regex: veth.*
+      action: drop
 ---
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule

@@ -1,0 +1,48 @@
+# Alerts for the ASUSTOR's 5G USB network port, eth2 = 192.168.50.149 (added 2026-12-06).
+#
+# On 2026-12-05 the r8152 driver was unloaded for 4.5 minutes: .149 vanished, taking NFS, iSCSI
+# and the Garage peer routes with it. Who unloads it is still unknown. A watchdog on the NAS
+# (S99eth2-watchdog) now reloads it within about 10 seconds. These rules make both cases
+# visible: the watchdog failing, and the driver having been reloaded at all.
+# Source: the Alloy agent on the NAS, scraped by the asustor-textfile job (k8s/backups).
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: asustor-eth2
+  namespace: monitoring
+  labels:
+    app: asustor-eth2
+    release: prometheus
+    role: alert-rules
+spec:
+  groups:
+    - name: asustor-eth2
+      rules:
+        - alert: AsustorEth2Missing
+          # The NAS is up and reporting, but has no eth2: the watchdog did not bring it back.
+          expr: |
+            up{job="asustor-textfile"} == 1
+            unless on (job)
+            node_network_receive_bytes_total{job="asustor-textfile", device="eth2"}
+          for: 3m
+          labels:
+            severity: critical
+          annotations:
+            summary: "the ASUSTOR's eth2 (192.168.50.149) is missing"
+            description: >-
+              NFS mounts, the backup LUNs' second portal and Garage's LAN routes use .149. On the
+              NAS (reach it at 192.168.50.142): `ls /sys/class/net/eth2`, `lsmod | grep r8152`,
+              `sh /usr/local/etc/init.d/S97usb-nic-tuning`, and
+              `/usr/local/etc/init.d/S99eth2-watchdog status`.
+        - alert: AsustorEth2DriverReloaded
+          # The interface's byte counter restarting from zero means the device was re-created.
+          expr: 'resets(node_network_receive_bytes_total{job="asustor-textfile", device="eth2"}[1h]) > 0'
+          for: 0m
+          labels:
+            severity: warning
+          annotations:
+            summary: "the ASUSTOR's eth2 was re-created in the last hour (driver reload)"
+            description: >-
+              The watchdog probably recovered it within seconds. Read who unloaded the driver:
+              `cat /var/log/module-unload-trap.log` and `grep eth2-watchdog /var/log/messages`
+              on the NAS. A NAS reboot also triggers this once.
