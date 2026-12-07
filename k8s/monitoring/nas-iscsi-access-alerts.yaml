@@ -1,0 +1,65 @@
+# Access to the ASUSTOR's iSCSI backup disks (added 2026-12-07).
+#
+# Each backup disk is offered only to its owning machine, matched by iSCSI initiator name. That makes
+# the name a dependency: a machine whose name changes (reinstall, new interface record) would log in
+# and be given no disk, and its backups would stop. A script on the NAS
+# (asustor-observability-stack, scripts/nas-iscsi-access, root cron every 5 minutes, job asustor-textfile) writes:
+#   nas_iscsi_target_sessions{target,disk="yes"|"no"}   nas_iscsi_target_default_luns{target}
+#   nas_iscsi_target_owner_initiators{target}           nas_iscsi_access_check_timestamp_seconds
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: nas-iscsi-access
+  namespace: monitoring
+  labels:
+    app: nas-iscsi-access
+    release: prometheus
+    role: alert-rules
+spec:
+  groups:
+    - name: nas-iscsi-access
+      rules:
+        - alert: NasIscsiSessionWithoutDisk
+          expr: 'nas_iscsi_target_sessions{disk="no"} > 0'
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $value }} iSCSI session(s) on {{ $labels.target }} are logged in but given no disk"
+            description: >-
+              Either the owning machine now logs in under a different initiator name and has lost its
+              backup disk, or another machine has logged in to this target. On the NAS:
+              `ls /sys/kernel/scst_tgt/targets/iscsi/*{{ $labels.target }}/sessions` shows the names.
+              For the owner, add its new name to the target's `owner` group and to iscsi-targets.sh.
+        - alert: NasIscsiOwnerPathsMissing
+          # The three always-on machines hold 4 sessions each (2 per NAS address). The laptop's disk
+          # (iscsi-lun5) is left out: it is legitimately away or asleep at times.
+          expr: 'nas_iscsi_target_sessions{disk="yes",target!="iscsi-lun5"} < 4'
+          for: 30m
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $labels.target }} has only {{ $value }} of 4 iSCSI sessions with its disk"
+            description: >-
+              The owning machine has lost paths to its backup disk, or lost the disk altogether (0)
+              - for example after its initiator name changed. Check `iscsiadm -m session` and
+              `multipath -ll` on that machine, and the session names on the NAS.
+        - alert: NasIscsiDiskOpenToAll
+          expr: 'nas_iscsi_target_default_luns > 0 or nas_iscsi_target_owner_initiators == 0'
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $labels.target }} on the NAS is no longer restricted to its owner"
+            description: >-
+              The target offers a disk to every initiator, or its owner group is empty. These disks
+              hold single-writer filesystems; a second machine writing to one would destroy it.
+              Re-run /volume1/Docker/iscsi-targets.sh logic for this target (see the stack repo).
+        - alert: NasIscsiAccessCheckStale
+          expr: 'time() - nas_iscsi_access_check_timestamp_seconds > 1800'
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "the NAS iSCSI access check has not run for {{ $value | humanizeDuration }}"
+            description: "Root cron on the ASUSTOR runs /usr/local/bin/nas-iscsi-access every 5 minutes."
