@@ -62,7 +62,7 @@ spec:
           expr: 'absent(probe_success{job="crowdsec-lapi-lan"})'
           for: 15m
           labels:
-            severity: info
+            severity: warning   # was info; info alerts are routed to no receiver here, and this one guards the others
           annotations:
             summary: "no probe results for the CrowdSec ban API on m920s:30808"
             description: >-

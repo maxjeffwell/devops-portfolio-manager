@@ -66,7 +66,7 @@ spec:
           expr: 'time() - nas_disk_health_check_timestamp_seconds > 3600'
           for: 15m
           labels:
-            severity: info
+            severity: warning   # was info; info alerts are routed to no receiver here, and this one guards the others
           annotations:
             summary: "the disk health check on the {{ $labels.host }} NAS has not run for {{ $value | humanizeDuration }}"
             description: >-

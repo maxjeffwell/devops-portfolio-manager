@@ -60,7 +60,7 @@ spec:
             absent(crowdsec_bouncer_metrics_last_success_timestamp_seconds)
           for: 15m
           labels:
-            severity: info
+            severity: warning   # was info; info alerts are routed to no receiver here, and this one guards the others
           annotations:
             summary: "the CrowdSec bouncer exporter has not run for over 30 minutes"
             description: >-
