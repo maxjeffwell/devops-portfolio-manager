@@ -1,0 +1,43 @@
+# The Synology's nightly borg backup (borgmatic, 03:00) (added 2026-12-07).
+#
+# It backs up the DSM system configuration and Garage's own daily metadata snapshots into a borg
+# repository on the ASUSTOR's NVMe volume, over NFS. A failed run already sends a notification from
+# borgmatic itself; nothing noticed a run that never started. The repository's age is measured on the
+# ASUSTOR, where the repository lives (asustor-observability-stack, scripts/nas-borg-repo-age,
+# root cron every 15 minutes, job asustor-textfile):
+#   nas_borg_repo_last_write_timestamp_seconds{repo}   nas_borg_repo_size_bytes{repo}
+#   nas_borg_repo_check_timestamp_seconds
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: synology-borg-repo
+  namespace: monitoring
+  labels:
+    app: synology-borg-repo
+    release: prometheus
+    role: alert-rules
+spec:
+  groups:
+    - name: synology-borg-repo
+      rules:
+        - alert: SynologyBorgBackupStale
+          # Runs daily at 03:00; 30 h allows one late or slow run.
+          expr: 'time() - nas_borg_repo_last_write_timestamp_seconds{repo="synology"} > 30 * 3600'
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "the Synology's borg repository has not been written for {{ $value | humanizeDuration }}"
+            description: >-
+              The nightly borgmatic run on the Synology did not write its repository on the ASUSTOR.
+              Usual causes: the NFS mount of the repository is missing on the Synology after a reboot,
+              the ASUSTOR export is read-only (the repository folder must be its own mount point on
+              the ASUSTOR), or the cron entry is gone. On the Synology: `sudo borgmatic --verbosity 1`.
+        - alert: SynologyBorgRepoCheckStale
+          expr: 'time() - nas_borg_repo_check_timestamp_seconds > 3600 or absent(nas_borg_repo_last_write_timestamp_seconds{repo="synology"})'
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            summary: "the borg repository age check on the ASUSTOR is not reporting"
+            description: "Root cron on the ASUSTOR runs /usr/local/bin/nas-borg-repo-age every 15 minutes; the repository is expected at /volume2/borg-synology."
