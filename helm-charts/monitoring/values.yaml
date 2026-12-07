@@ -313,8 +313,15 @@ kube-prometheus-stack:
             credentials:
               name: pmm-remote-write-token
               key: token
+          # PMM's certificate comes from a private authority in the pmm namespace (k8s/pmm/pmm-tls.yaml);
+          # its public certificate is the ConfigMap pmm-ca here (k8s/monitoring/pmm-ca-configmap.yaml).
+          # Verified, because the token below is an admin token.
           tlsConfig:
-            insecureSkipVerify: true   # PMM serves a self-signed certificate
+            ca:
+              configMap:
+                name: pmm-ca
+                key: ca.crt
+            serverName: monitoring-service.pmm.svc
           queueConfig:
             capacity: 5000
             maxShards: 2

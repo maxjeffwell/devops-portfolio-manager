@@ -1,0 +1,22 @@
+# Public certificate of PMM's private authority (the secret pmm/pmm-ca, k8s/pmm/pmm-tls.yaml), so
+# Prometheus in this namespace can VERIFY PMM when it forwards Kubernetes metrics (remoteWrite
+# "pmm-kubernetes" in helm-charts/monitoring/values.yaml). A certificate is public; the key stays in
+# the pmm namespace. If that authority is ever re-created, replace this with the new ca.crt:
+#   kubectl -n pmm get secret pmm-ca -o jsonpath='{.data.ca\.crt}' | base64 -d
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: pmm-ca
+  namespace: monitoring
+data:
+  ca.crt: |
+    -----BEGIN CERTIFICATE-----
+    MIIBeDCCAR6gAwIBAgIUXZMDThKgCciirE79j79tvSggRAgwCgYIKoZIzj0EAwIw
+    GjEYMBYGA1UEAxMPcG1tIGludGVybmFsIENBMB4XDTI2MTIwNzIyMjYzN1oXDTM2
+    MTIwNDIyMjYzN1owGjEYMBYGA1UEAxMPcG1tIGludGVybmFsIENBMFkwEwYHKoZI
+    zj0CAQYIKoZIzj0DAQcDQgAEeU6G9RlDG5sMi5aX3tHzbIE8Sj9n26dmGAoiegKb
+    rGfDHaQhgTW19enmO6D9q6gx2o8x3bBk7k+rQwP3rncTiKNCMEAwDgYDVR0PAQH/
+    BAQDAgKkMA8GA1UdEwEB/wQFMAMBAf8wHQYDVR0OBBYEFHAV9UF2/ypMEmfkgvLF
+    fxMYBbMkMAoGCCqGSM49BAMCA0gAMEUCIQCoZxR4snYp7/GoyjbWS0iqIWit4bdT
+    4LhuIa0z9vEGlgIgM5Bn6rdfBeG4bQuioPDFnFsV+0QxlK93bAk55/eBxOU=
+    -----END CERTIFICATE-----
