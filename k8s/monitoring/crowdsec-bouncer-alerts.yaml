@@ -1,0 +1,68 @@
+# Alerts for the CrowdSec firewall bouncers (added 2026-12-06).
+#
+# On 2026-12-06 the Synology's bouncer was found running and pulling the ban list while its
+# iptables rules were gone, so nothing was enforced and nothing reported it. A bouncer adds its
+# rules once, at start; a firewall reload removes them silently.
+#
+# The cluster CrowdSec API stores what each bouncer reports about itself. A small exporter on
+# m720q and elitedesk (k3s-cluster-config, nodes/common/crowdsec-bouncer-metrics) publishes:
+#   crowdsec_bouncer_processed_packets_total{bouncer}   packets that passed through its rules
+#   crowdsec_bouncer_dropped_packets_total{bouncer}     packets it dropped
+#   crowdsec_bouncer_last_pull_timestamp_seconds{bouncer,type}
+# Both hosts export the same values; the rules take the max across them.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: crowdsec-bouncers
+  namespace: monitoring
+  labels:
+    app: crowdsec-bouncers
+    release: prometheus
+    role: alert-rules
+spec:
+  groups:
+    - name: crowdsec-bouncers
+      rules:
+        - alert: CrowdsecBouncerRulesInactive
+          # The bouncer is connected (pulled in the last 15 minutes) but no packet has passed
+          # through its firewall rules for 3 hours: the rules are missing or nothing jumps to
+          # them. Bouncers report counters every few minutes; router and VPS see constant traffic.
+          expr: |
+            max by (bouncer) (increase(crowdsec_bouncer_processed_packets_total{bouncer=~"be88u-firewall|vps-firewall"}[3h])) == 0
+            and on (bouncer)
+            (time() - max by (bouncer) (crowdsec_bouncer_last_pull_timestamp_seconds) < 900)
+          for: 30m
+          labels:
+            severity: warning
+          annotations:
+            summary: "CrowdSec bouncer {{ $labels.bouncer }} is connected but its firewall rules see no traffic"
+            description: >-
+              {{ $labels.bouncer }} keeps fetching the ban list but reports no packets through its
+              rules for 3 hours, so bans are not being enforced there. Router: `iptables -S | grep
+              CROWDSEC` and /jffs/scripts/crowdsec-bouncer-rules-check.sh; VPS: `nft list table ip
+              crowdsec`, then `systemctl restart crowdsec-firewall-bouncer`.
+        - alert: CrowdsecBouncerNotPulling
+          # Process dead, device down, or the API unreachable from it. Existing bans stay in
+          # place but go stale. Firewall bouncers pull every 10 s, Traefik every minute.
+          expr: 'time() - max by (bouncer, type) (crowdsec_bouncer_last_pull_timestamp_seconds) > 900'
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "CrowdSec bouncer {{ $labels.bouncer }} has not fetched the ban list for {{ $value | humanizeDuration }}"
+            description: >-
+              Check that the bouncer is running on its device and can reach the API
+              (home devices: http://192.168.50.155:30808; see CrowdsecLapiLanUnreachable).
+        - alert: CrowdsecBouncerMetricsStale
+          expr: |
+            (time() - max(crowdsec_bouncer_metrics_last_success_timestamp_seconds) > 1800)
+            or
+            absent(crowdsec_bouncer_metrics_last_success_timestamp_seconds)
+          for: 15m
+          labels:
+            severity: info
+          annotations:
+            summary: "the CrowdSec bouncer exporter has not run for over 30 minutes"
+            description: >-
+              crowdsec-bouncer-metrics is failing on both m720q and elitedesk, so the bouncer
+              alerts cannot fire. `systemctl status crowdsec-bouncer-metrics.service` on either.
