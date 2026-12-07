@@ -34,7 +34,15 @@ rbac:
 # Base instance (idx 0) = elitedesk; the chart cannot disable the base instance.
 nodeSelector:
   kubernetes.io/hostname: elitedesk
+# POLL INTERVAL PER NODE (2026-12-07): the chart merges common.config OVER each instance's config,
+# so its default (collect_not_more_than_period: 120s) cannot be overridden per instance, and the
+# exporter refuses a repeated --smartctl.interval. The default is therefore removed here (null) and
+# EVERY instance sets its own value. A new instance without it renders an empty flag and crashes.
+common:
+  config:
+    collect_not_more_than_period: null
 config:
+  collect_not_more_than_period: 120s
   devices:
     - /hostdev/disk/by-id/nvme-WDC_PC_SN730_SDBQNTY-512G-1001_200105471610;nvme
     - /hostdev/disk/by-id/nvme-SAMSUNG_MZVLB512HBJQ-000L7_S4ENNF0M725578;nvme
@@ -68,6 +76,7 @@ extraInstances:
       requests: {cpu: 10m, memory: 32Mi}
       limits: {memory: 128Mi}
     config:
+      collect_not_more_than_period: 120s
       devices:
         - /hostdev/disk/by-id/nvme-KBG40ZNS512G_NVMe_KIOXIA_512GB_Y0NPG048QUN1;nvme
         - /hostdev/disk/by-id/nvme-PC711_NVMe_SK_hynix_1TB____ANB2N589911502H1X;nvme
@@ -81,6 +90,7 @@ extraInstances:
       requests: {cpu: 10m, memory: 32Mi}
       limits: {memory: 128Mi}
     config:
+      collect_not_more_than_period: 120s
       devices:
         - /hostdev/disk/by-id/nvme-UMIS_RPETJ512MGE2QDQ_SS0L25217X8LC28401GE;nvme
   - nodeSelector:
@@ -89,6 +99,7 @@ extraInstances:
       requests: {cpu: 10m, memory: 32Mi}
       limits: {memory: 128Mi}
     config:
+      collect_not_more_than_period: 120s
       devices:
         - /hostdev/disk/by-id/nvme-WD_PC_SN740_SDDQNQD-512G-1001_22200S814328;nvme
 
