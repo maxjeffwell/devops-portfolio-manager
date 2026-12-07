@@ -70,3 +70,29 @@ affinity:
             - key: kubernetes.io/hostname
               operator: In
               values: ["m920s", "elitedesk", "m720q"]
+
+# 2026-12-07: serve the certificate issued by the private CA in this namespace (k8s/pmm/pmm-tls.yaml)
+# in place of PMM's generated self-signed one. The chart's own `certs` option replaces the whole
+# /srv/nginx folder and wants five files with fixed names; cert-manager's secret has tls.crt / tls.key,
+# so only those two files are mounted over PMM's, each as a single-file mount. The pod's fsGroup (1000)
+# makes them readable by nginx. A single-file mount does not follow a renewed secret and nginx reads
+# the certificate at start-up: restart PMM after a renewal (certificate lifetime 5 years).
+# Lists replace the chart defaults, so the default pmm-config volume is repeated here.
+extraVolumes:
+  - name: pmm-config
+    emptyDir: {}
+  - name: pmm-server-tls
+    secret:
+      secretName: pmm-server-tls
+      defaultMode: 0440
+extraVolumeMounts:
+  - name: pmm-config
+    mountPath: /usr/local/percona/pmm/config
+  - name: pmm-server-tls
+    mountPath: /srv/nginx/certificate.crt
+    subPath: tls.crt
+    readOnly: true
+  - name: pmm-server-tls
+    mountPath: /srv/nginx/certificate.key
+    subPath: tls.key
+    readOnly: true
