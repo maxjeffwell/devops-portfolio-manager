@@ -80,6 +80,16 @@ data:
       # --- HTTP ------------------------------------------------------------
       # Pages that must answer 2xx to an anonymous GET. Redirects are followed
       # (www -> apex is a 301). fail_if_not_ssl: an http:// answer is a failure.
+      # Plain-HTTP variant for LAN-only endpoints that have no TLS (CrowdSec ban API NodePort).
+      http_2xx_plain:
+        prober: http
+        timeout: 10s
+        http:
+          valid_http_versions: ["HTTP/1.1", "HTTP/2.0"]
+          method: GET
+          follow_redirects: false
+          preferred_ip_protocol: "ip4"
+
       http_2xx:
         prober: http
         timeout: 10s

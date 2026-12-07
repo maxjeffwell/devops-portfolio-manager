@@ -17,7 +17,7 @@ metadata:
     release: prometheus
 spec:
   jobName: crowdsec-lapi-lan
-  module: http_2xx
+  module: http_2xx_plain
   interval: 30s
   scrapeTimeout: 10s
   prober:
