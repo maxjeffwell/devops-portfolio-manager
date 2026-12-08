@@ -144,3 +144,30 @@ spec:
       ports:
         - { port: 6379, protocol: TCP }
         - { port: 26379, protocol: TCP }
+---
+# 2026-12-08: PMM Server monitors the two Redis data members as remote Valkey/Redis services
+# (its bundled valkey_exporter connects to each member on 6379). It logs in as the ACL user
+# `pmm`, which may run INFO, SLOWLOG, LATENCY, DBSIZE, ROLE and CLIENT LIST only: no key
+# access and no CONFIG GET (that would expose the replication password). The password is in
+# Secret pmm/pmm-redis-ha-monitor. Sentinels are not monitored by PMM (no 26379 here).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-pmm-to-redis-ha
+  namespace: default
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: redis-ha
+      apps.kubeblocks.io/component-name: redis
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: pmm
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: pmm
+      ports:
+        - { port: 6379, protocol: TCP }
