@@ -62,6 +62,19 @@ spec:
         requests:
           cpu: 50m
           memory: 384Mi
+  # 2026-12-08: Kafka Exporter = consumer-group lag and topic offsets (the broker's own
+  # metrics do not include lag). A small separate pod that talks the Kafka protocol to the
+  # broker; no JMX involved. Metrics on port 9404, picked up by the same PodMonitor
+  # (k8s/monitoring/kafka-metrics.yaml in devops-portfolio-manager).
+  kafkaExporter:
+    groupRegex: .*
+    topicRegex: .*
+    resources:
+      limits:
+        memory: 128Mi
+      requests:
+        cpu: 20m
+        memory: 64Mi
   kafka:
     config:
       auto.create.topics.enable: true
