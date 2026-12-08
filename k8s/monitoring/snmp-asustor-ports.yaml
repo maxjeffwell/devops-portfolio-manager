@@ -1,0 +1,77 @@
+---
+# ASUSTOR interfaces over SNMP (IF-MIB). The chart's snmp-asustor job polls
+# storage only (hrstorage); this adds link state, traffic and error counters
+# for the NAS's own ports, as the routers have. Target is .149 (eth2), the
+# address the NAS is meant to be reached on.
+# Docker's bridges and veth pairs are dropped: there are about 20, they are
+# renamed whenever a container is recreated, and cAdvisor already reports
+# per-container traffic (k8s/monitoring/asustor-cadvisor.yaml).
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: ScrapeConfig
+metadata:
+  name: snmp-asustor-ports
+  namespace: monitoring
+  labels:
+    release: prometheus
+spec:
+  jobName: snmp-asustor-ports
+  metricsPath: /snmp
+  scheme: HTTP
+  scrapeInterval: 60s
+  scrapeTimeout: 30s
+  params:
+    module: [if_mib]
+    auth: [asustor_v3]
+  staticConfigs:
+    - targets: ["192.168.50.149"]
+      labels: {host: asustor, role: nas}
+  relabelings:
+    - sourceLabels: [__address__]
+      targetLabel: __param_target
+    - sourceLabels: [__param_target]
+      targetLabel: instance
+    - targetLabel: __address__
+      replacement: snmp-exporter.monitoring.svc.cluster.local:9116
+  metricRelabelings:
+    - sourceLabels: [ifName]
+      regex: (veth.*|br-.*|docker0)
+      action: drop
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: snmp-asustor-ports
+  namespace: monitoring
+  labels:
+    release: prometheus
+spec:
+  groups:
+    - name: snmp-asustor-ports
+      rules:
+        - alert: AsustorSnmpPortsScrapeDown
+          expr: up{job="snmp-asustor-ports"} == 0
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "SNMP interface scrape of the ASUSTOR has failed for 15 minutes"
+            description: "This job polls the NAS on .149 (eth2). If snmp-asustor (on .142) is still up, the .149 link is the problem; if both are down, SNMP on the NAS or the snmp-exporter pod is."
+        - alert: AsustorPortLinkDown
+          # eth0 and eth1 are the built-in 2.5G ports, eth2 the 5G USB adapter.
+          expr: ifOperStatus{job="snmp-asustor-ports", ifName=~"eth[0-2]"} != 1
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "ASUSTOR {{ $labels.ifName }} link is down"
+            description: "The port reports no link. Note this is seen through eth2 (.149): if eth2 itself drops, the scrape fails and AsustorSnmpPortsScrapeDown fires instead."
+        - alert: AsustorPortErrors
+          expr: |
+            (rate(ifInErrors{job="snmp-asustor-ports", ifName=~"eth[0-2]"}[15m])
+              + rate(ifOutErrors{job="snmp-asustor-ports", ifName=~"eth[0-2]"}[15m])) > 1
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "ASUSTOR {{ $labels.ifName }}: more than 1 error per second for 15 minutes"
+            description: "Sustained errors on a wired port usually mean a bad cable, a failing port, or (on eth2) the USB adapter."
