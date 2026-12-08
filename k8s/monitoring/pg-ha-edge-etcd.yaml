@@ -3,6 +3,13 @@
 # own. It listens on loopback only; since 2026-12-08 it also serves /metrics and
 # /health (no client API) on the VPS's tailnet address, allowed by ufw on
 # tailscale0 only. The home etcd members are job pg-ha-etcd (monitoring chart).
+#
+# The job is named pg-ha-edge-dcs, NOT ...-etcd, on purpose: kube-prometheus's
+# built-in etcd rules match job=~".*etcd.*" and judge disks by the p99 of a
+# 5-minute window. This member does one WAL fsync every ~5 s, so that p99 is
+# simply the single slowest write in 60, and one 0.5-1 s write on the shared
+# VPS disk (median is ~7 ms) put etcdHighFsyncDurations and
+# etcdHighCommitDurations into pending within minutes of the first scrape.
 apiVersion: monitoring.coreos.com/v1alpha1
 kind: ScrapeConfig
 metadata:
@@ -11,7 +18,7 @@ metadata:
   labels:
     release: prometheus
 spec:
-  jobName: pg-ha-edge-etcd
+  jobName: pg-ha-edge-dcs
   scheme: HTTP
   metricsPath: /metrics
   scrapeInterval: 30s
@@ -34,7 +41,7 @@ spec:
         - alert: PgHaEdgeEtcdDown
           # After a VPS reboot etcd cannot start until the encrypted volume is
           # unlocked (sudo pg-ha-edge-unlock), so this is also the reminder.
-          expr: up{job="pg-ha-edge-etcd"} == 0 or absent(up{job="pg-ha-edge-etcd"})
+          expr: up{job="pg-ha-edge-dcs"} == 0 or absent(up{job="pg-ha-edge-dcs"})
           for: 10m
           labels:
             severity: warning
@@ -42,7 +49,7 @@ spec:
             summary: "etcd for pg-ha-edge on the VPS is not answering"
             description: "The edge standby's Patroni has no DCS while its etcd is down. If the VPS was rebooted, the encrypted volume is still locked: run sudo pg-ha-edge-unlock on the VPS."
         - alert: PgHaEdgeEtcdNoLeader
-          expr: etcd_server_has_leader{job="pg-ha-edge-etcd"} == 0
+          expr: etcd_server_has_leader{job="pg-ha-edge-dcs"} == 0
           for: 2m
           labels:
             severity: warning
@@ -50,10 +57,14 @@ spec:
             summary: "etcd for pg-ha-edge reports no leader"
             description: "A one-member etcd with no leader cannot serve Patroni. Check etcd-patroni-edge.service on the VPS."
         - alert: PgHaEdgeEtcdSlowDisk
-          expr: histogram_quantile(0.99, sum by (le) (rate(etcd_disk_wal_fsync_duration_seconds_bucket{job="pg-ha-edge-etcd"}[5m]))) > 0.5
+          # MEAN fsync time over 30 minutes, not a percentile: see the note at
+          # the top about how few writes this member does.
+          expr: |
+            rate(etcd_disk_wal_fsync_duration_seconds_sum{job="pg-ha-edge-dcs"}[30m])
+              / rate(etcd_disk_wal_fsync_duration_seconds_count{job="pg-ha-edge-dcs"}[30m]) > 0.25
           for: 10m
           labels:
             severity: warning
           annotations:
-            summary: "etcd for pg-ha-edge: WAL fsync p99 above 500 ms"
-            description: "The VPS disk is slow enough to threaten Patroni's DCS loop (ttl 40 s). Threshold is looser than home (100 ms) because the VPS disk is shared."
+            summary: "etcd for pg-ha-edge: WAL fsync averaging above 250 ms"
+            description: "The VPS disk is slow enough to threaten Patroni's DCS loop (ttl 40 s). Judged on the 30-minute mean because this member writes too rarely for a percentile to mean anything."
