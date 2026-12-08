@@ -185,11 +185,14 @@ spec:
               job/{{ $labels.job_name }} -c dump` shows the dump step, `-c upload` the upload.
               The physical copy (bucket neon-storage and its off-site sync) is unaffected.
         - alert: NeonPgDumpStale
-          # Weekly job; 8 days allows one late run. absent() covers the CronJob being removed.
+          # Weekly job; 8 days allows one late run. Uses job completion times, not the
+          # CronJob's last-successful time, so a run started by hand counts too (the first
+          # one, neon-pgdump-manual-3 on 2026-12-08, is kept for that reason). absent()
+          # covers every job record being gone.
           expr: |
-            time() - kube_cronjob_status_last_successful_time{namespace="default", cronjob="neon-pgdump"} > 8 * 86400
+            time() - max(kube_job_status_completion_time{namespace="default", job_name=~"neon-pgdump-.*", job_name!~".*restore-test.*"}) > 8 * 86400
             or
-            absent(kube_cronjob_status_last_successful_time{namespace="default", cronjob="neon-pgdump"})
+            absent(kube_job_status_completion_time{namespace="default", job_name=~"neon-pgdump-.*", job_name!~".*restore-test.*"})
           for: 1h
           labels:
             severity: warning
@@ -197,6 +200,5 @@ spec:
           annotations:
             summary: "No successful Neon logical dump for more than 8 days"
             description: >-
-              CronJob default/neon-pgdump has not completed successfully for over 8 days (or no
-              longer exists). Run one by hand with `kubectl -n default create job
+              No neon-pgdump job has completed for over 8 days. Run one by hand with `kubectl -n default create job
               --from=cronjob/neon-pgdump neon-pgdump-manual` and read its logs.
