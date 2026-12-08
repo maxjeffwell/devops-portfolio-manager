@@ -1,0 +1,7 @@
+{
+  "uid": "homelab-alertmanager",
+  "name": "homelab-alertmanager",
+  "type": "prometheus-alertmanager",
+  "settings": {"url": "http://prometheus-kube-prometheus-alertmanager.monitoring.svc:9093"},
+  "disableResolveMessage": false
+}

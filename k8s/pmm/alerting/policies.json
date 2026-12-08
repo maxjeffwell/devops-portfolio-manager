@@ -1,0 +1,14 @@
+{
+  "receiver": "empty",
+  "group_by": ["grafana_folder", "alertname"],
+  "routes": [
+    {
+      "receiver": "homelab-alertmanager",
+      "object_matchers": [["notify", "=", "homelab"]],
+      "group_by": ["alertname", "cluster"],
+      "group_wait": "30s",
+      "group_interval": "5m",
+      "repeat_interval": "12h"
+    }
+  ]
+}
