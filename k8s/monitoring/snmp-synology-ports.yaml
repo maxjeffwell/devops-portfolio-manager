@@ -1,0 +1,88 @@
+---
+# Synology interfaces over SNMP (IF-MIB): link state, negotiated speed, traffic
+# and errors per port and per bond. The other two Synology SNMP jobs cover
+# storage sizes (snmp-synology, in the chart) and disk/RAID/hardware health
+# (snmp-synology-health). Layout on 2026-12-08:
+#   bond0 = eth2 + eth3 (2 x 2.5G USB adapters, 5000 Mbit/s)  -> 192.168.50.109
+#   bond1 = eth0 + eth1 (2 x 1G built in, 2000 Mbit/s)        -> 192.168.50.129
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: ScrapeConfig
+metadata:
+  name: snmp-synology-ports
+  namespace: monitoring
+  labels:
+    release: prometheus
+spec:
+  jobName: snmp-synology-ports
+  metricsPath: /snmp
+  scheme: HTTP
+  scrapeInterval: 60s
+  scrapeTimeout: 30s
+  params:
+    module: [if_mib]
+    auth: [synology_v3]
+  staticConfigs:
+    - targets: ["10.0.0.5"]
+      labels: {host: synology, role: nas}
+  relabelings:
+    - sourceLabels: [__address__]
+      targetLabel: __param_target
+    - targetLabel: instance
+      replacement: synology
+    - targetLabel: __address__
+      replacement: snmp-exporter.monitoring.svc.cluster.local:9116
+  metricRelabelings:
+    - sourceLabels: [ifName]
+      regex: (sit0|docker0|veth.*|br-.*)
+      action: drop
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: snmp-synology-ports
+  namespace: monitoring
+  labels:
+    release: prometheus
+spec:
+  groups:
+    - name: snmp-synology-ports
+      rules:
+        - alert: SynologyPortLinkDown
+          expr: ifOperStatus{job="snmp-synology-ports", ifName=~"eth[0-3]"} != 1
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Synology {{ $labels.ifName }} link is down"
+            description: "eth2 and eth3 are the USB adapters in bond0 (.109); eth0 and eth1 are the built-in ports in bond1 (.129). The bond keeps working on the remaining port at half speed."
+        - alert: SynologyBondDegraded
+          # A bond reports the sum of its active members, so a lost or
+          # down-negotiated member shows up as a lower bond speed even when
+          # every link still reads "up".
+          expr: |
+            ifHighSpeed{job="snmp-synology-ports", ifName="bond0"} < 5000
+            or ifHighSpeed{job="snmp-synology-ports", ifName="bond1"} < 2000
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Synology {{ $labels.ifName }} is running at {{ $value }} Mbit/s"
+            description: "Expected 5000 for bond0 and 2000 for bond1. One member is down or has negotiated a lower speed (cable, switch port, or a USB adapter that re-enumerated)."
+        - alert: SynologyPortErrors
+          expr: |
+            (rate(ifInErrors{job="snmp-synology-ports", ifName=~"eth[0-3]"}[15m])
+              + rate(ifOutErrors{job="snmp-synology-ports", ifName=~"eth[0-3]"}[15m])) > 1
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Synology {{ $labels.ifName }}: more than 1 error per second for 15 minutes"
+            description: "Sustained errors on a wired port usually mean a bad cable, a failing switch port, or a failing adapter."
+        - alert: SynologySnmpPortsScrapeDown
+          expr: up{job="snmp-synology-ports"} == 0
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "SNMP interface scrape of the Synology has failed for 15 minutes"
+            description: "The link and bond alerts cannot fire while this is down. Check SynologyScrapeDown and the snmp-exporter pod."
