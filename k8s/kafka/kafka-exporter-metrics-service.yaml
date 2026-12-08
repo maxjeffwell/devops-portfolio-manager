@@ -1,0 +1,20 @@
+# Stable address for Kafka Exporter's metrics port (added 2026-12-08). Strimzi creates the
+# exporter Deployment (spec.kafkaExporter in kafka.yaml) but no Service for it. The main
+# Prometheus finds the pod through a PodMonitor and does not need one; PMM Server stores a
+# fixed address per service, so it does. Port 9404 serves metrics only.
+# Applied BY HAND like the rest of this directory: kubectl apply -f k8s/kafka/
+apiVersion: v1
+kind: Service
+metadata:
+  name: vertex-kafka-kafka-exporter-metrics
+  namespace: microservices
+  labels:
+    app: vertex-kafka-kafka-exporter-metrics
+spec:
+  selector:
+    strimzi.io/cluster: vertex-kafka
+    strimzi.io/name: vertex-kafka-kafka-exporter
+  ports:
+    - name: tcp-prometheus
+      port: 9404
+      targetPort: 9404
