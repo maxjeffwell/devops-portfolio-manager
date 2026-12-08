@@ -1,0 +1,88 @@
+# Honest filesystem space for every host, in one shape.
+#
+# Node exporter reports each filesystem once per mount, and a filesystem that
+# is bind-mounted into containers (or has btrfs subvolumes) shows up 2-16
+# times. fs:canonical_mount:info picks exactly ONE mount point per device, by
+# precedence: "/", then the well-known top-level mounts, then /var/lib/<x>, then
+# /var/lib/<x>/<y>. The fs:* series built on it have clean labels (nodename,
+# mountpoint, device, fstype) and use "avail" (what a non-root user can write),
+# not "free" (which includes ext4's root reserve).
+#
+# Thin pools: a filesystem on a thin volume reports its OWN free space, not
+# whether the pool can supply it. /usr/local/sbin/lvm-thin-metrics on m920s,
+# m720q and elitedesk (5-minute timer, reads dmsetup only, no disk I/O)
+# publishes the pools' real fill; source in the private k3s-cluster-config repo.
+# Dashboard: k8s/monitoring/grafana-dashboard-filesystem-space.yaml. Added 2026-12-08.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: filesystem-space
+  namespace: monitoring
+  labels:
+    release: prometheus
+spec:
+  groups:
+  - name: filesystem-space.rules
+    interval: 1m
+    rules:
+    - record: fs:canonical_mount:info
+      expr: |
+        (
+        group by (job, instance, device, fstype, mountpoint) (node_filesystem_size_bytes{job=~"node-exporter|synology-node|asustor-node|router-node", fstype!~"tmpfs|devtmpfs|overlay|squashfs|ramfs|nsfs|autofs|fuse.*|ubifs|efivarfs|iso9660|nfs.*|cifs|smb3|vfat|rootfs", device!~"/dev/loop.*", mountpoint=~"/"})
+          or on (job, instance, device)
+        group by (job, instance, device, fstype, mountpoint) (node_filesystem_size_bytes{job=~"node-exporter|synology-node|asustor-node|router-node", fstype!~"tmpfs|devtmpfs|overlay|squashfs|ramfs|nsfs|autofs|fuse.*|ubifs|efivarfs|iso9660|nfs.*|cifs|smb3|vfat|rootfs", device!~"/dev/loop.*", mountpoint=~"/volume[0-9]+|/volumeUSB[0-9]+/usbshare|/tmp/mnt/ENTWARE|/home|/boot|/mnt/snapshots"})
+          or on (job, instance, device)
+        group by (job, instance, device, fstype, mountpoint) (node_filesystem_size_bytes{job=~"node-exporter|synology-node|asustor-node|router-node", fstype!~"tmpfs|devtmpfs|overlay|squashfs|ramfs|nsfs|autofs|fuse.*|ubifs|efivarfs|iso9660|nfs.*|cifs|smb3|vfat|rootfs", device!~"/dev/loop.*", mountpoint=~"/var/lib/[^/]+"})
+          or on (job, instance, device)
+        group by (job, instance, device, fstype, mountpoint) (node_filesystem_size_bytes{job=~"node-exporter|synology-node|asustor-node|router-node", fstype!~"tmpfs|devtmpfs|overlay|squashfs|ramfs|nsfs|autofs|fuse.*|ubifs|efivarfs|iso9660|nfs.*|cifs|smb3|vfat|rootfs", device!~"/dev/loop.*", mountpoint=~"/var/lib/[^/]+/[^/]+"})
+        ) * on (job, instance) group_left (nodename) node_uname_info
+    - record: fs:size_bytes
+      expr: sum by (job, nodename, mountpoint, device, fstype) (node_filesystem_size_bytes * on (job, instance, device, mountpoint) group_left (nodename) fs:canonical_mount:info)
+    - record: fs:avail_bytes
+      expr: sum by (job, nodename, mountpoint, device, fstype) (node_filesystem_avail_bytes * on (job, instance, device, mountpoint) group_left (nodename) fs:canonical_mount:info)
+    - record: fs:used_bytes
+      expr: sum by (job, nodename, mountpoint, device, fstype) ((node_filesystem_size_bytes - node_filesystem_free_bytes) * on (job, instance, device, mountpoint) group_left (nodename) fs:canonical_mount:info)
+    - record: fs:avail_ratio
+      expr: fs:avail_bytes / fs:size_bytes
+    - record: fs:thin_pool_data_used_ratio
+      expr: sum by (nodename, pool) ((node_lvm_thin_pool_data_used_bytes / node_lvm_thin_pool_data_size_bytes) * on (job, instance) group_left (nodename) node_uname_info)
+    - record: fs:thin_pool_metadata_used_ratio
+      expr: sum by (nodename, pool) (node_lvm_thin_pool_metadata_used_ratio * on (job, instance) group_left (nodename) node_uname_info)
+    - record: fs:thin_pool_committed_ratio
+      expr: sum by (nodename, pool) ((node_lvm_thin_pool_committed_bytes / node_lvm_thin_pool_data_size_bytes) * on (job, instance) group_left (nodename) node_uname_info)
+    - record: fs:thin_pool_data_size_bytes
+      expr: sum by (nodename, pool) (node_lvm_thin_pool_data_size_bytes * on (job, instance) group_left (nodename) node_uname_info)
+  - name: filesystem-space.alerts
+    rules:
+    - alert: NasOrRouterFilesystemLow
+      expr: fs:avail_ratio{job=~"synology-node|asustor-node|router-node", mountpoint!="/"} < 0.10
+      for: 1h
+      labels:
+        severity: warning
+      annotations:
+        summary: '{{ $labels.nodename }} {{ $labels.mountpoint }}: {{ $value | humanizePercentage }} available'
+        description: Less than 10 % of this filesystem is available to non-root users. The k3s nodes are covered by the kube-prometheus NodeFilesystem alerts; this one covers the NAS units and routers.
+    - alert: ThinPoolDataFilling
+      expr: fs:thin_pool_data_used_ratio > 0.80
+      for: 30m
+      labels:
+        severity: warning
+      annotations:
+        summary: LVM thin pool {{ $labels.pool }} on {{ $labels.nodename }} is {{ $value | humanizePercentage }} full
+        description: The filesystems on this pool report their own free space, not the pool's. When the pool is full every volume on it stalls or goes read-only at once, whatever df says. Extend the pool (lvextend) or free space and fstrim.
+    - alert: ThinPoolMetadataFilling
+      expr: fs:thin_pool_metadata_used_ratio > 0.70
+      for: 30m
+      labels:
+        severity: warning
+      annotations:
+        summary: 'LVM thin pool {{ $labels.pool }} on {{ $labels.nodename }}: metadata {{ $value | humanizePercentage }} full'
+        description: 'Metadata exhaustion is worse than data exhaustion: the pool can need an offline repair. Extend it with lvextend --poolmetadatasize.'
+    - alert: ThinPoolMetricsStale
+      expr: time() - node_textfile_mtime_seconds{file=~".*lvm_thin.prom"} > 1800
+      for: 15m
+      labels:
+        severity: warning
+      annotations:
+        summary: Thin-pool metrics on {{ $labels.instance }} have not been refreshed for 30 minutes
+        description: lvm-thin-metrics.timer on the node is not running; the two thin-pool alerts are blind there. systemctl status lvm-thin-metrics.timer lvm-thin-metrics.service.
