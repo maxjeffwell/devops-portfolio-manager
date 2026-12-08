@@ -72,7 +72,16 @@ spec:
           # all SMART panels still looking healthy. Checked the same day against
           # all 14 drives: 12 healthy ones showed 7-8 changes in 8 h, the 2 unread
           # ones showed 0.
-          expr: changes(smartctl_device_power_on_seconds[8h]) == 0
+          # The two "and" terms matter. A range query also returns series that have
+          # ENDED inside the window, so without them every exporter pod restart left
+          # the old pod's series "unchanged" and pending for hours (seen 2026-12-08,
+          # an hour after this rule was added). The series must be present now and
+          # must already have existed 7 hours ago, so the rule is blind for 7 h after
+          # an exporter restart; that is the price of no false alarms.
+          expr: |
+            (changes(smartctl_device_power_on_seconds[8h]) == 0)
+            and on (pod, device) smartctl_device_power_on_seconds
+            and on (pod, device) (smartctl_device_power_on_seconds offset 7h)
           for: 1h
           labels:
             severity: warning
