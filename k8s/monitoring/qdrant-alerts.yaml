@@ -1,0 +1,77 @@
+# Alerts for the Qdrant cluster qdrant-ha (KubeBlocks, namespace qdrant; added 2026-12-08).
+#
+# Source: Qdrant's built-in /metrics on port 6333, scraped by the ServiceMonitor `qdrant` in
+# that namespace (job "qdrant", one target per member). No exporter is involved.
+#
+# Reading collections_vector_total: it counts the vectors in the shards a member holds
+# LOCALLY. Collection intervalai_cards has 3 shards with replication factor 2, so each member
+# holds two of the three shards and the three members report different totals (79, 82, 79 on
+# 2026-12-08) while every shard's replicas agree. Do not alert on members disagreeing.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: qdrant
+  namespace: monitoring
+  labels:
+    app: qdrant
+    release: prometheus
+    role: alert-rules
+spec:
+  groups:
+    - name: qdrant
+      rules:
+        - alert: QdrantMemberDown
+          expr: up{job="qdrant", namespace="qdrant"} == 0
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Qdrant member {{ $labels.pod }} has not answered for 5 minutes"
+            description: >-
+              With replication factor 2 the collection stays readable and writable with one
+              member down, but the shards that member holds have a single copy until it is
+              back. `kubectl -n qdrant get pods -o wide`.
+        - alert: QdrantMetricsMissing
+          # Fewer than 3 targets at all (pod gone, ServiceMonitor broken) is not caught by
+          # the rule above, which needs a series to exist.
+          expr: count(up{job="qdrant", namespace="qdrant"}) < 3 or absent(up{job="qdrant", namespace="qdrant"})
+          for: 15m
+          labels:
+            severity: warning
+            namespace: qdrant
+          annotations:
+            summary: "Prometheus sees fewer than 3 Qdrant members"
+            description: "Expected 3 scrape targets for job qdrant. Check the pods and the ServiceMonitor qdrant/qdrant."
+        - alert: QdrantClusterPeersLow
+          # Each member reports how many peers it knows, itself included.
+          expr: min(cluster_peers_total{job="qdrant", namespace="qdrant"}) < 3
+          for: 10m
+          labels:
+            severity: warning
+            namespace: qdrant
+          annotations:
+            summary: "A Qdrant member sees only {{ $value }} of 3 cluster peers"
+            description: >-
+              A member has dropped out of the consensus group or cannot reach the others
+              (port 6335). Two of three keep a majority; at one, cluster operations stop.
+        - alert: QdrantPendingOperationsStuck
+          expr: max(cluster_pending_operations_total{job="qdrant", namespace="qdrant"}) > 0
+          for: 15m
+          labels:
+            severity: warning
+            namespace: qdrant
+          annotations:
+            summary: "Qdrant has had {{ $value }} pending consensus operations for 15 minutes"
+            description: >-
+              Collection or shard changes are queued and not being committed, usually because
+              the consensus group has no majority or a member is far behind.
+        - alert: QdrantRecoveryMode
+          expr: app_status_recovery_mode{job="qdrant", namespace="qdrant"} == 1
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Qdrant member {{ $labels.pod }} is in recovery mode"
+            description: >-
+              In recovery mode a member loads no collection data and serves only collection
+              management calls. It was started that way after failing to load its storage.
