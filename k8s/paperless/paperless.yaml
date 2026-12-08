@@ -145,6 +145,11 @@ spec:
           readinessProbe:
             httpGet: { path: /accounts/login/, port: 8000, httpHeaders: [{ name: Host, value: localhost }] }
             periodSeconds: 15
+            # 2026-12-08: was the 1 s default. The page renders in ~120-150 ms, but
+            # Paperless runs ONE web worker and the page needs the database, so any
+            # brief stall failed a probe: 7 single failures in 5 days, never 3 in a
+            # row, pod never unready. A hung app still fails three 5 s probes.
+            timeoutSeconds: 5
           resources:
             requests: { cpu: 250m, memory: 1Gi }
             limits: { memory: 3Gi }
