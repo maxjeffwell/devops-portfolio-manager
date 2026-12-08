@@ -67,6 +67,13 @@ spec:
               dump_cluster() {   # name host password
                 name=$1; host=$2; export PGPASSWORD=$3 PGHOST=$host PGPORT=55432 PGUSER=backup PGCONNECT_TIMEOUT=15
                 out=/dump/$name; mkdir -p "$out"
+                # A new pod's first connections are refused until the network-policy rules
+                # for its address are programmed (seen 2026-12-08: first try refused, the
+                # rest fine). Wait for the server instead of failing on the first attempt.
+                n=0; until pg_isready -q -d postgres -t 5; do
+                  n=$((n+1)); [ $n -lt 30 ] || { echo "$name: $host not reachable after 30 tries"; exit 1; }
+                  sleep 4
+                done
                 dbs=$(psql -X -At -d postgres -c "select datname from pg_database where not datistemplate order by 1")
                 [ -n "$dbs" ] || { echo "$name: no databases listed"; exit 1; }
                 pg_dumpall --globals-only --no-role-passwords -d postgres > "$out/globals-$STAMP.sql"
