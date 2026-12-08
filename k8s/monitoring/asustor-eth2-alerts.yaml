@@ -5,6 +5,8 @@
 # (S99eth2-watchdog) now reloads it within about 10 seconds. These rules make both cases
 # visible: the watchdog failing, and the driver having been reloaded at all.
 # Source: the Alloy agent on the NAS, scraped by the asustor-textfile job (k8s/backups).
+# Keep it on that job. It reaches the NAS over the mesh address, independent of eth2. The
+# asustor-node job (standalone node exporter) is scraped over eth2 itself and goes down with it.
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:

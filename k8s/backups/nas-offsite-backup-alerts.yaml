@@ -33,18 +33,20 @@ spec:
       # No `host` label here: the metric files carry their own host label.
       labels:
         source: asustor-alloy
-  # 2026-12-06: widened from the textfile metrics to all host metrics (node_*), so alert rules
-  # can see the NAS itself (eth2 disappearing, see the asustor-eth2 rules). Mimir already had
-  # them, but evaluates no rules. Container veth interfaces are dropped: they change with every
-  # container restart and would only add churn.
+  # 2026-12-06: widened to all host metrics (node_*) so alert rules could see the NAS itself.
+  # 2026-12-08: narrowed again. The NAS's host metrics now come from its standalone node
+  # exporter (job asustor-node, k8s/monitoring/asustor-node-exporter.yaml). This job keeps:
+  #   - the textfile metrics (nas_*, borg_fullcheck_*, node_textfile_*): only Alloy reads
+  #     that folder;
+  #   - eth2's receive counter, for the asustor-eth2 rules. Those must NOT depend on the new
+  #     job: it is scraped over eth2 (192.168.50.149), so when eth2 disappears that scrape
+  #     fails and the alert could never fire. This job reaches the NAS over the mesh address.
   metricRelabelings:
-    - sourceLabels: [__name__]
+    - sourceLabels: [__name__, device]
+      separator: ";"
       # nas_* also carries the hard-disk health metrics (nas_disk_*, nas_md_*; 2026-12-07).
-      regex: (nas|borg_fullcheck|node)_.*
+      regex: ((nas|borg_fullcheck)_.*|node_textfile_.*);.*|node_network_receive_bytes_total;eth2
       action: keep
-    - sourceLabels: [device]
-      regex: veth.*
-      action: drop
 ---
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
