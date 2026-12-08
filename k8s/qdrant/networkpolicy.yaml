@@ -47,6 +47,15 @@ spec:
       ports:
         - port: 6333
           protocol: TCP
+    # Metrics-only proxy (metrics-proxy.yaml) → /metrics on the REST port, on behalf of PMM Server.
+    # PMM itself gets no rule here: 6333 is also the unauthenticated REST API.
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: qdrant-metrics-proxy
+      ports:
+        - port: 6333
+          protocol: TCP
     # KubeBlocks operator (kb-system) → kbagent sidecar
     - from:
         - namespaceSelector:

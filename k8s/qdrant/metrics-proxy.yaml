@@ -1,0 +1,138 @@
+# Metrics-only proxy in front of the Qdrant members (added 2026-12-08), same pattern as
+# k8s/network-policies/neon-metrics-proxy.yaml.
+#
+# Qdrant serves /metrics on 6333, the same port as its REST API, and no API key is set (see
+# networkpolicy.yaml for why). A NetworkPolicy cannot filter by path, so letting PMM Server
+# reach 6333 would also let it read, change and delete collections. This small nginx answers
+# GET /metrics only (one port per member) and returns 403 for anything else.
+#   9101 / 9102 / 9103 -> qdrant-ha-qdrant-0 / -1 / -2
+# PMM Server scrapes the proxy. Prometheus keeps its direct rule in networkpolicy.yaml.
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: qdrant-metrics-proxy
+  namespace: qdrant
+data:
+  default.conf: |
+      # The upstream is a variable so nginx re-resolves a member's address after it restarts, and
+      # it carries the fixed path /metrics so the client's own request line is never forwarded.
+      resolver 10.43.0.10 valid=15s ipv6=off;
+      server {
+        listen 9101;
+        location = /metrics {
+          limit_except GET { deny all; }
+          set $upstream "http://qdrant-ha-qdrant-0.qdrant-ha-qdrant-headless.qdrant.svc.cluster.local:6333/metrics";
+          proxy_pass $upstream;
+          proxy_connect_timeout 3s;
+          proxy_read_timeout 10s;
+        }
+        location / { return 403; }
+      }
+      server {
+        listen 9102;
+        location = /metrics {
+          limit_except GET { deny all; }
+          set $upstream "http://qdrant-ha-qdrant-1.qdrant-ha-qdrant-headless.qdrant.svc.cluster.local:6333/metrics";
+          proxy_pass $upstream;
+          proxy_connect_timeout 3s;
+          proxy_read_timeout 10s;
+        }
+        location / { return 403; }
+      }
+      server {
+        listen 9103;
+        location = /metrics {
+          limit_except GET { deny all; }
+          set $upstream "http://qdrant-ha-qdrant-2.qdrant-ha-qdrant-headless.qdrant.svc.cluster.local:6333/metrics";
+          proxy_pass $upstream;
+          proxy_connect_timeout 3s;
+          proxy_read_timeout 10s;
+        }
+        location / { return 403; }
+      }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: qdrant-metrics-proxy
+  namespace: qdrant
+  labels: {app.kubernetes.io/name: qdrant-metrics-proxy}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: qdrant-metrics-proxy}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: qdrant-metrics-proxy}
+      annotations: {qdrant-metrics-proxy/config-revision: "1"}   # bump to roll the pod when the config changes
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {runAsNonRoot: true, runAsUser: 101, runAsGroup: 101, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: nginx
+          image: nginxinc/nginx-unprivileged:1.27-alpine
+          ports:
+            - {name: qdrant-0, containerPort: 9101}
+            - {name: qdrant-1, containerPort: 9102}
+            - {name: qdrant-2, containerPort: 9103}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          resources:
+            requests: {cpu: 5m, memory: 16Mi}
+            limits: {memory: 48Mi}
+          readinessProbe: {tcpSocket: {port: 9101}, periodSeconds: 10}
+          volumeMounts:
+            - {name: conf, mountPath: /etc/nginx/conf.d}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: conf
+          configMap: {name: qdrant-metrics-proxy}
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: qdrant-metrics-proxy
+  namespace: qdrant
+spec:
+  selector: {app.kubernetes.io/name: qdrant-metrics-proxy}
+  ports:
+    - {name: qdrant-0, port: 9101, targetPort: 9101}
+    - {name: qdrant-1, port: 9102, targetPort: 9102}
+    - {name: qdrant-2, port: 9103, targetPort: 9103}
+---
+# Only PMM Server may reach the proxy; the proxy may reach the members' REST port and DNS.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: qdrant-metrics-proxy
+  namespace: qdrant
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: qdrant-metrics-proxy}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: pmm}
+          podSelector:
+            matchLabels: {app.kubernetes.io/name: pmm}
+      ports:
+        - {protocol: TCP, port: 9101}
+        - {protocol: TCP, port: 9102}
+        - {protocol: TCP, port: 9103}
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/instance: qdrant-ha
+              apps.kubeblocks.io/component-name: qdrant
+      ports:
+        - {protocol: TCP, port: 6333}
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: kube-system}
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
