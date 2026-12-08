@@ -1,0 +1,100 @@
+---
+# Second SNMP module for each router. The chart's snmpTargets list polls one
+# module per device: the BE88U got storage only (hrstorage) and the AX86U Pro
+# interfaces only (if_mib). These two jobs fill in the other half so both
+# routers report both. Separate jobs rather than two modules in one scrape,
+# because hrstorage and if_mib both emit sysUpTime and would collide.
+# Auth names (be88u_v3, ax86u_v3) are defined in the chart's snmpExporter values.
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: ScrapeConfig
+metadata:
+  name: snmp-be88u-ports
+  namespace: monitoring
+  labels:
+    release: prometheus
+spec:
+  jobName: snmp-be88u-ports
+  metricsPath: /snmp
+  scheme: HTTP
+  scrapeInterval: 60s
+  scrapeTimeout: 30s
+  params:
+    module: [if_mib]
+    auth: [be88u_v3]
+  staticConfigs:
+    - targets: ["192.168.50.1"]
+      labels: {host: be88u, role: router}
+  relabelings:
+    - sourceLabels: [__address__]
+      targetLabel: __param_target
+    - sourceLabels: [__param_target]
+      targetLabel: instance
+    - targetLabel: __address__
+      replacement: snmp-exporter.monitoring.svc.cluster.local:9116
+---
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: ScrapeConfig
+metadata:
+  name: snmp-ax86u-storage
+  namespace: monitoring
+  labels:
+    release: prometheus
+spec:
+  jobName: snmp-ax86u-storage
+  metricsPath: /snmp
+  scheme: HTTP
+  scrapeInterval: 60s
+  scrapeTimeout: 30s
+  params:
+    module: [hrstorage]
+    auth: [ax86u_v3]
+  staticConfigs:
+    - targets: ["192.168.50.103"]
+      labels: {host: ax86u, role: router}
+  relabelings:
+    - sourceLabels: [__address__]
+      targetLabel: __param_target
+    - sourceLabels: [__param_target]
+      targetLabel: instance
+    - targetLabel: __address__
+      replacement: snmp-exporter.monitoring.svc.cluster.local:9116
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: snmp-routers
+  namespace: monitoring
+  labels:
+    release: prometheus
+spec:
+  groups:
+    - name: snmp-routers
+      rules:
+        - alert: RouterSnmpScrapeDown
+          # No rule watched the router SNMP jobs before 2026-12-08.
+          expr: up{job=~"snmp-(be88u|ax86u)(-ports|-storage)?"} == 0
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "SNMP scrape {{ $labels.job }} has failed for 15 minutes"
+            description: "If RouterNodeExporterDown and the DNS probes for {{ $labels.host }} are firing too, the router is down; otherwise its SNMP service or the snmp-exporter pod is the problem."
+        - alert: RouterWanLinkDown
+          # eth1 is the BE88U's WAN port (nvram wan0_ifname).
+          expr: ifOperStatus{job="snmp-be88u-ports", ifName="eth1"} != 1
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: "BE88U WAN port (eth1) link is down"
+            description: "The router's WAN interface reports no link: modem off, cable out, or the port has failed. Remote notifications may not get out until it is back."
+        - alert: RouterInterfaceErrors
+          expr: |
+            (rate(ifInErrors{job=~"snmp-be88u-ports|snmp-ax86u", ifName=~"eth[0-9]+"}[15m])
+              + rate(ifOutErrors{job=~"snmp-be88u-ports|snmp-ax86u", ifName=~"eth[0-9]+"}[15m])) > 1
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $labels.host }} {{ $labels.ifName }}: more than 1 error per second for 15 minutes"
+            description: "Sustained receive or transmit errors on a wired port usually mean a bad cable or a failing port on one end."
