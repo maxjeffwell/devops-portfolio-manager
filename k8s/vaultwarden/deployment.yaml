@@ -32,6 +32,16 @@ spec:
       # pods for it. During the m920s drain every Mayastor node was full on CPU
       # requests and the vault sat Pending at priority 0 for ~3.7 h.
       priorityClassName: portfolio-critical
+      # 2026-12-08: give up on a dead node after 30 s instead of the 300 s default.
+      # This is only part of an unplanned failover: the data volume is RWO, and when
+      # a node vanishes Kubernetes waits a fixed 6 minutes before force-detaching it,
+      # so the pod is back in ~7 minutes instead of ~12. (A drained node still moves
+      # the pod in about a minute.) Getting under 2 minutes would mean taking the RWO
+      # volume out of the picture: the RSA key and settings from a Secret, cache in
+      # an emptyDir. Not done: the user chose the low-risk option only.
+      tolerations:
+        - {key: node.kubernetes.io/not-ready, operator: Exists, effect: NoExecute, tolerationSeconds: 30}
+        - {key: node.kubernetes.io/unreachable, operator: Exists, effect: NoExecute, tolerationSeconds: 30}
       # 2026-11-22: run as non-root. The image defaults to uid 0; nothing in it
       # needs root (port 80 is bindable unprivileged in this runtime). fsGroup
       # makes the kubelet give group 1000 read/write on the existing /data files
