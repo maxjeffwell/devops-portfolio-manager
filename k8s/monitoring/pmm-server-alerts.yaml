@@ -1,0 +1,42 @@
+# Outside check on the PMM server (added 2026-12-08).
+#
+# PMM's own alert rules (k8s/pmm/alerting/, plus its four built-in "… is down" rules) are
+# evaluated by the Grafana inside the PMM pod and sent from there to this cluster's
+# Alertmanager. When that pod is not running, nothing evaluates them and nothing is sent:
+# PMM cannot report its own death. This rule is the other half of the pair, evaluated by the
+# main Prometheus from kube-state-metrics.
+#
+# What goes blind while PMM is down: database dashboards, Query Analytics, and the
+# MongoDBReplicaSetElections alert (MongoDB metrics exist only in PMM).
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: pmm-server
+  namespace: monitoring
+  labels:
+    app: pmm-server
+    release: prometheus
+    role: alert-rules
+spec:
+  groups:
+    - name: pmm-server
+      rules:
+        - alert: PMMServerDown
+          # Ready covers the container's readiness probe, so a pod that is Running but whose
+          # PMM is not answering counts as down. 10 minutes rides out a normal restart or a
+          # move to another node. absent() covers the StatefulSet being deleted.
+          expr: |
+            max by (namespace, statefulset) (kube_statefulset_status_replicas_ready{namespace="pmm", statefulset="pmm"}) < 1
+            or
+            absent(kube_statefulset_status_replicas_ready{namespace="pmm", statefulset="pmm"})
+          for: 10m
+          labels:
+            severity: critical
+            namespace: pmm
+          annotations:
+            summary: "PMM server has had no ready pod for 10 minutes"
+            description: >-
+              pmm-0 in namespace pmm is not Ready, so PMM is collecting nothing and none of its
+              own alerts can fire (including MongoDBReplicaSetElections). Check
+              `kubectl -n pmm get pod pmm-0 -o wide`, `kubectl -n pmm describe pod pmm-0` and
+              `kubectl -n pmm logs pmm-0 -c pmm --tail=100`.
