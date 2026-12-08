@@ -1,0 +1,69 @@
+# Backup jobs on marmoset (the laptop) that nothing watched (added 2026-12-08).
+#
+# The node exporter's systemd collector cannot run on marmoset (AppArmor blocks
+# the pod from the system bus there, see k8s/monitoring/systemd-unit-alerts.yaml),
+# so a failed backup unit on it is invisible. Instead a drop-in (stamp.conf) on
+# each unit calls /usr/local/sbin/backup-job-stamp, which writes through the
+# textfile collector:
+#   host_backup_job_last_success_timestamp_seconds{backup="<unit>"}   (ExecStartPost, on exit 0)
+#   host_backup_job_last_failure_timestamp_seconds{backup="<unit>"}   (ExecStopPost, on a failed run)
+# Units: restic-backup-hourly (local iSCSI disk), restic-marmoset (Garage),
+# restic-backup-system (Synology).
+#
+# While the laptop is off or asleep its metrics are simply absent, so nothing
+# here fires; NodeNotReady covers that. After it wakes, the timers are
+# Persistent and catch up within the "for" window.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: marmoset-backup-jobs
+  namespace: monitoring
+  labels:
+    app: marmoset-backup-jobs
+    release: prometheus
+    role: alert-rules
+spec:
+  groups:
+    - name: marmoset-backup-jobs
+      rules:
+        - alert: HostBackupJobStale
+          # Hourly job: 3 hours. The two daily jobs: 36 hours.
+          expr: |
+            time() - host_backup_job_last_success_timestamp_seconds{backup="restic-backup-hourly"} > 3 * 3600
+            or
+            time() - host_backup_job_last_success_timestamp_seconds{backup!="restic-backup-hourly"} > 36 * 3600
+          for: 45m
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $labels.backup }} has not succeeded for {{ $value | humanizeDuration }}"
+            description: >-
+              On marmoset: `systemctl status {{ $labels.backup }}.service` and
+              `journalctl -u {{ $labels.backup }}.service -n 50`.
+        - alert: HostBackupJobFailed
+          # Clears 24 h after the last failed run, or as soon as a later run succeeds.
+          expr: |
+            (time() - host_backup_job_last_failure_timestamp_seconds < 86400)
+            and on (instance, backup)
+            (host_backup_job_last_failure_timestamp_seconds > host_backup_job_last_success_timestamp_seconds)
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "the last run of {{ $labels.backup }} failed"
+            description: >-
+              On marmoset: `journalctl -u {{ $labels.backup }}.service --since -26h`.
+              For restic, "locked" = a stale lock, "ciphertext verification failed" = a damaged pack.
+        - alert: HostOffsiteSystemBackupStale
+          # marmoset's system backup to Backblaze B2 already wrote this metric but
+          # no rule read it. Its timer is not Persistent, so a night with the
+          # laptop asleep skips a run: 60 hours tolerates one skipped night.
+          expr: time() - host_offsite_system_backup_last_success_timestamp_seconds > 60 * 3600
+          for: 30m
+          labels:
+            severity: warning
+          annotations:
+            summary: "no successful system backup to B2 on {{ $labels.host }} for {{ $value | humanizeDuration }}"
+            description: >-
+              On the host: `systemctl status restic-backup-system-b2.service` and
+              `journalctl -u restic-backup-system-b2.service -n 50`.
