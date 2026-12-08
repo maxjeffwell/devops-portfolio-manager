@@ -68,16 +68,20 @@ extraInstances:
         # keeps stale nodes ("No such device"). Ports = rear hub on root port 6
         # (was 5 until the 10/22 repaste reboot -- by-path breaks if the hub moves;
         # by-id is useless: both RTL9201 bridges report serial 012345678931).
-        # 2026-12-08: the two paths below were 6.3 and 6.4 until the enclosures were
-        # replaced on 2026-12-07 (RTL9201 -> StarTech, ASMedia bridge 174c:1053). The
-        # new ones enumerate at 6.1 and 5.1, so for ~21 h every SMART read of these
-        # drives failed with "No such device" while Prometheus kept showing the last
-        # good values and nothing alerted (now covered by SmartDataStale in
-        # k8s/monitoring/sata-ssd-health-alerts.yaml). The new bridges ALSO share one
-        # serial (AC0000000001), so by-id is still useless and by-path it stays:
-        # after any re-cabling, check `ls -l /dev/disk/by-path | grep usbv3` on m720q.
-        - /hostdev/disk/by-path/pci-0000:00:14.0-usbv3-0:6.1:1.0-scsi-0:0:0:0;sat  # CT1000BX500 2511E9B029F3 (garage data-bx1t2)
-        - /hostdev/disk/by-path/pci-0000:00:14.0-usbv3-0:5.1:1.0-scsi-0:0:0:0;sat  # CT1000BX500 2508E9AB62EB (garage data-bx1t)
+        # 🛑 2026-12-08 04:30 EST: m720q's two USB SSDs are NOT read by this exporter.
+        # History: their entries pointed at ports 6.3/6.4 (RTL9201 enclosures). The
+        # enclosures were replaced on 2026-12-07 (StarTech, ASMedia bridge 174c:1053,
+        # ports 6.1/5.1), after which every read failed harmlessly with "No such
+        # device" and the drives ran 16 h without a single kernel error. At 04:15:32
+        # on 12/08 the paths were corrected and the pod restarted, issuing SMART
+        # (ATA pass-through) reads through both new bridges. 55 s later xhci logged
+        # "Unknown event condition 34 ... HC probably busted" for both, then UAS
+        # aborts, failed resets, both drives failed to re-enumerate, both filesystems
+        # were unmounted and garage.service stopped (04:21:37).
+        # Do NOT re-add these drives here without the user's explicit OK and a plan
+        # for testing it with Garage stopped. Paths, for reference only:
+        #   pci-0000:00:14.0-usbv3-0:6.1:1.0-scsi-0:0:0:0  CT1000BX500 2511E9B029F3 (garage data-bx1t2)
+        #   pci-0000:00:14.0-usbv3-0:5.1:1.0-scsi-0:0:0:0  CT1000BX500 2508E9AB62EB (garage data-bx1t)
   - nodeSelector:
       kubernetes.io/hostname: m920s
     resources:
