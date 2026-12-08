@@ -1,0 +1,134 @@
+# Battery alerts for the two laptop SERVERS, dm (debian-marmoset) and neon (neonmarmoset) (added 2026-12-08).
+#
+# Both run on AC permanently and hold their batteries between 45 % and 60 %
+# (/sys/class/power_supply/BAT0/charge_control_{start,end}_threshold). Data: node_exporter's
+# power_supply collector. Dashboard: "Power information for laptops" (uid laptop-power).
+#
+# marmoset (the daily-driver laptop) is left out on purpose: it is unplugged and discharged normally.
+#
+# Not covered, because the hardware exposes nothing: cell temperature and swelling. Lenovo's
+# voltage_min_design (15.44 V) is the pack's nominal voltage, not a floor, so there is no voltage rule.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: laptop-battery
+  namespace: monitoring
+  labels:
+    app: laptop-battery
+    release: prometheus
+    role: alert-rules
+spec:
+  groups:
+    - name: laptop-battery
+      rules:
+        - alert: LaptopServerOnBattery
+          # The AC adapter reports offline: the adapter, its cable or the socket failed. The node keeps
+          # running on a 45–60 % battery, roughly an hour or two at server load.
+          expr: >-
+            node_power_supply_online{power_supply=~"AC.*"}
+            * on(instance) group_left(nodename) node_uname_info{nodename=~"debian-marmoset|neonmarmoset"} == 0
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: "{{ $labels.nodename }} is running on battery (AC offline)"
+            description: >-
+              Check the adapter, the USB-C/barrel cable and the outlet on {{ $labels.nodename }}.
+              Drain the node before the battery runs flat if AC cannot be restored.
+
+        - alert: LaptopServerBatteryLow
+          # Below the 45 % start threshold by a wide margin: it is discharging, not resting.
+          expr: >-
+            node_power_supply_capacity{power_supply=~"BAT.*"}
+            * on(instance) group_left(nodename) node_uname_info{nodename=~"debian-marmoset|neonmarmoset"} < 30
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: "{{ $labels.nodename }} battery is at {{ $value }} %"
+            description: >-
+              Normal range is 45–60 %. Below 30 % the node is draining: check AC first
+              (LaptopServerOnBattery), then whether the charger is charging at all.
+
+        - alert: LaptopServerBatteryNotCharging
+          # On AC, below the 45 % start threshold, and still not gaining charge after an hour.
+          expr: >-
+            (
+              node_power_supply_capacity{power_supply=~"BAT.*"} < 40
+              and on(instance) node_power_supply_online{power_supply=~"AC.*"} == 1
+              and on(instance, power_supply) delta(node_power_supply_capacity{power_supply=~"BAT.*"}[1h]) <= 0
+            )
+            * on(instance) group_left(nodename) node_uname_info{nodename=~"debian-marmoset|neonmarmoset"}
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $labels.nodename }} battery is on AC below 40 % and not charging"
+            description: >-
+              The charger should start at 45 %. A battery that stays low on AC points at a charging
+              fault or a battery the firmware has locked out. `upower -i /org/freedesktop/UPower/devices/battery_BAT0`
+              and `cat /sys/class/power_supply/BAT0/status` on {{ $labels.nodename }}.
+
+        - alert: LaptopServerChargeThresholdLost
+          # Above the 60 % stop threshold for a long time: the thresholds were reset (BIOS reset, EC or
+          # firmware update, kernel/driver change) and the battery is charging to 100 %, which wears it fast.
+          expr: >-
+            node_power_supply_capacity{power_supply=~"BAT.*"}
+            * on(instance) group_left(nodename) node_uname_info{nodename=~"debian-marmoset|neonmarmoset"} > 65
+          for: 30m
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $labels.nodename }} battery is at {{ $value }} %, above its 60 % charge limit"
+            description: >-
+              Check `cat /sys/class/power_supply/BAT0/charge_control_{start,end}_threshold` on
+              {{ $labels.nodename }} (expected 45 / 60) and restore them if they were reset.
+
+        - alert: LaptopServerBatteryWorn
+          # Full-charge capacity below 70 % of design. dm read 88.6 % and neon 86.5 % on 2026-12-08.
+          expr: >-
+            (node_power_supply_energy_full{power_supply=~"BAT.*"} / node_power_supply_energy_full_design{power_supply=~"BAT.*"})
+            * on(instance) group_left(nodename) node_uname_info{nodename=~"debian-marmoset|neonmarmoset"} < 0.70
+          for: 6h
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $labels.nodename }} battery holds {{ $value | humanizePercentage }} of its design capacity"
+            description: >-
+              The pack is worn. Plan a replacement (FRU in the "Measured batteries" table of the
+              laptop-power dashboard); worn Li-poly packs are also the ones that start to swell.
+
+        - alert: LaptopServerBatteryHealthDropping
+          # Capacity fell by 5 points or more within a week. Normal wear at a 45–60 % hold is far slower;
+          # a drop this fast means a failing cell. (Retention is 15 d, so the window stays at 7 d.)
+          expr: >-
+            (
+              max_over_time((node_power_supply_energy_full{power_supply=~"BAT.*"} / node_power_supply_energy_full_design{power_supply=~"BAT.*"})[7d:1h])
+              - (node_power_supply_energy_full{power_supply=~"BAT.*"} / node_power_supply_energy_full_design{power_supply=~"BAT.*"})
+            )
+            * on(instance) group_left(nodename) node_uname_info{nodename=~"debian-marmoset|neonmarmoset"} >= 0.05
+          for: 6h
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $labels.nodename }} battery lost {{ $value | humanizePercentage }} of design capacity within 7 days"
+            description: >-
+              Much faster than normal wear: a cell may be failing. Look at the battery physically
+              (swelling lifts the keyboard deck or the bottom cover) and plan a replacement.
+
+        - alert: LaptopServerBatteryMissing
+          # node_exporter is up on the node but reports no battery: unplugged internally, or the
+          # firmware stopped seeing it.
+          expr: >-
+            (
+              up{job="node-exporter"} * on(instance) group_left(nodename) node_uname_info{nodename=~"debian-marmoset|neonmarmoset"} == 1
+            )
+            unless on(instance) node_power_supply_present{power_supply=~"BAT.*"} == 1
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $labels.nodename }} reports no battery"
+            description: >-
+              `ls /sys/class/power_supply/` on {{ $labels.nodename }}. Without the battery the node
+              has no protection against a short AC interruption.

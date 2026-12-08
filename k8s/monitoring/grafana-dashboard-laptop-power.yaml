@@ -1,0 +1,852 @@
+# Grafana dashboard "Power information for laptops" (uid laptop-power): battery charge, health,
+# cycles, voltage, power flow and AC state for the laptop nodes. Layout and queries follow
+# grafana.com dashboard 12542, rebuilt for current Grafana (timeseries, host names, batteries only).
+# Generated 2026-12-08; edit here (the Grafana sidecar reloads it), not in the UI.
+# Alerts: k8s/monitoring/laptop-battery-alerts.yaml.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboard-laptop-power
+  namespace: monitoring
+  labels:
+    grafana_dashboard: '1'
+data:
+  laptop-power.json: |
+    {
+     "uid": "laptop-power",
+     "title": "Power information for laptops",
+     "description": "Battery and power for the laptop nodes (dm, neon, marmoset). Based on grafana.com dashboard 12542; data from node_exporter's power_supply collector. Alerts: k8s/monitoring/laptop-battery-alerts.yaml.",
+     "tags": [
+      "homelab",
+      "power",
+      "laptops"
+     ],
+     "timezone": "browser",
+     "schemaVersion": 39,
+     "version": 1,
+     "refresh": "1m",
+     "editable": true,
+     "time": {
+      "from": "now-7d",
+      "to": "now"
+     },
+     "templating": {
+      "list": [
+       {
+        "name": "host",
+        "label": "Host",
+        "type": "query",
+        "datasource": {
+         "type": "prometheus",
+         "uid": "prometheus"
+        },
+        "query": {
+         "query": "query_result(node_uname_info * on(instance) group_left() node_power_supply_present{power_supply=~\"BAT.*\"})",
+         "refId": "A"
+        },
+        "definition": "hosts that report a battery",
+        "regex": "/nodename=\"([^\"]+)\"/",
+        "refresh": 2,
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".*",
+        "current": {
+         "text": "All",
+         "value": "$__all"
+        },
+        "sort": 1
+       }
+      ]
+     },
+     "panels": [
+      {
+       "id": 1,
+       "type": "bargauge",
+       "title": "Battery charge",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 8,
+        "h": 6
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "node_power_supply_capacity{power_supply=~\"BAT.*\"} * on(instance) group_left(nodename) node_uname_info{nodename=~\"$host\"}",
+         "legendFormat": "{{nodename}}"
+        }
+       ],
+       "fieldConfig": {
+        "defaults": {
+         "unit": "percent",
+         "min": 0,
+         "max": 100,
+         "thresholds": {
+          "mode": "absolute",
+          "steps": [
+           {
+            "color": "red",
+            "value": null
+           },
+           {
+            "color": "orange",
+            "value": 20
+           },
+           {
+            "color": "green",
+            "value": 40
+           },
+           {
+            "color": "yellow",
+            "value": 65
+           }
+          ]
+         }
+        },
+        "overrides": []
+       },
+       "description": "State of charge. dm and neon hold between 45 % and 60 % (charge_control thresholds), so 'Not charging' inside that band is normal.",
+       "options": {
+        "displayMode": "gradient",
+        "orientation": "horizontal",
+        "showUnfilled": true,
+        "reduceOptions": {
+         "calcs": [
+          "lastNotNull"
+         ],
+         "fields": "",
+         "values": false
+        }
+       }
+      },
+      {
+       "id": 2,
+       "type": "stat",
+       "title": "Battery health (full ÷ design)",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 8,
+        "y": 0,
+        "w": 4,
+        "h": 6
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "((node_power_supply_energy_full{power_supply=~\"BAT.*\"} / node_power_supply_energy_full_design{power_supply=~\"BAT.*\"}) or (node_power_supply_charge_full{power_supply=~\"BAT.*\"} / node_power_supply_charge_full_design{power_supply=~\"BAT.*\"})) * 100 * on(instance) group_left(nodename) node_uname_info{nodename=~\"$host\"}",
+         "legendFormat": "{{nodename}}"
+        }
+       ],
+       "fieldConfig": {
+        "defaults": {
+         "unit": "percent",
+         "decimals": 1,
+         "thresholds": {
+          "mode": "absolute",
+          "steps": [
+           {
+            "color": "red",
+            "value": null
+           },
+           {
+            "color": "orange",
+            "value": 60
+           },
+           {
+            "color": "yellow",
+            "value": 75
+           },
+           {
+            "color": "green",
+            "value": 85
+           }
+          ]
+         }
+        },
+        "overrides": []
+       },
+       "description": "Capacity the battery holds now, as a share of its design capacity.",
+       "options": {
+        "reduceOptions": {
+         "calcs": [
+          "lastNotNull"
+         ],
+         "fields": "",
+         "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "auto",
+        "orientation": "horizontal"
+       }
+      },
+      {
+       "id": 3,
+       "type": "stat",
+       "title": "Battery degradation",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 4,
+        "h": 6
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "100 - (((node_power_supply_energy_full{power_supply=~\"BAT.*\"} / node_power_supply_energy_full_design{power_supply=~\"BAT.*\"}) or (node_power_supply_charge_full{power_supply=~\"BAT.*\"} / node_power_supply_charge_full_design{power_supply=~\"BAT.*\"})) * 100) * on(instance) group_left(nodename) node_uname_info{nodename=~\"$host\"}",
+         "legendFormat": "{{nodename}}"
+        }
+       ],
+       "fieldConfig": {
+        "defaults": {
+         "unit": "percent",
+         "decimals": 1,
+         "thresholds": {
+          "mode": "absolute",
+          "steps": [
+           {
+            "color": "green",
+            "value": null
+           },
+           {
+            "color": "yellow",
+            "value": 15
+           },
+           {
+            "color": "orange",
+            "value": 25
+           },
+           {
+            "color": "red",
+            "value": 40
+           }
+          ]
+         }
+        },
+        "overrides": []
+       },
+       "description": "As in dashboard 12542: 100 % minus health.",
+       "options": {
+        "reduceOptions": {
+         "calcs": [
+          "lastNotNull"
+         ],
+         "fields": "",
+         "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "auto",
+        "orientation": "horizontal"
+       }
+      },
+      {
+       "id": 4,
+       "type": "stat",
+       "title": "Cycle count",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 16,
+        "y": 0,
+        "w": 4,
+        "h": 6
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "node_power_supply_cyclecount{power_supply=~\"BAT.*\"} * on(instance) group_left(nodename) node_uname_info{nodename=~\"$host\"}",
+         "legendFormat": "{{nodename}}"
+        }
+       ],
+       "fieldConfig": {
+        "defaults": {
+         "decimals": 0,
+         "thresholds": {
+          "mode": "absolute",
+          "steps": [
+           {
+            "color": "green",
+            "value": null
+           },
+           {
+            "color": "yellow",
+            "value": 500
+           },
+           {
+            "color": "orange",
+            "value": 800
+           }
+          ]
+         }
+        },
+        "overrides": []
+       },
+       "description": "Laptop Li-poly packs are usually rated for roughly 500–1000 full cycles.",
+       "options": {
+        "reduceOptions": {
+         "calcs": [
+          "lastNotNull"
+         ],
+         "fields": "",
+         "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "auto",
+        "orientation": "horizontal"
+       }
+      },
+      {
+       "id": 5,
+       "type": "stat",
+       "title": "Power source",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 20,
+        "y": 0,
+        "w": 4,
+        "h": 6
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "node_power_supply_online{power_supply=~\"AC.*\"} * on(instance) group_left(nodename) node_uname_info{nodename=~\"$host\"}",
+         "legendFormat": "{{nodename}}"
+        }
+       ],
+       "fieldConfig": {
+        "defaults": {
+         "thresholds": {
+          "mode": "absolute",
+          "steps": [
+           {
+            "color": "red",
+            "value": null
+           },
+           {
+            "color": "green",
+            "value": 1
+           }
+          ]
+         },
+         "mappings": [
+          {
+           "type": "value",
+           "options": {
+            "1": {
+             "text": "AC",
+             "color": "green",
+             "index": 0
+            },
+            "0": {
+             "text": "ON BATTERY",
+             "color": "red",
+             "index": 1
+            }
+           }
+          }
+         ]
+        },
+        "overrides": []
+       },
+       "description": "dm and neon should always be on AC. 'ON BATTERY' means the adapter, cable or socket failed.",
+       "options": {
+        "reduceOptions": {
+         "calcs": [
+          "lastNotNull"
+         ],
+         "fields": "",
+         "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "auto",
+        "orientation": "horizontal"
+       }
+      },
+      {
+       "id": 6,
+       "type": "timeseries",
+       "title": "Battery charge over time",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 0,
+        "y": 6,
+        "w": 12,
+        "h": 8
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "node_power_supply_capacity{power_supply=~\"BAT.*\"} * on(instance) group_left(nodename) node_uname_info{nodename=~\"$host\"}",
+         "legendFormat": "{{nodename}}"
+        }
+       ],
+       "fieldConfig": {
+        "defaults": {
+         "unit": "percent",
+         "min": 0,
+         "max": 100,
+         "thresholds": {
+          "mode": "absolute",
+          "steps": [
+           {
+            "color": "transparent",
+            "value": null
+           },
+           {
+            "color": "green",
+            "value": 45
+           },
+           {
+            "color": "yellow",
+            "value": 60
+           }
+          ]
+         },
+         "custom": {
+          "drawStyle": "line",
+          "lineWidth": 2,
+          "fillOpacity": 10,
+          "showPoints": "never",
+          "spanNulls": true,
+          "thresholdsStyle": {
+           "mode": "dashed"
+          }
+         }
+        },
+        "overrides": []
+       },
+       "description": "Dashed lines: the 45 % start / 60 % stop charge thresholds on dm and neon.",
+       "options": {
+        "legend": {
+         "displayMode": "table",
+         "placement": "bottom",
+         "calcs": [
+          "lastNotNull",
+          "min",
+          "max"
+         ]
+        },
+        "tooltip": {
+         "mode": "multi",
+         "sort": "none"
+        }
+       }
+      },
+      {
+       "id": 7,
+       "type": "timeseries",
+       "title": "Remaining energy",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 12,
+        "y": 6,
+        "w": 12,
+        "h": 8
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "(node_power_supply_energy_watthour{power_supply=~\"BAT.*\"} or (node_power_supply_charge_ampere{power_supply=~\"BAT.*\"} * node_power_supply_voltage_volt{power_supply=~\"BAT.*\"})) * on(instance) group_left(nodename) node_uname_info{nodename=~\"$host\"}",
+         "legendFormat": "{{nodename}}"
+        }
+       ],
+       "fieldConfig": {
+        "defaults": {
+         "unit": "watth",
+         "decimals": 2,
+         "custom": {
+          "drawStyle": "line",
+          "lineWidth": 2,
+          "fillOpacity": 10,
+          "showPoints": "never",
+          "spanNulls": true
+         }
+        },
+        "overrides": []
+       },
+       "options": {
+        "legend": {
+         "displayMode": "table",
+         "placement": "bottom",
+         "calcs": [
+          "lastNotNull",
+          "min",
+          "max"
+         ]
+        },
+        "tooltip": {
+         "mode": "multi",
+         "sort": "none"
+        }
+       }
+      },
+      {
+       "id": 8,
+       "type": "timeseries",
+       "title": "Battery voltage",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 0,
+        "y": 14,
+        "w": 12,
+        "h": 8
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "node_power_supply_voltage_volt{power_supply=~\"BAT.*\"} * on(instance) group_left(nodename) node_uname_info{nodename=~\"$host\"}",
+         "legendFormat": "{{nodename}}"
+        }
+       ],
+       "fieldConfig": {
+        "defaults": {
+         "unit": "volt",
+         "decimals": 2,
+         "custom": {
+          "drawStyle": "line",
+          "lineWidth": 2,
+          "fillOpacity": 10,
+          "showPoints": "never",
+          "spanNulls": true
+         }
+        },
+        "overrides": []
+       },
+       "description": "Battery only (the USB-C ports report a constant 5 V and are left out). Lenovo's 'voltage_min_design' (15.44 V) is the pack's NOMINAL voltage, not a floor.",
+       "options": {
+        "legend": {
+         "displayMode": "table",
+         "placement": "bottom",
+         "calcs": [
+          "lastNotNull",
+          "min",
+          "max"
+         ]
+        },
+        "tooltip": {
+         "mode": "multi",
+         "sort": "none"
+        }
+       }
+      },
+      {
+       "id": 9,
+       "type": "timeseries",
+       "title": "Battery power flow",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 12,
+        "y": 14,
+        "w": 12,
+        "h": 8
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "(node_power_supply_power_watt{power_supply=~\"BAT.*\"} or (node_power_supply_current_ampere{power_supply=~\"BAT.*\"} * node_power_supply_voltage_volt{power_supply=~\"BAT.*\"})) * on(instance) group_left(nodename) node_uname_info{nodename=~\"$host\"}",
+         "legendFormat": "{{nodename}}"
+        }
+       ],
+       "fieldConfig": {
+        "defaults": {
+         "unit": "watt",
+         "decimals": 2,
+         "custom": {
+          "drawStyle": "line",
+          "lineWidth": 2,
+          "fillOpacity": 10,
+          "showPoints": "never",
+          "spanNulls": true
+         }
+        },
+        "overrides": []
+       },
+       "description": "Charge or discharge rate. 0 while the battery rests inside its threshold band.",
+       "options": {
+        "legend": {
+         "displayMode": "table",
+         "placement": "bottom",
+         "calcs": [
+          "lastNotNull",
+          "min",
+          "max"
+         ]
+        },
+        "tooltip": {
+         "mode": "multi",
+         "sort": "none"
+        }
+       }
+      },
+      {
+       "id": 10,
+       "type": "timeseries",
+       "title": "Battery health over time",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 0,
+        "y": 22,
+        "w": 12,
+        "h": 8
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "((node_power_supply_energy_full{power_supply=~\"BAT.*\"} / node_power_supply_energy_full_design{power_supply=~\"BAT.*\"}) or (node_power_supply_charge_full{power_supply=~\"BAT.*\"} / node_power_supply_charge_full_design{power_supply=~\"BAT.*\"})) * 100 * on(instance) group_left(nodename) node_uname_info{nodename=~\"$host\"}",
+         "legendFormat": "{{nodename}}"
+        }
+       ],
+       "fieldConfig": {
+        "defaults": {
+         "unit": "percent",
+         "decimals": 1,
+         "custom": {
+          "drawStyle": "line",
+          "lineWidth": 2,
+          "fillOpacity": 10,
+          "showPoints": "never",
+          "spanNulls": true
+         }
+        },
+        "overrides": []
+       },
+       "description": "Full-charge capacity ÷ design capacity. The battery firmware recalibrates now and then, so small steps are normal; a steady slide is not.",
+       "options": {
+        "legend": {
+         "displayMode": "table",
+         "placement": "bottom",
+         "calcs": [
+          "lastNotNull",
+          "min",
+          "max"
+         ]
+        },
+        "tooltip": {
+         "mode": "multi",
+         "sort": "none"
+        }
+       }
+      },
+      {
+       "id": 11,
+       "type": "timeseries",
+       "title": "On AC power",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 12,
+        "y": 22,
+        "w": 12,
+        "h": 8
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "node_power_supply_online{power_supply=~\"AC.*\"} * on(instance) group_left(nodename) node_uname_info{nodename=~\"$host\"}",
+         "legendFormat": "{{nodename}}"
+        }
+       ],
+       "fieldConfig": {
+        "defaults": {
+         "min": 0,
+         "max": 1,
+         "decimals": 0,
+         "mappings": [
+          {
+           "type": "value",
+           "options": {
+            "1": {
+             "text": "AC"
+            },
+            "0": {
+             "text": "battery"
+            }
+           }
+          }
+         ],
+         "custom": {
+          "drawStyle": "line",
+          "lineWidth": 2,
+          "fillOpacity": 10,
+          "showPoints": "never",
+          "spanNulls": true,
+          "lineInterpolation": "stepAfter"
+         }
+        },
+        "overrides": []
+       },
+       "options": {
+        "legend": {
+         "displayMode": "table",
+         "placement": "bottom",
+         "calcs": [
+          "lastNotNull",
+          "min",
+          "max"
+         ]
+        },
+        "tooltip": {
+         "mode": "multi",
+         "sort": "none"
+        }
+       }
+      },
+      {
+       "id": 12,
+       "type": "table",
+       "title": "Measured batteries",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 0,
+        "y": 30,
+        "w": 24,
+        "h": 6
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "node_power_supply_info{type=\"Battery\"} * on(instance) group_left(nodename) node_uname_info{nodename=~\"$host\"}",
+         "legendFormat": "",
+         "instant": true,
+         "range": false,
+         "format": "table"
+        }
+       ],
+       "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+       },
+       "transformations": [
+        {
+         "id": "organize",
+         "options": {
+          "excludeByName": {
+           "Time": true,
+           "Value": true,
+           "__name__": true,
+           "container": true,
+           "endpoint": true,
+           "instance": true,
+           "job": true,
+           "namespace": true,
+           "pod": true,
+           "service": true,
+           "type": true
+          },
+          "indexByName": {
+           "nodename": 0,
+           "power_supply": 1,
+           "manufacturer": 2,
+           "model_name": 3,
+           "serial_number": 4,
+           "technology": 5,
+           "status": 6,
+           "capacity_level": 7
+          },
+          "renameByName": {
+           "nodename": "Host",
+           "power_supply": "Battery",
+           "manufacturer": "Maker",
+           "model_name": "Model / FRU",
+           "serial_number": "Serial",
+           "technology": "Chemistry",
+           "status": "Status",
+           "capacity_level": "Level"
+          }
+         }
+        }
+       ]
+      }
+     ]
+    }
