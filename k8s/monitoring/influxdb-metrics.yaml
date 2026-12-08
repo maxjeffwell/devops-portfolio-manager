@@ -1,0 +1,103 @@
+# Metrics and alerts for InfluxDB (StatefulSet monitoring/influxdb, k8s/monitoring/influxdb.yaml;
+# added 2026-12-08). Until now only its /health URL was probed from outside.
+#
+# Source: InfluxDB 2's built-in /metrics on port 8086 (no exporter, no token: the endpoint is
+# open inside the cluster and deliberately not routed by the Ingress). A PodMonitor is used,
+# not a ServiceMonitor: two Services (influxdb, influxdb-tailnet) select the same pod and a
+# ServiceMonitor on the app label would scrape it twice.
+#
+# Size: the pod exposes about 8,000 series, most of them per-shard storage detail and request
+# duration buckets. The keep-list below stores a few hundred: identity, write path, failed
+# compactions, query controller, tasks, request counts and basic Go runtime memory.
+#
+# User decision 2026-12-08: monitor this InfluxDB as it is; do NOT move it to the KubeBlocks
+# influxdb addon (which exists in the Helm repo, chart 1.0.4, but is not installed).
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: influxdb
+  namespace: monitoring
+  labels:
+    app: influxdb
+    release: prometheus
+spec:
+  jobLabel: app
+  selector:
+    matchLabels:
+      app: influxdb
+  podMetricsEndpoints:
+    - port: http
+      path: /metrics
+      interval: 60s
+      scrapeTimeout: 20s
+      metricRelabelings:
+        - sourceLabels: [__name__]
+          regex: influxdb_.*|storage_writer_.*|storage_compactions_failed|storage_bucket_.*|http_(write|query)_.*|http_api_requests_total|qc_(all|compiling|queueing|executing)_active|qc_requests_total|qc_memory_unused_bytes|task_.*|boltdb_.*|go_goroutines|go_memstats_(alloc|heap_inuse|sys)_bytes
+          action: keep
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: influxdb
+  namespace: monitoring
+  labels:
+    app: influxdb
+    release: prometheus
+    role: alert-rules
+spec:
+  groups:
+    - name: influxdb
+      rules:
+        - alert: InfluxDBDown
+          expr: up{job="influxdb", namespace="monitoring"} == 0 or absent(up{job="influxdb", namespace="monitoring"})
+          for: 5m
+          labels:
+            severity: warning
+            namespace: monitoring
+          annotations:
+            summary: "InfluxDB has not answered its metrics endpoint for 5 minutes"
+            description: >-
+              Everything that writes to InfluxDB is failing or buffering while it is down.
+              `kubectl -n monitoring get pod influxdb-0` and
+              `kubectl -n monitoring logs influxdb-0 --tail=100`.
+        - alert: InfluxDBWriteErrors
+          # Points the storage engine rejected or dropped. Both counters were 0 over the
+          # 44 days of uptime seen on 2026-12-08, so any increase is new behaviour.
+          expr: |
+            sum(increase(storage_writer_err_points_sum{job="influxdb"}[15m]))
+            + sum(increase(storage_writer_dropped_points_sum{job="influxdb"}[15m])) > 0
+          for: 5m
+          labels:
+            severity: warning
+            namespace: monitoring
+          annotations:
+            summary: "InfluxDB rejected or dropped {{ $value | humanize }} points in 15 minutes"
+            description: >-
+              Writes are reaching InfluxDB but not all points are stored: a full disk, a
+              type conflict in a measurement, or points outside a bucket's retention period.
+        - alert: InfluxDBNoWrites
+          # Writers send several requests a minute around the clock; an hour of none means
+          # the writers or the path to InfluxDB are broken while InfluxDB itself looks fine.
+          expr: sum(increase(storage_writer_ok_points_count{job="influxdb"}[1h])) == 0
+          for: 30m
+          labels:
+            severity: warning
+            namespace: monitoring
+          annotations:
+            summary: "InfluxDB has stored no points for over an hour"
+            description: >-
+              InfluxDB is up but nothing is being written. Check the writers and the routes
+              they use (in-cluster Service influxdb.monitoring:8086, node port 30086 on the
+              tailnet, public hostname).
+        - alert: InfluxDBCompactionsFailing
+          expr: sum(increase(storage_compactions_failed{job="influxdb"}[1h])) > 0
+          for: 10m
+          labels:
+            severity: warning
+            namespace: monitoring
+          annotations:
+            summary: "InfluxDB had {{ $value | humanize }} failed compactions in the last hour"
+            description: >-
+              Failed compactions leave data in many small files: queries slow down and disk
+              use grows. Usually disk space or a damaged shard file; see the pod log for
+              "compaction" errors.
