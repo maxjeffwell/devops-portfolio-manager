@@ -76,6 +76,15 @@ spec:
       port: 9092
       tls: false
       type: internal
+    # 2026-12-08: Strimzi Metrics Reporter (in-process Prometheus endpoint on port 9404,
+    # container port tcp-prometheus; replaces the need for the JMX exporter agent).
+    # allowList '.*' = every Kafka metric; trim at scrape time (PodMonitor
+    # metricRelabelings), not here: changing this block rolls the broker.
+    metricsConfig:
+      type: strimziMetricsReporter
+      values:
+        allowList:
+        - .*
     metadataVersion: '4.1'
     version: 4.1.1
 ---

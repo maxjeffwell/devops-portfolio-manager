@@ -1,0 +1,122 @@
+# Kafka (Strimzi cluster vertex-kafka, namespace microservices) metrics for the main
+# Prometheus (added 2026-12-08).
+#
+# Source: the Strimzi Metrics Reporter, enabled in k8s/kafka/kafka.yaml
+# (spec.kafka.metricsConfig.type: strimziMetricsReporter). It runs inside the broker and
+# serves Prometheus format on port 9404 (container port name tcp-prometheus); there is no JMX
+# exporter agent and no mapping-rules ConfigMap. Metric names follow Kafka's own MBean names,
+# lower-cased, e.g. kafka_server_replicamanager_underreplicatedpartitions. They are NOT the
+# names the JMX-exporter-based Strimzi dashboards and example alert rules use.
+#
+# Size: the broker exposes about 7,800 series, 6,000 of them latency percentiles for 93
+# request types. The relabeling below keeps those for the common request types only
+# (about 700 series). Trim here, not in the Kafka resource: editing metricsConfig there
+# restarts the broker, editing this file does not.
+#
+# Strimzi's own NetworkPolicy for the broker opens 9404 when metrics are enabled.
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: kafka-metrics
+  namespace: monitoring
+  labels:
+    app: strimzi
+    release: prometheus
+spec:
+  jobLabel: strimzi.io/name
+  namespaceSelector:
+    matchNames:
+      - microservices
+  selector:
+    matchLabels:
+      strimzi.io/kind: Kafka
+      strimzi.io/cluster: vertex-kafka
+  podMetricsEndpoints:
+    - port: tcp-prometheus
+      path: /metrics
+      interval: 60s
+      scrapeTimeout: 30s
+      relabelings:
+        - sourceLabels: [__meta_kubernetes_pod_label_strimzi_io_cluster]
+          targetLabel: strimzi_io_cluster
+        - sourceLabels: [__meta_kubernetes_pod_label_strimzi_io_pool_name]
+          targetLabel: strimzi_io_pool_name
+        - sourceLabels: [__meta_kubernetes_pod_node_name]
+          targetLabel: node_name
+      metricRelabelings:
+        # Mark request metrics of the request types worth keeping ...
+        - sourceLabels: [__name__, request]
+          separator: ";"
+          regex: kafka_network_requestmetrics_.*;(Produce|Fetch|FetchConsumer|FetchFollower|Metadata|OffsetCommit|OffsetFetch|ListOffsets|FindCoordinator|JoinGroup|SyncGroup|Heartbeat|ConsumerGroupHeartbeat|ApiVersions)
+          targetLabel: __tmp_keep
+          replacement: "1"
+        # ... and drop every other request metric. Labels starting with __ are not stored.
+        - sourceLabels: [__name__, __tmp_keep]
+          separator: ";"
+          regex: kafka_network_requestmetrics_.*;
+          action: drop
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: kafka
+  namespace: monitoring
+  labels:
+    app: strimzi
+    release: prometheus
+    role: alert-rules
+spec:
+  groups:
+    - name: kafka
+      rules:
+        - alert: KafkaBrokerMetricsDown
+          # One combined controller+broker: if its metrics are gone, either the broker is down
+          # or the reporter is. absent() covers the target disappearing altogether.
+          expr: |
+            up{job="vertex-kafka-kafka", namespace="microservices"} == 0
+            or
+            absent(up{job="vertex-kafka-kafka", namespace="microservices"})
+          for: 10m
+          labels:
+            severity: warning
+            namespace: microservices
+          annotations:
+            summary: "Kafka broker metrics have been missing for 10 minutes"
+            description: >-
+              Prometheus cannot scrape vertex-kafka on port 9404. Check
+              `kubectl -n microservices get pod vertex-kafka-vertex-kafka-pool-0` and
+              `kubectl -n microservices get kafka vertex-kafka`.
+        - alert: KafkaNoActiveController
+          expr: sum(kafka_controller_kafkacontroller_activecontrollercount{namespace="microservices"}) != 1
+          for: 5m
+          labels:
+            severity: critical
+            namespace: microservices
+          annotations:
+            summary: "Kafka has {{ $value }} active controllers (expected 1)"
+            description: >-
+              Without exactly one active KRaft controller the cluster cannot create topics,
+              elect partition leaders or accept metadata changes.
+        - alert: KafkaOfflinePartitions
+          expr: sum(kafka_controller_kafkacontroller_offlinepartitionscount{namespace="microservices"}) > 0
+          for: 5m
+          labels:
+            severity: critical
+            namespace: microservices
+          annotations:
+            summary: "Kafka has {{ $value }} offline partitions"
+            description: >-
+              Offline partitions have no leader: producing to and consuming from them fails.
+              With a single broker this means its log directory or the broker itself is in
+              trouble.
+        - alert: KafkaUnderReplicatedPartitions
+          # Always 0 while there is one broker and replication factor 1; becomes meaningful if
+          # the cluster ever grows.
+          expr: sum(kafka_server_replicamanager_underreplicatedpartitions{namespace="microservices"}) > 0
+          for: 15m
+          labels:
+            severity: warning
+            namespace: microservices
+          annotations:
+            summary: "Kafka has {{ $value }} under-replicated partitions"
+            description: "Some partitions have fewer in-sync replicas than configured."
