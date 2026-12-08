@@ -8,7 +8,10 @@ metadata:
     portfolio: "true"
 spec:
   # 2026-09-15 — Redeployed on debian-marmoset as the PRIMARY Jellyfin (the
-  # ASUSTOR Docker instance at 192.168.50.142:28096 becomes the standby).
+  # ASUSTOR Docker instance at 192.168.50.142:28096 became the standby).
+  # 2026-12-08 — ASUSTOR instance RETIRED: container removed, config kept as
+  # /volume1/backups-store/asustor-jellyfin-final-20261208.tar.gz;
+  # jellyfin.home.arpa now 301s to jellyfin-k8s.el-jefe.me. This is the only Jellyfin.
   # dm's Iris Xe (Alder Lake-P) does QSV via the Intel GPU device plugin.
   # /config and /cache are openebs-lvmpv on dm's openebs-vg (Mayastor cannot
   # mount on dm: no csi-node there). Media is read-only NFS from ASUSTOR .149,

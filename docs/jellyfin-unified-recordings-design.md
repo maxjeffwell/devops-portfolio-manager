@@ -1,5 +1,8 @@
 # Unified Jellyfin Recordings Browse — Design (2026-06-06)
 
+> **2026-12-08: HISTORICAL.** The ASUSTOR Jellyfin was retired (container removed; final config backup
+> `/volume1/backups-store/asustor-jellyfin-final-20261208.tar.gz` on the ASUSTOR). k8s Jellyfin is the only server.
+
 ## Goal
 Both Jellyfin servers can browse **all** recordings from all three DVR engines,
 **without changing where any engine records**. Read-only cross-access only — no
