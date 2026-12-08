@@ -21,6 +21,7 @@ namespace: argocd
 resources:
   - install.yaml
   - pdb.yaml
+  - redis-exporter.yaml
 
 patches:
   # ── Placement ───────────────────────────────────────────────────────────

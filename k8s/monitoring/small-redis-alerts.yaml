@@ -1,0 +1,63 @@
+---
+# The small single-instance caches: Argo CD's Redis, Immich's Valkey and
+# Paperless-ngx's Redis (redis_exporter, one per namespace: k8s/<app>/redis-exporter.yaml)
+# and Tempo's Dragonfly, which publishes Prometheus metrics itself on its
+# Redis port. redis-ha has its own rules in k8s/redis. Added 2026-12-08.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: tempo-redis
+  namespace: monitoring
+  labels:
+    release: prometheus
+spec:
+  jobLabel: app.kubernetes.io/name
+  selector:
+    matchLabels: {app.kubernetes.io/name: tempo-redis}
+  endpoints:
+    - targetPort: 6379
+      path: /metrics
+      interval: 30s
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: small-redis-alerts
+  namespace: monitoring
+  labels:
+    release: prometheus
+spec:
+  groups:
+    - name: small-redis
+      rules:
+        - alert: SmallRedisDown
+          # redis_up = 0: the exporter runs but cannot reach or log in to Redis.
+          expr: redis_up{job=~"(argocd|immich|paperless)-redis-exporter"} == 0
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $labels.job }}: Redis in namespace {{ $labels.namespace }} is not answering"
+            description: "The exporter has been unable to query its Redis for 5 minutes. The application that uses it is probably degraded."
+        - alert: SmallRedisExporterMissing
+          # No series at all: the exporter itself is gone or unscraped, so the
+          # alert above cannot fire. One term per job so each is checked.
+          expr: |
+            absent(redis_up{job="argocd-redis-exporter"})
+            or absent(redis_up{job="immich-redis-exporter"})
+            or absent(redis_up{job="paperless-redis-exporter"})
+            or absent(dragonfly_uptime_in_seconds{job="tempo-redis"})
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "No Redis metrics from {{ $labels.job }}"
+            description: "Prometheus has had no metrics from this cache for 15 minutes: the exporter (or, for tempo-redis, Dragonfly itself) is down or not being scraped."
+        - alert: SmallRedisRejectingConnections
+          expr: increase(redis_rejected_connections_total{job=~"(argocd|immich|paperless)-redis-exporter"}[10m]) > 0
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $labels.job }}: Redis is refusing connections (maxclients reached)"
+            description: "Redis in namespace {{ $labels.namespace }} rejected connections in the last 10 minutes."

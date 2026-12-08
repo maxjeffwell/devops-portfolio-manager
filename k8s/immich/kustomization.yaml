@@ -9,6 +9,7 @@ resources:
   - storage.yaml
   - networkpolicy.yaml
   - redis.yaml
+  - redis-exporter.yaml
   - ml.yaml
   - edge.yaml
   - server.yaml
