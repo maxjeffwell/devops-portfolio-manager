@@ -63,3 +63,24 @@ spec:
             description: >-
               Device {{ $labels.device }}. Check the powered hub and its supply. A planned
               shutdown that cuts hub power also counts.
+        - alert: SmartDataStale
+          # Every drive's power-on-hours counter ticks once an hour. If it has not
+          # moved in 8 hours the exporter is no longer reading that drive and
+          # Prometheus is replaying its last good values: every other SMART alert
+          # for it is blind. Found 2026-12-08: m720q's USB drives had been unread
+          # for 21 h after an enclosure swap changed their USB port paths, with
+          # all SMART panels still looking healthy. Checked the same day against
+          # all 14 drives: 12 healthy ones showed 7-8 changes in 8 h, the 2 unread
+          # ones showed 0.
+          expr: changes(smartctl_device_power_on_seconds[8h]) == 0
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            summary: "SMART data for {{ $labels.device }} has not updated for 8 hours"
+            description: >-
+              The smartctl exporter is not reading this drive (pod {{ $labels.pod }}); its other
+              SMART metrics are frozen. `kubectl logs -n monitoring {{ $labels.pod }} | grep -i "no such"`.
+              For a USB drive the usual cause is a changed port path: compare
+              `ls -l /dev/disk/by-path | grep usbv3` on the node with
+              helm-charts/smartctl-exporter/values-override.yaml.
