@@ -8,6 +8,9 @@
 # Routing: PMM's default policy stays on the "empty" receiver. Only alerts
 # labelled notify=homelab go to the cluster Alertmanager, which routes them by
 # their severity label like every other alert.
+# PMM's four built-in rules are file-provisioned (rewritten at every PMM
+# start, not editable), so they are routed by the label they already carry,
+# pmm_provisioned=1, instead of by adding notify=homelab to them.
 set -euo pipefail
 cd "$(dirname "$0")"
 call() { # call METHOD PATH [FILE]
