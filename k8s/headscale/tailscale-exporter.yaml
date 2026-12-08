@@ -41,7 +41,9 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: tailscale-exporter
-          image: adinhodovic/tailscale-exporter:0.7.1
+          # Pinned by digest (= the 0.7.1 tag as pulled 2026-12-08): this pod holds the headscale
+          # admin socket, so a re-pushed tag must not be able to change what runs here.
+          image: adinhodovic/tailscale-exporter:0.7.1@sha256:e65d9d3a5bc3ac3ee12bfdb62960b1918a6e8ecd386bbb8ddef2a68bc2b7eafd
           env:
             - {name: HEADSCALE_ADDRESS, value: "unix:///var/run/headscale/headscale.sock"}
             - {name: HEADSCALE_INSECURE, value: "true"}      # a local socket, no TLS to speak of
