@@ -5,27 +5,33 @@
 # 2023 build. The KubeBlocks neon addon ships no backup actions. A pg_dump restores into any
 # PostgreSQL, so this is the way out if the storage format itself becomes the problem.
 #
-# What: for each compute, every non-template database as a custom-format dump, plus the
-# roles (no passwords). Written to Garage  app-dumps/postgresql-backups/neon/<cluster>/ .
+# What: every non-template database on the neon-cluster compute as a custom-format dump,
+# plus the roles (no passwords). Written to Garage  app-dumps/postgresql-backups/neon/neon-cluster/ .
 # garage-offsite-sync (daily 06:00 Eastern) already carries postgresql-backups/ to Backblaze,
 # so the job runs at 05:30 Eastern to be off-site the same morning. 60 days are kept.
+#
+# NOT dumped: tenantflow-neon. A login role created on that compute lives in the template
+# timeline, so every TenantFlow tenant branch would inherit it with the same password, and
+# tenant namespaces can reach each other's computes on 55432. Its content is the tenant
+# template (schemas plus seed rows), rebuilt by the neon-template-bootstrap job. To dump it
+# later, first make TenantFlow strip the role from new branches.
 #
 # How: an init container with PostgreSQL client tools dumps into an emptyDir; the main
 # container (the image the MongoDB dump jobs use, which has the S3 client) uploads. No new
 # image to maintain.
 #
-# Credentials: role `backup` (LOGIN, member of pg_read_all_data, nothing else) exists on both
-# computes; its passwords are only in Secret default/neon-pgdump (keys neon-cluster,
-# tenantflow-neon), created by hand, not in Doppler. The role lives in the database, so
-# TenantFlow tenant branches made after 2026-12-08 inherit it with the same password.
+# Credentials: role `backup` on neon-cluster only: LOGIN, member of pg_read_all_data, CONNECT
+# on each database (this compute revokes CONNECT from PUBLIC, so a NEW database needs
+# `GRANT CONNECT ON DATABASE <db> TO backup` or the job fails and alerts). Its password is
+# only in Secret default/neon-pgdump (key neon-cluster), created by hand, not in Doppler.
 #
-# Network: allow-backup-jobs-egress (this directory) lets the job out; the two
-# allow-pgdump-* policies in k8s/network-policies/ let it into each compute.
+# Network: allow-backup-jobs-egress (this directory) lets the job out;
+# allow-pgdump-to-neon-compute in k8s/network-policies/ lets it into the compute.
 #
 # Restore one database:
 #   aws s3 cp s3://app-dumps/postgresql-backups/neon/<cluster>/<db>-<stamp>.dump . --endpoint-url=http://garage.monitoring.svc.cluster.local:3900
 #   createdb <db> && pg_restore --no-owner -d <db> <db>-<stamp>.dump
-# firebook and bookmarked need the `vector` extension available on the target server.
+# firebook needs the `vector` extension available on the target server.
 apiVersion: batch/v1
 kind: CronJob
 metadata:
@@ -64,35 +70,37 @@ spec:
             - |
               set -eu
               STAMP=$(date -u +%Y%m%d-%H%M%S)
-              dump_cluster() {   # name host password
-                name=$1; host=$2; export PGPASSWORD=$3 PGHOST=$host PGPORT=55432 PGUSER=backup PGCONNECT_TIMEOUT=15
-                out=/dump/$name; mkdir -p "$out"
-                # A new pod's first connections are refused until the network-policy rules
-                # for its address are programmed (seen 2026-12-08: first try refused, the
-                # rest fine). Wait for the server instead of failing on the first attempt.
-                n=0; until pg_isready -q -d postgres -t 5; do
-                  n=$((n+1)); [ $n -lt 30 ] || { echo "$name: $host not reachable after 30 tries"; exit 1; }
-                  sleep 4
-                done
-                dbs=$(psql -X -At -d postgres -c "select datname from pg_database where not datistemplate order by 1")
-                [ -n "$dbs" ] || { echo "$name: no databases listed"; exit 1; }
-                pg_dumpall --globals-only --no-role-passwords -d postgres > "$out/globals-$STAMP.sql"
-                for db in $dbs; do
-                  f="$out/$db-$STAMP.dump"
-                  pg_dump -Fc --no-password -d "$db" -f "$f"
-                  # A dump that pg_restore cannot list is not a backup.
-                  items=$(pg_restore -l "$f" | grep -vc '^;')
-                  echo "$name/$db: $(wc -c < "$f") bytes, $items catalog entries"
-                done
-              }
-              dump_cluster neon-cluster    neon-cluster-neon-compute-neon-compute.default.svc.cluster.local "$NEON_CLUSTER_PASSWORD"
-              dump_cluster tenantflow-neon tenantflow-neon-neon-compute-neon-compute.neon.svc.cluster.local "$TENANTFLOW_NEON_PASSWORD"
+              name=neon-cluster
+              export PGHOST=neon-cluster-neon-compute-neon-compute.default.svc.cluster.local
+              export PGPORT=55432 PGUSER=backup PGCONNECT_TIMEOUT=15 PGDATABASE=postgres
+              out=/dump/$name; mkdir -p "$out"
+              # A new pod's first connections are refused until the network-policy rules for
+              # its address are programmed (seen 2026-12-08: first try refused, the rest
+              # fine). Wait for the server instead of failing on the first attempt.
+              n=0; until pg_isready -q -t 5; do
+                n=$((n+1)); [ $n -lt 30 ] || { echo "$name: $PGHOST not reachable after 30 tries"; exit 1; }
+                sleep 4
+              done
+              psql -X -At -c "select datname from pg_database where not datistemplate order by 1" > /tmp/dbs
+              [ -s /tmp/dbs ] || { echo "$name: no databases listed"; exit 1; }
+              pg_dumpall --globals-only --no-role-passwords > "$out/globals-$STAMP.sql"
+              # Database names come from the server, so treat them as data: one per line, a
+              # strict pattern (no path or option characters), and passed through PGDATABASE,
+              # never as a command-line argument. A name outside the pattern fails the job.
+              while IFS= read -r db; do
+                case "$db" in
+                  ""|*[!A-Za-z0-9_]*) echo "$name: refusing database name outside [A-Za-z0-9_]"; exit 1 ;;
+                esac
+                f="$out/$db-$STAMP.dump"
+                PGDATABASE="$db" pg_dump -Fc --no-password -f "$f"
+                # A dump that pg_restore cannot list is not a backup.
+                items=$(pg_restore -l "$f" | grep -vc '^;')
+                echo "$name/$db: $(wc -c < "$f") bytes, $items catalog entries"
+              done < /tmp/dbs
               echo "$STAMP" > /dump/STAMP
             env:
-            - name: NEON_CLUSTER_PASSWORD
+            - name: PGPASSWORD
               valueFrom: { secretKeyRef: { name: neon-pgdump, key: neon-cluster } }
-            - name: TENANTFLOW_NEON_PASSWORD
-              valueFrom: { secretKeyRef: { name: neon-pgdump, key: tenantflow-neon } }
             securityContext:
               allowPrivilegeEscalation: false
               capabilities: { drop: ["ALL"] }
@@ -123,7 +131,8 @@ spec:
               # Retention: delete dumps whose name carries a date older than RETENTION_DAYS.
               CUTOFF=$(date -u -d "-${RETENTION_DAYS} days" +%Y%m%d)
               aws s3 ls --recursive "${DEST}/" --endpoint-url="${ENDPOINT}" | awk '{print $4}' | while read -r key; do
-                d=$(echo "$key" | grep -oE '[0-9]{8}-[0-9]{6}' | head -1 | cut -c1-8 || true)
+                # Only keys this job writes: <name>-YYYYMMDD-HHMMSS.dump or .sql at the end.
+                d=$(echo "$key" | sed -nE 's/^.*-([0-9]{8})-[0-9]{6}\.(dump|sql)$/\1/p')
                 if [ -n "$d" ] && [ "$d" -lt "$CUTOFF" ]; then
                   echo "deleting old dump: $key"
                   aws s3 rm --only-show-errors "s3://${BUCKET}/$key" --endpoint-url="${ENDPOINT}"

@@ -89,29 +89,6 @@ spec:
       ports:
         - {port: 55432, protocol: TCP}
 ---
-# 2026-12-08: the weekly logical dump job (k8s/backups/neon-pgdump.yaml, namespace default)
-# reads every database on the template compute as the read-only role `backup`.
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: allow-pgdump-to-tenantflow-neon-compute
-  namespace: neon
-  annotations: {argocd.argoproj.io/sync-wave: "-1"}
-spec:
-  podSelector:
-    matchLabels:
-      app.kubernetes.io/instance: tenantflow-neon
-      apps.kubeblocks.io/component-name: neon-compute
-  policyTypes: [Ingress]
-  ingress:
-    - from:
-        - namespaceSelector:
-            matchLabels: {kubernetes.io/metadata.name: default}
-          podSelector:
-            matchLabels: {app: neon-pgdump}
-      ports:
-        - {port: 55432, protocol: TCP}
----
 # TenantFlow's backend creates and deletes tenant branches through the pageserver's management API.
 # This is the one client that legitimately needs that API; nothing else may reach it.
 apiVersion: networking.k8s.io/v1

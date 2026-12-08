@@ -51,20 +51,13 @@ spec:
           - mongodb-intervalai
     ports:
     - {protocol: TCP, port: 27017}
-  # Source DB for neon-pgdump: the two Neon computes (k8s/backups/neon-pgdump.yaml).
-  # The pod selectors match only compute pods, so the other backup jobs gain nothing usable:
-  # the computes' own ingress rules admit app=neon-pgdump alone.
+  # Source DB for neon-pgdump: the neon-cluster compute (k8s/backups/neon-pgdump.yaml).
+  # The other backup jobs gain nothing usable: the compute's own ingress rule admits
+  # app=neon-pgdump alone.
   - to:
     - podSelector:
         matchLabels:
           app.kubernetes.io/instance: neon-cluster
-          apps.kubeblocks.io/component-name: neon-compute
-    - namespaceSelector:
-        matchLabels:
-          kubernetes.io/metadata.name: neon
-      podSelector:
-        matchLabels:
-          app.kubernetes.io/instance: tenantflow-neon
           apps.kubeblocks.io/component-name: neon-compute
     ports:
     - {protocol: TCP, port: 55432}
