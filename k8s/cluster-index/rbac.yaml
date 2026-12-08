@@ -1,0 +1,58 @@
+# What the indexer may read. Deliberately NO "secrets": in Kubernetes, permission to list a
+# resource is permission to read it, so the only way to keep secret values out of the index
+# is for this account not to be able to fetch them at all. Secret names come from the
+# resources that refer to them. ConfigMaps are listed as metadata only (see code/kube.py).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: indexer
+  namespace: cluster-index
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: cluster-index-reader
+rules:
+  - apiGroups: [""]
+    resources: [nodes, namespaces, pods, services, persistentvolumeclaims, configmaps]
+    verbs: [get, list]
+  - apiGroups: [apps]
+    resources: [deployments, statefulsets, daemonsets, replicasets]
+    verbs: [get, list]
+  - apiGroups: [batch]
+    resources: [cronjobs, jobs]
+    verbs: [get, list]
+  - apiGroups: [networking.k8s.io]
+    resources: [ingresses, networkpolicies]
+    verbs: [get, list]
+  - apiGroups: [storage.k8s.io]
+    resources: [storageclasses]
+    verbs: [get, list]
+  - apiGroups: [argoproj.io]
+    resources: [applications]
+    verbs: [get, list]
+  - apiGroups: [monitoring.coreos.com]
+    resources: [prometheusrules, servicemonitors, podmonitors, scrapeconfigs]
+    verbs: [get, list]
+  - apiGroups: [external-secrets.io]
+    resources: [externalsecrets]
+    verbs: [get, list]
+  - apiGroups: [velero.io]
+    resources: [schedules]
+    verbs: [get, list]
+  - apiGroups: [traefik.io]
+    resources: [ingressroutes]
+    verbs: [get, list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: cluster-index-reader
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: cluster-index-reader
+subjects:
+  - kind: ServiceAccount
+    name: indexer
+    namespace: cluster-index

@@ -1,0 +1,68 @@
+# The query service: an MCP server (HTTP) over the collection. Reached from the LAN through
+# HAProxy on the VIP, port 8013, like the Paperless services. Token: Secret cluster-index-mcp.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: server
+  namespace: cluster-index
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: cluster-index-server }
+  template:
+    metadata:
+      labels: { app: cluster-index-server }
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile: { type: RuntimeDefault }
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: { app: cluster-index-server }
+      containers:
+        - name: server
+          image: python:3.13-alpine@sha256:758d04216452bb905dc25d2c34792b88c111eb4306b754a4cabb655293fca8a5
+          command: ["python", "-m", "clusterindex.server"]
+          workingDir: /app
+          env:
+            - { name: PYTHONPATH, value: /app }
+            - { name: PYTHONDONTWRITEBYTECODE, value: "1" }
+            - name: MCP_TOKEN
+              valueFrom:
+                secretKeyRef: { name: cluster-index-mcp, key: token }
+          ports:
+            - { name: http, containerPort: 8080 }
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 30
+          resources:
+            requests: { cpu: 20m, memory: 64Mi }
+            limits: { memory: 256Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: code, mountPath: /app/clusterindex, readOnly: true }
+      volumes:
+        - name: code
+          configMap: { name: cluster-index-code }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: server
+  namespace: cluster-index
+spec:
+  selector: { app: cluster-index-server }
+  ports:
+    - { name: http, port: 8080, targetPort: http }

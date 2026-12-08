@@ -1,0 +1,55 @@
+# Reads the cluster every 15 minutes and brings the Qdrant collection in line with it.
+# Only new or changed descriptions are embedded, in batches of 8: the embedding service
+# shares one integrated GPU with other models (see the note in code/search.py).
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: indexer
+  namespace: cluster-index
+spec:
+  schedule: "*/15 * * * *"
+  startingDeadlineSeconds: 600
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 1500
+      template:
+        metadata:
+          labels:
+            app: cluster-index-indexer
+        spec:
+          restartPolicy: Never
+          serviceAccountName: indexer
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            seccompProfile: { type: RuntimeDefault }
+          containers:
+            - name: indexer
+              image: python:3.13-alpine@sha256:758d04216452bb905dc25d2c34792b88c111eb4306b754a4cabb655293fca8a5
+              command: ["python", "-m", "clusterindex.indexer"]
+              workingDir: /app
+              env:
+                - { name: PYTHONPATH, value: /app }
+                - { name: PYTHONDONTWRITEBYTECODE, value: "1" }
+              resources:
+                requests: { cpu: 50m, memory: 128Mi }
+                limits: { memory: 384Mi }
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: { drop: [ALL] }
+              volumeMounts:
+                - { name: code, mountPath: /app/clusterindex, readOnly: true }
+                - { name: notes, mountPath: /etc/cluster-index, readOnly: true }
+          volumes:
+            - name: code
+              configMap: { name: cluster-index-code }
+            # Optional plain-language notes ("Kind/namespace/name: what it is"). Not in this
+            # repository: it may name network addresses. Absent = no notes.
+            - name: notes
+              configMap: { name: cluster-index-notes, optional: true }

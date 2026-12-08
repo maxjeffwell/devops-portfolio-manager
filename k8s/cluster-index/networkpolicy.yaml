@@ -1,0 +1,78 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: cluster-index
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+# Both pods: DNS, the embedding service, Qdrant.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-backends
+  namespace: cluster-index
+spec:
+  podSelector:
+    matchExpressions:
+      - { key: app, operator: In, values: [cluster-index-indexer, cluster-index-server] }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: kube-system }
+      ports:
+        - { port: 53, protocol: UDP }
+        - { port: 53, protocol: TCP }
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: ovms }
+      ports:
+        - { port: 8000, protocol: TCP }
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: qdrant }
+      ports:
+        - { port: 6333, protocol: TCP }
+---
+# The indexer alone talks to the Kubernetes API (the three servers).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-indexer-to-api
+  namespace: cluster-index
+spec:
+  podSelector:
+    matchLabels: { app: cluster-index-indexer }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - ipBlock: { cidr: 100.64.0.2/32 }
+        - ipBlock: { cidr: 100.64.0.8/32 }
+        - ipBlock: { cidr: 100.64.0.11/32 }
+      ports:
+        - { port: 6443, protocol: TCP }
+---
+# The server is reached only by HAProxy on the three servers (host network): from the node's
+# cni0 address (10.42.N.1) for a pod on the same node, its flannel address (10.42.N.0) for a
+# pod elsewhere; N = 2 (m920s), 4 (elitedesk), 5 (m720q). Same rule as k8s/paperless.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-server-from-servers
+  namespace: cluster-index
+spec:
+  podSelector:
+    matchLabels: { app: cluster-index-server }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - ipBlock: { cidr: 10.42.2.0/32 }
+        - ipBlock: { cidr: 10.42.2.1/32 }
+        - ipBlock: { cidr: 10.42.4.0/32 }
+        - ipBlock: { cidr: 10.42.4.1/32 }
+        - ipBlock: { cidr: 10.42.5.0/32 }
+        - ipBlock: { cidr: 10.42.5.1/32 }
+      ports:
+        - { port: 8080, protocol: TCP }

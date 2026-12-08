@@ -36,6 +36,19 @@ spec:
           protocol: TCP
         - port: 6334
           protocol: TCP
+    # cluster-index (k8s/cluster-index): its indexer and query service → REST
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: cluster-index
+          podSelector:
+            matchExpressions:
+              - key: app
+                operator: In
+                values: [cluster-index-indexer, cluster-index-server]
+      ports:
+        - port: 6333
+          protocol: TCP
     # Prometheus (monitoring) → /metrics on the REST port
     - from:
         - namespaceSelector:
