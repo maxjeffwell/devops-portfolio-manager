@@ -1,0 +1,45 @@
+# Metrics for Mayastor's own etcd (StatefulSet openebs/mayastor-etcd, 3 members; added
+# 2026-12-08). It holds Mayastor's control-plane state: which pools, volumes and replicas
+# exist. Until now it was the one etcd cluster here that nothing scraped: the pods carry
+# prometheus.io/scrape annotations, which the Prometheus Operator ignores.
+#
+# The other etcd clusters were already covered:
+#   kube-etcd    k3s's embedded etcd, port 2381 on the three servers
+#   pg-ha-etcd   Patroni's etcd (etcd-patroni.service), port 2481 on the three servers
+# Not scraped: the single-member etcd of pg-ha-edge on the VPS (loopback only, no metrics
+# listener; PgHaEdgeDown covers that standby).
+#
+# No rules are added here on purpose. The stock kube-prometheus `etcd` rule group selects
+# job=~".*etcd.*", so naming this job mayastor-etcd puts it under the same 15 alerts
+# (etcdMembersDown, etcdNoLeader, etcdInsufficientMembers, fsync and commit durations,
+# quota, fragmentation, ...), evaluated per job.
+#
+# The chart's NetworkPolicy mayastor-etcd already opens the metrics port 9090.
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: mayastor-etcd
+  namespace: monitoring
+  labels:
+    app: mayastor-etcd
+    release: prometheus
+spec:
+  namespaceSelector:
+    matchNames:
+      - openebs
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: etcd
+      app.kubernetes.io/instance: mayastor
+  podMetricsEndpoints:
+    - port: metrics
+      path: /metrics
+      interval: 60s
+      scrapeTimeout: 20s
+      relabelings:
+        - targetLabel: job
+          replacement: mayastor-etcd
+      metricRelabelings:
+        - sourceLabels: [__name__]
+          regex: etcd_.*|grpc_server_.*|process_(resident_memory_bytes|cpu_seconds_total|open_fds|max_fds|start_time_seconds)|go_goroutines
+          action: keep
