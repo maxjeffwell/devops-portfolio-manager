@@ -4,7 +4,9 @@
 # (/sys/class/power_supply/BAT0/charge_control_{start,end}_threshold). Data: node_exporter's
 # power_supply collector. Dashboard: "Power information for laptops" (uid laptop-power).
 #
-# marmoset (the daily-driver laptop) is left out on purpose: it is unplugged and discharged normally.
+# marmoset (the daily-driver laptop) has its own group at the end: it is unplugged and discharged as
+# normal use and has no charge limits, so only wear, sudden health loss, a missing battery and a nearly
+# empty battery while unplugged alert there.
 #
 # Not covered, because the hardware exposes nothing: cell temperature and swelling. Lenovo's
 # voltage_min_design (15.44 V) is the pack's nominal voltage, not a floor, so there is no voltage rule.
@@ -132,3 +134,65 @@ spec:
             description: >-
               `ls /sys/class/power_supply/` on {{ $labels.nodename }}. Without the battery the node
               has no protection against a short AC interruption.
+
+    - name: laptop-battery-marmoset
+      rules:
+        # marmoset's Razer pack reports charge_* in Ah, not energy_* in Wh, and no cycle count.
+        - alert: MarmosetBatteryWorn
+          # 99.2 % of design on 2026-12-08 (Razer firmware may report this optimistically).
+          expr: >-
+            (node_power_supply_charge_full{power_supply=~"BAT.*"} / node_power_supply_charge_full_design{power_supply=~"BAT.*"})
+            * on(instance) group_left(nodename) node_uname_info{nodename="marmoset"} < 0.70
+          for: 6h
+          labels:
+            severity: warning
+          annotations:
+            summary: "marmoset battery holds {{ $value | humanizePercentage }} of its design capacity"
+            description: >-
+              The pack is worn; plan a replacement. With no charge limit it spends most of its
+              time at 100 %, which is the main wear factor.
+
+        - alert: MarmosetBatteryHealthDropping
+          # Same rule as the servers: 5 points of design capacity lost within 7 days = a failing cell.
+          expr: >-
+            (
+              max_over_time((node_power_supply_charge_full{power_supply=~"BAT.*"} / node_power_supply_charge_full_design{power_supply=~"BAT.*"})[7d:1h])
+              - (node_power_supply_charge_full{power_supply=~"BAT.*"} / node_power_supply_charge_full_design{power_supply=~"BAT.*"})
+            )
+            * on(instance) group_left(nodename) node_uname_info{nodename="marmoset"} >= 0.05
+          for: 6h
+          labels:
+            severity: warning
+          annotations:
+            summary: "marmoset battery lost {{ $value | humanizePercentage }} of design capacity within 7 days"
+            description: >-
+              Much faster than normal wear: a cell may be failing. Check for swelling (a lifted
+              bottom cover or keyboard deck, a trackpad that clicks badly) and stop charging it if so.
+
+        - alert: MarmosetBatteryNearlyEmpty
+          # Unplugged and almost flat: the laptop (and its k3s agent) is about to power off.
+          expr: >-
+            (
+              node_power_supply_capacity{power_supply=~"BAT.*"} < 10
+              and on(instance) node_power_supply_online{power_supply=~"AC.*"} == 0
+            )
+            * on(instance) group_left(nodename) node_uname_info{nodename="marmoset"}
+          for: 2m
+          labels:
+            severity: warning
+          annotations:
+            summary: "marmoset battery is at {{ $value }} % and unplugged"
+            description: Plug it in; it will shut down shortly and drop out of the cluster.
+
+        - alert: MarmosetBatteryMissing
+          expr: >-
+            (
+              up{job="node-exporter"} * on(instance) group_left(nodename) node_uname_info{nodename="marmoset"} == 1
+            )
+            unless on(instance) node_power_supply_present{power_supply=~"BAT.*"} == 1
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "marmoset reports no battery"
+            description: "`ls /sys/class/power_supply/` on marmoset."

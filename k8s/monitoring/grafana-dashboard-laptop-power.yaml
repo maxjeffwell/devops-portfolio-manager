@@ -309,11 +309,23 @@ data:
             "value": 800
            }
           ]
-         }
+         },
+         "mappings": [
+          {
+           "type": "value",
+           "options": {
+            "0": {
+             "text": "not reported",
+             "color": "text",
+             "index": 0
+            }
+           }
+          }
+         ]
         },
         "overrides": []
        },
-       "description": "Laptop Li-poly packs are usually rated for roughly 500–1000 full cycles.",
+       "description": "Laptop Li-poly packs are usually rated for roughly 500–1000 full cycles. marmoset's Razer firmware does not count cycles (always 0), shown as 'not reported'.",
        "options": {
         "reduceOptions": {
          "calcs": [
