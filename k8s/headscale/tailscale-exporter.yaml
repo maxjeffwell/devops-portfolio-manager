@@ -60,6 +60,19 @@ spec:
         - name: headscale-run
           hostPath: {path: /var/run/headscale, type: Directory}
 ---
+# Stable address for PMM Server, which stores one fixed address per service. Prometheus finds
+# the pod through the PodMonitor below and does not use this.
+apiVersion: v1
+kind: Service
+metadata:
+  name: tailscale-exporter
+  namespace: headscale
+  labels: {app.kubernetes.io/name: tailscale-exporter}
+spec:
+  selector: {app.kubernetes.io/name: tailscale-exporter}
+  ports:
+    - {name: http, port: 9250, targetPort: http}
+---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
