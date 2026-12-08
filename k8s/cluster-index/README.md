@@ -48,6 +48,10 @@ by ArgoCD. The next indexer run picks it up.
 - **No reranker, on purpose.** One request reranking 30 long documents hung the integrated
   GPU that `ovms-embeddings` runs on and took every model in that pod down until it was
   restarted (2026-12-08). A search is one short embedding request.
+- **The indexer rests between batches.** The first full build embedded 1,758 descriptions
+  without a break and held debian-marmoset's CPU at 85-99 C for a quarter of an hour. It now
+  pauses 1.5 times as long as each batch took (`EMBED_REST_FACTOR`), so a full rebuild takes
+  about 15 minutes instead of 6. The job's deadline is 25 minutes.
 - The index describes **configuration**, not live health, and is up to 15 minutes old.
 - Qdrant here has no authentication; who may connect is decided by
   `k8s/qdrant/networkpolicy.yaml`. The index is derived data and can be rebuilt by deleting

@@ -9,6 +9,12 @@ from . import graph, kube, store
 
 # Small batches on purpose: the embedding service shares one integrated GPU with other models.
 BATCH = int(os.environ.get("EMBED_BATCH", "8"))
+# Rest after each batch for REST_FACTOR times as long as the batch took (at most REST_MAX
+# seconds). The first full build ran 1,758 descriptions back to back for six minutes and
+# held debian-marmoset's CPU at 85-99 C. With 1.5 the embedding model works about 40 % of
+# the time. A normal run (a few dozen changes) gains well under a minute.
+REST_FACTOR = float(os.environ.get("EMBED_REST_FACTOR", "1.5"))
+REST_MAX = float(os.environ.get("EMBED_REST_MAX", "15"))
 _dns = {}
 
 
@@ -58,11 +64,15 @@ def main():
     now = int(time.time())
     for s in range(0, len(changed), BATCH):
         ids = changed[s:s + BATCH]
+        t_batch = time.time()
         vecs = store.embed([want[i]["text"] for i in ids])
+        rest = min(REST_MAX, (time.time() - t_batch) * REST_FACTOR)
         store.upsert([{"id": i, "vector": {"dense": v, "words": store.sparse(want[i]["text"])},
                        "payload": dict(want[i], indexed_at=now)} for i, v in zip(ids, vecs)])
         if (s // BATCH) % 10 == 0:
             log("  wrote %d of %d" % (min(s + BATCH, len(changed)), len(changed)))
+        if s + BATCH < len(changed):
+            time.sleep(rest)
     store.delete(gone)
     store.upsert([{"id": store.point_id("_meta", "", "last-run"),
                    "vector": {"dense": [0.0] * (store.DIM - 1) + [1.0], "words": {"indices": [], "values": []}},
