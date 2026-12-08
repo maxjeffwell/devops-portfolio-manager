@@ -6,10 +6,15 @@
 #   init "fetch"   (uid 109 = postgres on the hosts, the only uid that may read the
 #                  share) takes the newest run, refuses it if older than 36 h, checks
 #                  every file against SHA256SUMS, and copies the dumps into memory.
-#   main "restore" starts a throwaway stock PostgreSQL 18 on a local socket and
-#                  restores each dump with --exit-on-error. Any error fails the job.
-# A dump that needs an extension the stock image lacks (immich: vector search) is
-# reported as SKIPPED, not tested and not failed: say so rather than pretend.
+#   main "restore" starts a throwaway PostgreSQL 18 on a local socket and restores
+#                  each dump with --exit-on-error. Any error fails the job. The image
+#                  is tensorchord/vchord-postgres (PostgreSQL 18 + contrib + pgvector
+#                  + VectorChord 1.1.1, the version pg-ha runs) because bookmarked,
+#                  codetalk and immich use vector search; the first version used the
+#                  stock image and could test only 5 of 11 databases.
+# A dump that needs an extension the image cannot provide is reported as SKIPPED,
+# not tested and not failed: say so rather than pretend. When pg-ha's VectorChord
+# is upgraded, bump this image to match.
 # globals.sql (roles and password hashes) is deliberately not copied or loaded.
 #
 # No network: the pod matches none of the egress allowances in namespace default
@@ -81,10 +86,10 @@ spec:
                 - {name: work, mountPath: /work}
           containers:
             - name: restore
-              image: postgres:18-alpine@sha256:4239b4eefbca93fc6c8acc998198c6fdccfdf74d1c05f4aebf882998bdc01411
+              image: tensorchord/vchord-postgres:pg18-v1.1.1@sha256:700ff05ebdc7e4afd4dd8442e0684293046c3833677fec326550000a04cf8a91
               securityContext:
-                runAsUser: 70
-                runAsGroup: 70
+                runAsUser: 999          # postgres in this (Debian-based) image
+                runAsGroup: 999
                 allowPrivilegeEscalation: false
                 capabilities: {drop: [ALL]}
               env:
@@ -97,15 +102,19 @@ spec:
                 - -c
                 - |
                   set -u
-                  docker-entrypoint.sh postgres -c listen_addresses= -c fsync=off -c max_wal_size=2GB >/tmp/pg.log 2>&1 &
+                  docker-entrypoint.sh postgres -c listen_addresses= -c fsync=off -c max_wal_size=2GB -c shared_preload_libraries=vchord >/tmp/pg.log 2>&1 &
                   i=0; until pg_isready -q; do i=$((i+1)); [ $i -gt 60 ] && { echo "FAIL: PostgreSQL did not start"; tail -20 /tmp/pg.log; exit 1; }; sleep 2; done
                   sleep 3; until pg_isready -q; do sleep 1; done     # the entrypoint restarts once after initdb
                   echo "restore test of run $(cat /work/RUN) on $(psql -XAt -c 'show server_version')"
                   ok=0; skipped=0; failed=0
                   for f in /work/*.dump; do
                     db=$(basename "$f" .dump)
-                    ext=$(pg_restore -l "$f" | awk '/ EXTENSION - / && $NF != "plpgsql" {printf "%s ", $NF}')
-                    if [ -n "$ext" ]; then echo "SKIPPED $db: needs extension(s) $ext(not in the stock image)"; skipped=$((skipped+1)); continue; fi
+                    # Skip only for an extension this image really cannot provide.
+                    missing=""
+                    for x in $(pg_restore -l "$f" | awk '/ EXTENSION - / {print $NF}'); do
+                      [ "$(psql -XAt -c "select count(*) from pg_available_extensions where name='$x'")" = 1 ] || missing="$missing$x "
+                    done
+                    if [ -n "$missing" ]; then echo "SKIPPED $db: needs extension(s) ${missing}not in this image"; skipped=$((skipped+1)); continue; fi
                     t="rt_$(echo "$db" | tr -c 'a-z0-9_\n' '_')"
                     createdb "$t"
                     if pg_restore --no-owner --no-privileges --exit-on-error -d "$t" "$f" 2>/tmp/err; then
