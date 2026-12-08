@@ -1,12 +1,12 @@
 # x509-certificate-exporter: expiry of certificates that live in FILES on the
 # nodes. Blackbox probes already cover certificates served on a reachable port;
-# nothing covered the k3s PKI, the pg-ha TLS files, headscale's certificate or
-# the admin client certificates embedded in kubeconfig files. Added 2026-12-08.
+# nothing covered the k3s PKI, headscale's certificate or the admin client
+# certificates embedded in kubeconfig files. Added 2026-12-08.
 #
 # Security notes:
 #  - The hostPath pods run as root and mount directories that also hold private
 #    keys (k3s server/tls holds the cluster CA keys). They are read-only, have
-#    all capabilities dropped (two keep DAC_READ_SEARCH, see below), a service account with no permissions and no
+#    all capabilities dropped, a service account with no permissions and no
 #    network egress
 #    (k8s/monitoring/x509-certificate-exporter-netpol.yaml). Image is pinned by
 #    digest for the same reason.
@@ -26,34 +26,21 @@ hostPathsExporter:
     requests: {cpu: 5m, memory: 24Mi}
     limits: {memory: 64Mi}
   daemonSets:
-    # m920s, m720q, elitedesk: k3s server + agent PKI and the pg-ha stack.
+    # m920s, m720q, elitedesk: k3s server + agent PKI.
     servers:
-      # The pg-ha TLS directories belong to their service users (0750) and
-      # ~/.kube to the login user (0700). Root with every capability dropped
-      # cannot read them ("permission denied"), so these two DaemonSets get the
-      # one read-only capability back. It allows reading, never writing.
-      securityContext: &read_any
-        runAsUser: 0
-        runAsGroup: 0
-        readOnlyRootFilesystem: true
-        allowPrivilegeEscalation: false
-        capabilities:
-          drop: [ALL]
-          add: [DAC_READ_SEARCH]
       nodeSelector:
         node-role.kubernetes.io/control-plane: "true"
       watchDirectories:
         - /var/lib/rancher/k3s/server/tls/**/*.crt
         - /var/lib/rancher/k3s/agent/*.crt
-      watchFiles:
-        - /etc/patroni/tls/server.crt
-        - /etc/patroni/tls/ca.crt
-        - /etc/etcd-patroni/tls/server.crt
-        - /etc/etcd-patroni/tls/peer.crt
-        - /etc/etcd-patroni/tls/ca.crt
-        - /etc/etcd-patroni/tls/peer-ca.crt
-        - /etc/pgbouncer-pg-ha/tls/server.crt
-        - /etc/pgbouncer-pg-ha/tls/ca.crt
+      # The pg-ha TLS files (/etc/patroni/tls, /etc/etcd-patroni/tls,
+      # /etc/pgbouncer-pg-ha/tls) are NOT watched. Their directories are 0750 and
+      # owned by the service users, with different group ids on each server, so
+      # reading them needs either CAP_DAC_READ_SEARCH (which also opens the
+      # open_by_handle_at container escape; tried and removed 2026-12-08) or a
+      # host-side permission change. As read on 2026-12-08 they expire far out:
+      # server and peer certificates October-December 2031, the pg-ha CAs
+      # October 2036.
       # /etc/rancher/k3s/k3s.yaml is NOT watched: its client certificate is the
       # same one as server/tls/client-admin.crt, and mounting that directory
       # would also expose config.yaml (etcd S3 keys) to the pod.
@@ -80,7 +67,16 @@ hostPathsExporter:
     # Copied k3s admin client certificates in user kubeconfigs (these do not
     # rotate with k3s; the one on debian-marmoset expires 2027-09-25).
     kubeconfigs:
-      securityContext: *read_any
+      # ~/.kube/config is 0600 and owned by uid 1000 on both hosts. Run as that
+      # user with no capabilities rather than as root with a read-anything one.
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        runAsNonRoot: true
+        readOnlyRootFilesystem: true
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop: [ALL]
       affinity:
         nodeAffinity:
           requiredDuringSchedulingIgnoredDuringExecution:
