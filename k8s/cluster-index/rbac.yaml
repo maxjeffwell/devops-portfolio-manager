@@ -1,7 +1,10 @@
-# What the indexer may read. Deliberately NO "secrets": in Kubernetes, permission to list a
-# resource is permission to read it, so the only way to keep secret values out of the index
-# is for this account not to be able to fetch them at all. Secret names come from the
-# resources that refer to them. ConfigMaps are listed as metadata only (see code/kube.py).
+# What the indexer may read. Deliberately NO "secrets" and NO "configmaps": in Kubernetes,
+# permission to list a resource is permission to read it (a metadata-only request is a
+# client-side choice, not something RBAC enforces), so the only way to keep their contents
+# out of the index is for this account not to be able to fetch them at all. Their names come
+# from the resources that refer to them.
+# Still readable, and worth knowing: workload and pod specs include literal environment
+# values. The code keeps only host:port from those that are URLs (code/graph.py).
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -14,7 +17,7 @@ metadata:
   name: cluster-index-reader
 rules:
   - apiGroups: [""]
-    resources: [nodes, namespaces, pods, services, persistentvolumeclaims, configmaps]
+    resources: [nodes, namespaces, pods, services, persistentvolumeclaims]
     verbs: [get, list]
   - apiGroups: [apps]
     resources: [deployments, statefulsets, daemonsets, replicasets]

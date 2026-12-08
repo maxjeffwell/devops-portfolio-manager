@@ -82,27 +82,45 @@ def _template_labels(o):
 
 
 def endpoints_in(value):
-    """host:port strings named by an env value. Credentials, paths and queries are dropped."""
+    """host:port strings named by an env value. Credentials, paths and queries are dropped.
+
+    Careful with passwords that contain "/" or "@": for "postgres://u:p@ss/word@db:5432/x" a
+    URL parser ends the host part at the first "/", which would turn a piece of the password
+    ("ss") into a "host". So: if an "@" appears after the parsed host part, the value is not
+    trusted at all, and a host must look like a DNS name or an IP address (contain a dot).
+    Single-label names are returned with a leading "?" and are only used if they turn out
+    to be a Service of this cluster.
+    """
     value = (value or "").strip()
     out = []
+
+    def host_ok(host):
+        if not re.match(r"^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$", host):
+            return None
+        return host if "." in host else "?" + host
+
     if URL_RE.match(value):
         try:
             u = urlsplit(value)
         except ValueError:
             return out
+        rest = value.split("://", 1)[1]
+        if "@" in rest[len(u.netloc):]:
+            return out
         netloc = u.netloc.rsplit("@", 1)[-1]
         for hp in netloc.split(","):
             host, _, port = hp.partition(":")
-            host = host.strip("[]").lower()
-            if not host or not re.match(r"^[a-z0-9.-]+$", host):
+            host = host_ok(host.strip("[]").lower())
+            if not host:
                 continue
             port = port if port.isdigit() else str(DEFAULT_PORTS.get(u.scheme.lower(), ""))
             out.append(host + (":" + port if port else ""))
     else:
         for part in value.split(","):
             m = HOSTPORT_RE.match(part.strip())
-            if m and ("." in m.group(1) or "-" in m.group(1)):
-                out.append(m.group(1).lower() + ":" + m.group(3))
+            host = host_ok(m.group(1).lower()) if m else None
+            if host:
+                out.append(host + ":" + m.group(3))
     return out
 
 
@@ -297,12 +315,16 @@ def build(objects, resolve=None, notes=None):
     # env URLs: a known Service, or an outside endpoint
     for k, n in list(g.nodes.items()):
         for ep in sorted(n.pop("_endpoints", ())):
+            unsure = ep.startswith("?")              # single-label name: a Service or nothing
+            ep = ep.lstrip("?")
             host = ep.split(":")[0]
             svc = service_for(host) if not re.match(r"^\d+\.\d+\.\d+\.\d+$", host) else None
             if svc is None and "." not in host:
                 svc = service_for(host + "." + k[1])
             if svc in g.nodes:
                 g.link(k, "connects to", svc); continue
+            if unsure:
+                continue
             ip = resolve(host) if (resolve and not re.match(r"^\d+\.\d+\.\d+\.\d+$", host)) else None
             e = g.node("Endpoint", "", (ip + ep[len(host):]) if ip else ep)
             if ip:
@@ -426,7 +448,10 @@ def build(objects, resolve=None, notes=None):
         m = g.node(kind, ns, name, job=s.get("jobName"), metrics_path=s.get("metricsPath"))
         for sc in s.get("staticConfigs") or []:
             for t in sc.get("targets") or []:
-                g.link(m, "scrapes", g.node("Endpoint", "", str(t)))
+                t = str(t)
+                for ep in (endpoints_in(t) if "://" in t else [t.split("/")[0]]):
+                    if not ep.startswith("?"):
+                        g.link(m, "scrapes", g.node("Endpoint", "", ep))
 
     # ---- backups -----------------------------------------------------------------------------
     for o in by_kind.get("Schedule", []):
@@ -442,10 +467,6 @@ def build(objects, resolve=None, notes=None):
                 g.link(b, "backs up", ("Namespace", "", target))
 
     # ---- config maps given as metadata only ---------------------------------------------------
-    for o in by_kind.get("ConfigMap", []):      # unreferenced ones carry no information by name alone
-        if (_md(o).get("labels") or {}).get("grafana_dashboard"):
-            g.node("ConfigMap", _md(o).get("namespace"), _md(o)["name"], role="Grafana dashboard")
-
     for k, n in g.nodes.items():
         if k[0] == "Endpoint":
             host, _, port = k[2].partition(":")
@@ -485,7 +506,7 @@ def describe(n):
     if kind == "Secret":
         lines.append("A Secret known only by name, from the resources that refer to it. Its values are not indexed.")
     if kind == "ConfigMap":
-        lines.append("A ConfigMap known by name. Its contents are not indexed.")
+        lines.append("A ConfigMap known only by name, from the resources that refer to it. Its contents are not indexed.")
     if kind == "Endpoint":
         lines.append("An address outside the cluster's own resources (%s) that resources here connect to, scrape or allow." % f.get("type", "host and port"))
     if kind == "Alert":

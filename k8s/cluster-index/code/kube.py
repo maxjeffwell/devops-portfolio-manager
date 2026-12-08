@@ -1,7 +1,8 @@
 """Read-only Kubernetes API client, standard library only.
 
 In a pod it uses the service account. Outside, set KUBE_API to a `kubectl proxy` address.
-Secrets are deliberately absent from WANTED: this code never asks for them.
+Secrets and ConfigMaps are deliberately absent from WANTED: this code never asks for them.
+Both are known only by the names other resources use to refer to them.
 """
 import json, os, ssl, urllib.request
 
@@ -11,7 +12,6 @@ WANTED = [
     ("", "nodes", "Node", False), ("", "namespaces", "Namespace", False),
     ("", "pods", "Pod", False), ("", "services", "Service", False),
     ("", "persistentvolumeclaims", "PersistentVolumeClaim", False),
-    ("", "configmaps", "ConfigMap", True),
     ("apps", "deployments", "Deployment", False), ("apps", "statefulsets", "StatefulSet", False),
     ("apps", "daemonsets", "DaemonSet", False), ("apps", "replicasets", "ReplicaSet", True),
     ("batch", "cronjobs", "CronJob", False), ("batch", "jobs", "Job", True),

@@ -131,11 +131,28 @@ class GraphTest(unittest.TestCase):
         self.assertIn("The main database address.", t)
         self.assertIn("The shop front.", g[("Deployment", "shop", "web")]["text"])
 
-    def test_unreferenced_configmaps_are_left_out_but_dashboards_kept(self):
-        g = graph.build(ALL + [{"kind": "ConfigMap", "metadata": meta("kube-root-ca.crt", "shop")},
-                               {"kind": "ConfigMap", "metadata": meta("dash", "shop", {"grafana_dashboard": "1"})}])
+    def test_password_with_slash_or_at_never_becomes_a_host(self):
+        for bad in ("postgres://u:p@ss/word@db.example.org:5432/x", "postgres://u:pa/ss@db.example.org/x",
+                    "redis://:s3cr3t/x@cache:6379", "https://user:tok@en@host.example.org/"):
+            got = graph.endpoints_in(bad)
+            for piece in ("ss", "pa", "s3cr3t", "tok", "en", "word"):
+                self.assertNotIn(piece, [g.lstrip("?").split(":")[0] for g in got], bad)
+        self.assertEqual(graph.endpoints_in("postgres://u:pw@db.example.org:5432/x?sslmode=require"), ["db.example.org:5432"])
+        self.assertEqual(graph.endpoints_in("mongodb://u:pw@a.example.org:27017,b.example.org:27017/db"),
+                         ["a.example.org:27017", "b.example.org:27017"])
+
+    def test_single_label_host_is_used_only_if_it_is_a_service(self):
+        d = {"kind": "Deployment", "metadata": meta("api", "shop"), "spec": {"template": {"metadata": {"labels": {"app": "api"}},
+             "spec": {"containers": [{"name": "c", "image": "x", "env": [
+                 {"name": "A", "value": "http://web:80/"}, {"name": "B", "value": "http://hunter2:80/"}]}]}}}}
+        g = graph.build(ALL + [d])
+        r = rels(g, ("Deployment", "shop", "api"))
+        self.assertIn(("connects to", "Service", "web"), r)
+        self.assertFalse([k for k in g if "hunter2" in k[2]])
+
+    def test_configmaps_exist_only_by_reference(self):
+        g = graph.build(ALL + [{"kind": "ConfigMap", "metadata": meta("kube-root-ca.crt", "shop")}])
         self.assertNotIn(("ConfigMap", "shop", "kube-root-ca.crt"), g)
-        self.assertIn(("ConfigMap", "shop", "dash"), g)
         self.assertIn(("ConfigMap", "shop", "web-config"), g)
 
     def test_pods_and_replicasets_are_not_indexed(self):
