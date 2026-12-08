@@ -8,6 +8,7 @@ resources:
   - middleware-ratelimit.yaml
   - middleware-hsts.yaml
   - networkpolicy.yaml
+  - pg-ha-ca-externalsecret.yaml
   - configmap-encoding.yaml
   - deployment.yaml
   - service.yaml

@@ -69,6 +69,16 @@ spec:
         - port: 8089
           protocol: TCP
 
+    # 2026-12-08: Jellyfin's database moved from SQLite to PostgreSQL on the Patroni
+    # cluster (pg-ha). Direct to HAProxy on the VIP, port 5000 = primary; NOT PgBouncer
+    # (:6432): the provider plugin's compatibility with transaction pooling is untested.
+    - to:
+        - ipBlock:
+            cidr: 192.168.50.60/32
+      ports:
+        - port: 5000
+          protocol: TCP
+
     # HTTPS to internet (TMDB metadata, plugin updates) — exclude RFC1918
     - to:
         - ipBlock:
