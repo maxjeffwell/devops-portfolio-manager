@@ -1,0 +1,186 @@
+# Weekly logical dumps of the Neon databases (added 2026-12-08).
+#
+# Why: the durable copy of Neon is the pageserver's bucket (neon-storage), which is a
+# PHYSICAL backup: it restores only into a Neon of a compatible version, and this is a March
+# 2023 build. The KubeBlocks neon addon ships no backup actions. A pg_dump restores into any
+# PostgreSQL, so this is the way out if the storage format itself becomes the problem.
+#
+# What: for each compute, every non-template database as a custom-format dump, plus the
+# roles (no passwords). Written to Garage  app-dumps/postgresql-backups/neon/<cluster>/ .
+# garage-offsite-sync (daily 06:00 Eastern) already carries postgresql-backups/ to Backblaze,
+# so the job runs at 05:30 Eastern to be off-site the same morning. 60 days are kept.
+#
+# How: an init container with PostgreSQL client tools dumps into an emptyDir; the main
+# container (the image the MongoDB dump jobs use, which has the S3 client) uploads. No new
+# image to maintain.
+#
+# Credentials: role `backup` (LOGIN, member of pg_read_all_data, nothing else) exists on both
+# computes; its passwords are only in Secret default/neon-pgdump (keys neon-cluster,
+# tenantflow-neon), created by hand, not in Doppler. The role lives in the database, so
+# TenantFlow tenant branches made after 2026-12-08 inherit it with the same password.
+#
+# Network: allow-backup-jobs-egress (this directory) lets the job out; the two
+# allow-pgdump-* policies in k8s/network-policies/ let it into each compute.
+#
+# Restore one database:
+#   aws s3 cp s3://app-dumps/postgresql-backups/neon/<cluster>/<db>-<stamp>.dump . --endpoint-url=http://garage.monitoring.svc.cluster.local:3900
+#   createdb <db> && pg_restore --no-owner -d <db> <db>-<stamp>.dump
+# firebook and bookmarked need the `vector` extension available on the target server.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: neon-pgdump
+  namespace: default
+  labels:
+    app: neon-pgdump
+spec:
+  schedule: "30 5 * * 0"
+  timeZone: America/New_York
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 3600
+      template:
+        metadata:
+          labels:
+            app: neon-pgdump
+        spec:
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            fsGroup: 10001
+            seccompProfile: { type: RuntimeDefault }
+          initContainers:
+          - name: dump
+            # Client 16 dumps a 14 server; a newer pg_dump than the server is supported.
+            image: postgres:16-alpine
+            command: ["/bin/sh", "-c"]
+            args:
+            - |
+              set -eu
+              STAMP=$(date -u +%Y%m%d-%H%M%S)
+              dump_cluster() {   # name host password
+                name=$1; host=$2; export PGPASSWORD=$3 PGHOST=$host PGPORT=55432 PGUSER=backup PGCONNECT_TIMEOUT=15
+                out=/dump/$name; mkdir -p "$out"
+                dbs=$(psql -X -At -d postgres -c "select datname from pg_database where not datistemplate order by 1")
+                [ -n "$dbs" ] || { echo "$name: no databases listed"; exit 1; }
+                pg_dumpall --globals-only --no-role-passwords -d postgres > "$out/globals-$STAMP.sql"
+                for db in $dbs; do
+                  f="$out/$db-$STAMP.dump"
+                  pg_dump -Fc --no-password -d "$db" -f "$f"
+                  # A dump that pg_restore cannot list is not a backup.
+                  items=$(pg_restore -l "$f" | grep -vc '^;')
+                  echo "$name/$db: $(wc -c < "$f") bytes, $items catalog entries"
+                done
+              }
+              dump_cluster neon-cluster    neon-cluster-neon-compute-neon-compute.default.svc.cluster.local "$NEON_CLUSTER_PASSWORD"
+              dump_cluster tenantflow-neon tenantflow-neon-neon-compute-neon-compute.neon.svc.cluster.local "$TENANTFLOW_NEON_PASSWORD"
+              echo "$STAMP" > /dump/STAMP
+            env:
+            - name: NEON_CLUSTER_PASSWORD
+              valueFrom: { secretKeyRef: { name: neon-pgdump, key: neon-cluster } }
+            - name: TENANTFLOW_NEON_PASSWORD
+              valueFrom: { secretKeyRef: { name: neon-pgdump, key: tenantflow-neon } }
+            securityContext:
+              allowPrivilegeEscalation: false
+              capabilities: { drop: ["ALL"] }
+            resources:
+              requests: { cpu: 50m, memory: 64Mi }
+              limits: { memory: 256Mi }
+            volumeMounts:
+            - { name: dump, mountPath: /dump }
+          containers:
+          - name: upload
+            image: maxjeffwell/mongodb-backup:latest
+            command: ["/bin/bash", "-c"]
+            args:
+            - |
+              set -euo pipefail
+              export HOME=/tmp
+              DEST="s3://${BUCKET}/postgresql-backups/neon"
+              STAMP=$(cat /dump/STAMP); rm -f /dump/STAMP
+              aws s3 cp --recursive --only-show-errors /dump/ "${DEST}/" --endpoint-url="${ENDPOINT}"
+              # Every file written must now be listed with the same size.
+              cd /dump; fail=0
+              for f in */*; do
+                want=$(stat -c %s "$f")
+                got=$(aws s3 ls "${DEST}/$f" --endpoint-url="${ENDPOINT}" | awk '{print $3}')
+                [ "$want" = "$got" ] && echo "uploaded $f ($want bytes)" || { echo "MISMATCH $f local=$want remote=${got:-missing}"; fail=1; }
+              done
+              [ $fail = 0 ]
+              # Retention: delete dumps whose name carries a date older than RETENTION_DAYS.
+              CUTOFF=$(date -u -d "-${RETENTION_DAYS} days" +%Y%m%d)
+              aws s3 ls --recursive "${DEST}/" --endpoint-url="${ENDPOINT}" | awk '{print $4}' | while read -r key; do
+                d=$(echo "$key" | grep -oE '[0-9]{8}-[0-9]{6}' | head -1 | cut -c1-8 || true)
+                if [ -n "$d" ] && [ "$d" -lt "$CUTOFF" ]; then
+                  echo "deleting old dump: $key"
+                  aws s3 rm --only-show-errors "s3://${BUCKET}/$key" --endpoint-url="${ENDPOINT}"
+                fi
+              done
+              echo "neon-pgdump $STAMP complete"
+            env:
+            - { name: AWS_DEFAULT_REGION, value: "garage" }
+            - { name: BUCKET, value: "app-dumps" }
+            - { name: ENDPOINT, value: "http://garage.monitoring.svc.cluster.local:3900" }
+            - { name: RETENTION_DAYS, value: "60" }
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom: { secretKeyRef: { name: garage-velero-creds, key: aws_access_key_id } }
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom: { secretKeyRef: { name: garage-velero-creds, key: aws_secret_access_key } }
+            securityContext:
+              allowPrivilegeEscalation: false
+              capabilities: { drop: ["ALL"] }
+            resources:
+              requests: { cpu: 50m, memory: 128Mi }
+              limits: { memory: 384Mi }
+            volumeMounts:
+            - { name: dump, mountPath: /dump }
+          volumes:
+          - name: dump
+            emptyDir: { sizeLimit: 2Gi }
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: neon-pgdump
+  namespace: monitoring
+  labels:
+    app: neon-pgdump
+    release: prometheus
+    role: alert-rules
+spec:
+  groups:
+    - name: neon-pgdump
+      rules:
+        - alert: NeonPgDumpFailed
+          expr: kube_job_status_failed{namespace="default", job_name=~"neon-pgdump-.*"} > 0
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Neon logical dump job {{ $labels.job_name }} failed"
+            description: >-
+              The weekly pg_dump of the Neon databases failed. `kubectl -n default logs
+              job/{{ $labels.job_name }} -c dump` shows the dump step, `-c upload` the upload.
+              The physical copy (bucket neon-storage and its off-site sync) is unaffected.
+        - alert: NeonPgDumpStale
+          # Weekly job; 8 days allows one late run. absent() covers the CronJob being removed.
+          expr: |
+            time() - kube_cronjob_status_last_successful_time{namespace="default", cronjob="neon-pgdump"} > 8 * 86400
+            or
+            absent(kube_cronjob_status_last_successful_time{namespace="default", cronjob="neon-pgdump"})
+          for: 1h
+          labels:
+            severity: warning
+            namespace: default
+          annotations:
+            summary: "No successful Neon logical dump for more than 8 days"
+            description: >-
+              CronJob default/neon-pgdump has not completed successfully for over 8 days (or no
+              longer exists). Run one by hand with `kubectl -n default create job
+              --from=cronjob/neon-pgdump neon-pgdump-manual` and read its logs.

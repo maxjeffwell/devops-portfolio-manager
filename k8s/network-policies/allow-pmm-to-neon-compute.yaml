@@ -28,3 +28,24 @@ spec:
 # (2026-12-07: a second rule here briefly let PMM reach the pageserver and safekeeper ports directly.
 # Those are unauthenticated management ports, so it was replaced the same day by the metrics-only
 # proxy in neon-metrics-proxy.yaml; PMM no longer has any path to them.)
+---
+# 2026-12-08: the weekly logical dump job (k8s/backups/neon-pgdump.yaml, namespace default)
+# reads every database on this compute as the read-only role `backup`.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-pgdump-to-neon-compute
+  namespace: default
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: neon-cluster
+      apps.kubeblocks.io/component-name: neon-compute
+  policyTypes: [Ingress]
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels:
+          app: neon-pgdump
+    ports:
+    - {protocol: TCP, port: 55432}
