@@ -1,0 +1,99 @@
+---
+# node exporter on the two Asus routers (Entware package prometheus-node-exporter,
+# /opt/etc/init.d/S99node_exporter). Until 2026-12-08 the BE88U's was scraped
+# only by Alloy into Mimir (job router-node there) and the AX86U Pro's by
+# nothing, so no alert rule could see either. Gives what SNMP does not: SoC
+# temperature, memory, connection-tracking usage, the Entware USB disk.
+# Reached on the LAN like job "unbound" (k8s/monitoring/unbound-routers.yaml).
+# The kube-prometheus node rules are scoped to job="node-exporter" and do not
+# apply here; the rules below are the only ones for the routers.
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: ScrapeConfig
+metadata:
+  name: router-node
+  namespace: monitoring
+  labels:
+    release: prometheus
+spec:
+  jobName: router-node
+  scheme: HTTP
+  metricsPath: /metrics
+  scrapeInterval: 30s
+  scrapeTimeout: 15s
+  staticConfigs:
+    - targets: ["192.168.50.1:9100"]
+      labels: {instance: be88u}
+    - targets: ["192.168.50.103:9100"]
+      labels: {instance: ax86u}
+  metricRelabelings:
+    # Collectors for hardware a router does not have fail on every scrape by
+    # design (zfs, nvme, mdadm ...); their success/duration series are noise.
+    - sourceLabels: [__name__]
+      regex: node_scrape_collector_(success|duration_seconds)
+      action: drop
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: router-node-alerts
+  namespace: monitoring
+  labels:
+    release: prometheus
+spec:
+  groups:
+    - name: router-node
+      rules:
+        - alert: RouterNodeExporterDown
+          expr: up{job="router-node"} == 0
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "node exporter on {{ $labels.instance }} is not answering"
+            description: "On the router: /opt/etc/init.d/S99node_exporter check (and restart). If SNMP and DNS alerts for the same router are also firing, the router itself is down."
+        - alert: RouterConntrackTableFilling
+          # When this table is full the router drops NEW connections while
+          # everything already open keeps working, which is hard to diagnose.
+          expr: node_nf_conntrack_entries{job="router-node"} / node_nf_conntrack_entries_limit{job="router-node"} > 0.8
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $labels.instance }}: connection-tracking table {{ $value | humanizePercentage }} full"
+            description: "New connections are dropped once the table is full. Look for one client opening very many connections."
+        - alert: RouterMemoryLow
+          expr: node_memory_MemAvailable_bytes{job="router-node"} / node_memory_MemTotal_bytes{job="router-node"} < 0.10
+          for: 30m
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $labels.instance }}: only {{ $value | humanizePercentage }} of memory available"
+            description: "Sustained for 30 minutes. Entware services (Unbound, CrowdSec bouncer, exporters) are the usual growth; the router has no swap worth relying on."
+        - alert: RouterEntwareDiskLow
+          expr: node_filesystem_avail_bytes{job="router-node", mountpoint="/tmp/mnt/ENTWARE"} / node_filesystem_size_bytes{job="router-node", mountpoint="/tmp/mnt/ENTWARE"} < 0.10
+          for: 30m
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $labels.instance }}: Entware USB disk has {{ $value | humanizePercentage }} free"
+            description: "Unbound, the exporters and logs live on this disk."
+        - alert: RouterEntwareDiskMissing
+          # The USB disk dropping off takes Unbound and every Entware service
+          # with it; the exporter itself runs from that disk, so this usually
+          # shows up together with RouterNodeExporterDown after a reboot.
+          expr: up{job="router-node"} == 1 unless on (instance) node_filesystem_size_bytes{job="router-node", mountpoint="/tmp/mnt/ENTWARE"}
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $labels.instance }}: the Entware USB disk is not mounted"
+            description: "node exporter answers but reports no filesystem at /tmp/mnt/ENTWARE."
+        - alert: RouterTemperatureHigh
+          # Normal on 2026-12-08: BE88U 40 C, AX86U Pro 66 C.
+          expr: node_thermal_zone_temp{job="router-node"} > 90
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $labels.instance }}: SoC at {{ $value | printf \"%.0f\" }} C"
+            description: "Above 90 C for 15 minutes. Check airflow around the router."
