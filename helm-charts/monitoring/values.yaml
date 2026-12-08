@@ -627,13 +627,15 @@ kube-prometheus-stack:
     # Resource limits
     # 2026-10-09: cpu request 100m -> 25m (7-day per-pod p95 5m, max 9m); limit unchanged (500m).
     # 2026-11-16: memory request 128Mi -> 256Mi (7-day avg 151-158Mi, p95 172Mi, max 212Mi).
+    # 2026-12-08: memory 256Mi/512Mi -> 512Mi/1Gi. Both replicas sat at 470-490Mi (92-95 % of the
+    # limit) with ~100 dashboards provisioned; the next few would have got them OOM-killed.
     resources:
       requests:
         cpu: 25m
-        memory: 256Mi
+        memory: 512Mi
       limits:
         cpu: 500m
-        memory: 512Mi
+        memory: 1Gi
 
     # Grafana sidecar resources (required by monitoring-quota)
     # 2026-11-16: memory 64Mi/128Mi -> 128Mi/192Mi (both sidecars sit flat at 89-94Mi,
