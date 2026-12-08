@@ -1,0 +1,81 @@
+# Alerts on the tailnet view from tailscale-exporter (tailscale-exporter.yaml; added 2026-12-08).
+# max by (...) everywhere: while the exporter pod is being replaced two pods report for a few
+# minutes, and a plain sum or count would double.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: headscale-tailnet
+  namespace: headscale
+  labels:
+    app: headscale
+    release: prometheus
+    role: alert-rules
+spec:
+  groups:
+    - name: headscale-tailnet
+      rules:
+        - alert: HeadscaleExporterDown
+          expr: |
+            max(up{job="tailscale-exporter"}) == 0
+            or
+            absent(up{job="tailscale-exporter"})
+          for: 15m
+          labels:
+            severity: warning
+            namespace: headscale
+          annotations:
+            summary: "No tailnet metrics: tailscale-exporter has been down for 15 minutes"
+            description: >-
+              The exporter pod runs on debian-marmoset and reads headscale through its local
+              socket. `kubectl -n headscale get pods -l app.kubernetes.io/name=tailscale-exporter`.
+              If headscale has moved to the standby on m920s, the pod's nodeSelector has to move too.
+        - alert: HeadscaleUnhealthy
+          # The exporter answers but headscale does not, or headscale cannot reach its database.
+          expr: |
+            max(headscale_up{job="tailscale-exporter"}) == 0
+            or
+            max(headscale_health_database_connectivity{job="tailscale-exporter"}) == 0
+          for: 5m
+          labels:
+            severity: warning
+            namespace: headscale
+          annotations:
+            summary: "headscale is not answering its admin API or has lost its database"
+            description: >-
+              Connected nodes keep their existing tunnels, but no node can join, re-authenticate
+              or learn about changes until headscale is back. On debian-marmoset:
+              `systemctl status headscale` and `journalctl -u headscale -n 50`.
+        - alert: HeadscaleNodeOffline
+          # Machines that are meant to be on all the time. The laptops (marmoset, zenbook) and
+          # the iPad go offline in normal use and are left out. The ASUSTOR registers under its
+          # own hostname, AS5402T-A7F3.
+          expr: |
+            max by (name) (headscale_nodes_online{job="tailscale-exporter",
+              name=~"m920s|m720q|elitedesk|debian-marmoset|neonmarmoset|vmi3610371|synology|AS5402T-A7F3|be88u|ax86u|axe7800"}) == 0
+          for: 15m
+          labels:
+            severity: warning
+            namespace: headscale
+          annotations:
+            summary: "{{ $labels.name }} has been offline in headscale for 15 minutes"
+            description: >-
+              headscale has lost its connection from this node's tailscaled. Existing tunnels
+              may keep working for a while, but the node gets no updates. On the node:
+              `tailscale status` and `systemctl status tailscaled`. Remember that restarting
+              tailscaled on a k3s node drops its flannel routes until k3s is restarted.
+        - alert: HeadscaleApiKeyExpiringSoon
+          # Keys that have ALREADY expired are ignored on purpose: nothing can be using them.
+          expr: |
+            (max by (id, prefix) (headscale_apikeys_expiration_timestamp{job="tailscale-exporter"}) - time()) < 14 * 86400
+            and
+            (max by (id, prefix) (headscale_apikeys_expiration_timestamp{job="tailscale-exporter"}) - time()) > 0
+          for: 1h
+          labels:
+            severity: warning
+            namespace: headscale
+          annotations:
+            summary: "headscale API key {{ $labels.prefix }} (id {{ $labels.id }}) expires in {{ $value | humanizeDuration }}"
+            description: >-
+              Whatever uses this key (headplane, sync jobs) stops working when it expires.
+              Create a replacement with `headscale apikeys create --expiration 90d` on
+              debian-marmoset, update the consumer's secret, then expire the old key.
