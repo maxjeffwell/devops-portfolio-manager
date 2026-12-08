@@ -1,0 +1,99 @@
+---
+# Per-container metrics for the Docker containers on the ASUSTOR, from the
+# cAdvisor in its observability stack (port 8081, host network). Until
+# 2026-12-08 this went only to Mimir through the NAS's own Alloy, where no alert
+# rule reads it, and it was empty anyway: cAdvisor could not find Docker's
+# containerd socket and reported only the root cgroup (fixed the same day in the
+# asustor-observability-stack repo).
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: ScrapeConfig
+metadata:
+  name: asustor-cadvisor
+  namespace: monitoring
+  labels:
+    release: prometheus
+spec:
+  jobName: cadvisor-asustor
+  scheme: HTTP
+  metricsPath: /metrics
+  scrapeInterval: 30s
+  scrapeTimeout: 20s
+  # cAdvisor stamps samples with its own housekeeping time (every 30 s). Use the
+  # scrape time instead so a slow housekeeping pass does not look like staleness.
+  honorTimestamps: false
+  staticConfigs:
+    - targets: ["192.168.50.149:8081"]
+      labels: {instance: asustor}
+  metricRelabelings:
+    # Keep what dashboards and alerts use. Dropped: per-device block I/O
+    # (1,750 series on its own), task states, detailed filesystem I/O counters
+    # and the exporter's Go runtime metrics.
+    - sourceLabels: [__name__]
+      regex: container_(cpu_(usage|user|system)_seconds_total|memory_(working_set_bytes|rss|usage_bytes|cache|swap|max_usage_bytes|failcnt)|spec_memory_limit_bytes|network_(receive|transmit)_(bytes|errors|packets_dropped)_total|fs_(usage|limit)_bytes|start_time_seconds|last_seen|oom_events_total|health_state|pressure_.*)|machine_(memory_bytes|cpu_cores)|cadvisor_version_info|container_scrape_error
+      action: keep
+    # Every Docker label of every container arrives as a container_label_* label
+    # (46 distinct keys here). None are needed; name and image identify a container.
+    - regex: container_label_.*
+      action: labeldrop
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: asustor-cadvisor
+  namespace: monitoring
+  labels:
+    release: prometheus
+spec:
+  groups:
+    - name: asustor-containers
+      rules:
+        - alert: AsustorCadvisorDown
+          expr: up{job="cadvisor-asustor"} == 0
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "cAdvisor on the ASUSTOR is not answering"
+            description: "No container metrics from the NAS. On the NAS, in /volume1/.@root/observability-stack: docker compose ps cadvisor."
+        - alert: AsustorCadvisorSeesNoContainers
+          # The failure this job was created to catch: cAdvisor up and scraped,
+          # but reporting only the root cgroup. Seen after Docker 29 moved to the
+          # containerd image store; a Docker or ADM update could do it again.
+          expr: (count(container_last_seen{job="cadvisor-asustor", name!=""}) or vector(0)) < 5 and on () up{job="cadvisor-asustor"} == 1
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "cAdvisor on the ASUSTOR reports {{ $value }} containers"
+            description: "It is running but not detecting Docker. docker logs cadvisor | grep Registration shows which factory failed; see the comment on the cadvisor service in the stack's docker-compose.yml."
+        - alert: AsustorContainerRestarting
+          expr: changes(container_start_time_seconds{job="cadvisor-asustor", name!=""}[1h]) > 3
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $labels.name }} on the ASUSTOR restarted {{ $value }} times in an hour"
+            description: "On the NAS: docker logs --tail 100 {{ $labels.name }}."
+        - alert: AsustorContainerOOMKilled
+          expr: increase(container_oom_events_total{job="cadvisor-asustor", name!=""}[15m]) > 0
+          for: 1m
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $labels.name }} on the ASUSTOR was killed for running out of memory"
+            description: "The kernel OOM-killed a process in this container in the last 15 minutes."
+        - alert: AsustorContainerGone
+          # A container that existed an hour ago and does not now. Fires from
+          # about 15 to 60 minutes after it disappears, then clears by itself:
+          # it is a notification, not a standing state. A Watchtower update
+          # recreates a container under the same name within seconds and does
+          # not trigger it.
+          expr: |
+            container_last_seen{job="cadvisor-asustor", name!=""} offset 1h
+            unless on (name) container_last_seen{job="cadvisor-asustor", name!=""}
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $labels.name }} is no longer running on the ASUSTOR"
+            description: "It was running an hour ago. On the NAS: docker ps -a --filter name={{ $labels.name }}. Ignore if you stopped it on purpose."
