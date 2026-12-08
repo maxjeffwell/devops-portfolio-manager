@@ -1,0 +1,48 @@
+# OpenVINO Model Server: catch "the pod is Ready but every request fails".
+#
+# 2026-12-08: one oversized rerank request hung the integrated GPU on debian-marmoset
+# ("GPU HANG ... in ovms" in the kernel log). The driver reset the process's GPU context and
+# from then on EVERY model in the embeddings pod answered HTTP 400, while the pod stayed
+# Ready, /v2/health/live answered and all models listed as AVAILABLE. Nothing restarted it
+# and nothing alerted.
+#
+# What did move: ovms_graph_error (errors inside a model's graph) went up and ovms_responses
+# (successful answers) stopped. ovms_requests_fail did NOT move: it counts only the KServe
+# API, not the OpenAI-style /v3 endpoints these models are called through. In the 7 days
+# before the incident ovms_graph_error did not increase once, on either OVMS deployment.
+#
+# The rule is a latch: an error within the last 6 hours and no successful answer in the last
+# 2 minutes. Checked against the incident's data: true from the first failed request.
+# A passive rule on purpose: an active probe would keep a model loaded for good (they unload
+# after 15 idle minutes) on a host whose memory and GPU are shared.
+#   - Clears when a request succeeds again, when the pod is replaced, or after 6 hours.
+#   - Blind spot: a broken server nobody is calling. The first caller's failure raises it.
+#   - It can linger after one stray error followed by silence; it ends with the next success.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: ovms-alerts
+  namespace: monitoring
+  labels:
+    release: prometheus
+spec:
+  groups:
+    - name: ovms
+      rules:
+        - alert: OvmsInferenceFailing
+          expr: |
+            (sum by (job, pod) (increase(ovms_graph_error[6h])) > 0)
+            and on (job, pod) (count by (job, pod) (ovms_graph_error))
+            unless on (job, pod)
+            (sum by (job, pod) (increase(ovms_responses[2m])) > 0)
+          for: 1m
+          labels:
+            severity: critical
+          annotations:
+            summary: "{{ $labels.job }}: requests are failing inside the model server ({{ $labels.pod }})"
+            description: >-
+              {{ $labels.pod }} has returned model errors and no successful answer for 2 minutes,
+              although the pod is Ready. Check the node's kernel log for "GPU HANG" and the pod's
+              log for CL_EXEC_STATUS_ERROR. If the GPU context was reset, the process does not
+              recover: delete the pod (kubectl delete pod -n ovms {{ $labels.pod }}) and it
+              comes back in a minute or two. Everything using embeddings fails until then.
