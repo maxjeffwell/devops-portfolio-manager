@@ -1,0 +1,131 @@
+# UPS metrics for the main Prometheus: nut_exporter as a pod (added 2026-12-08).
+#
+# One exporter (DRuggeri nut_exporter 3.3.0) runs in the cluster and asks each NUT server
+# over the network; nothing is installed on the hosts. Prometheus tells it which server and
+# which UPS to read through URL parameters (the usual multi-target pattern):
+#   /ups_metrics?server=<NUT server address>&ups=<UPS name on that server>
+#
+#   host             NUT server address   UPS name      UPS
+#   m720q            192.168.50.118       ups           CyberPower CST135UC
+#   elitedesk        192.168.50.115       cyberpower    CyberPower AVRG900LCD
+#   debian-marmoset  192.168.50.152       cyberpower    CyberPower ST series
+#   asustor          192.168.50.149       ASUSTOR-UPS   APC Back-UPS XS 1500M
+#
+# upsd answers read requests without a login, so the exporter holds no credentials.
+# --nut.vars_enable= (empty) exports every variable a UPS reports. Metrics are named
+# network_ups_tools_*, the same as the older pipeline on the ASUSTOR (its own nut_exporter
+# container -> Alloy -> Mimir, job nut-ups, with the UPS alerts in that Grafana). That
+# pipeline is untouched; this one puts the same data in the in-cluster Prometheus.
+#
+# Because the caller chooses the server the exporter connects to, the NetworkPolicy lets only
+# Prometheus and PMM Server call it, and lets it reach only the four NUT servers on 3493.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nut-exporter
+  namespace: monitoring
+  labels: {app.kubernetes.io/name: nut-exporter}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: nut-exporter}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: nut-exporter}
+    spec:
+      automountServiceAccountToken: false
+      # Keep it off the GPU laptops; any of the three servers will do.
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - {key: kubernetes.io/hostname, operator: In, values: [m920s, m720q, elitedesk]}
+      securityContext: {runAsNonRoot: true, runAsUser: 65534, runAsGroup: 65534, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: nut-exporter
+          image: ghcr.io/druggeri/nut_exporter:3.3.0
+          args:
+            - --nut.vars_enable=
+            - --web.listen-address=:9199
+          ports:
+            - {name: http, containerPort: 9199}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          resources:
+            requests: {cpu: 5m, memory: 16Mi}
+            limits: {memory: 64Mi}
+          readinessProbe: {httpGet: {path: /metrics, port: http}, periodSeconds: 15}
+          livenessProbe: {httpGet: {path: /metrics, port: http}, periodSeconds: 30, failureThreshold: 4}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: nut-exporter
+  namespace: monitoring
+  labels: {app.kubernetes.io/name: nut-exporter}
+spec:
+  selector: {app.kubernetes.io/name: nut-exporter}
+  ports:
+    - {name: http, port: 9199, targetPort: http}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: nut-exporter
+  namespace: monitoring
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: nut-exporter}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {app.kubernetes.io/name: prometheus}
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: pmm}
+          podSelector:
+            matchLabels: {app.kubernetes.io/name: pmm}
+      ports:
+        - {protocol: TCP, port: 9199}
+  egress:
+    - to:
+        - ipBlock: {cidr: 192.168.50.118/32}
+        - ipBlock: {cidr: 192.168.50.115/32}
+        - ipBlock: {cidr: 192.168.50.152/32}
+        - ipBlock: {cidr: 192.168.50.149/32}
+      ports:
+        - {protocol: TCP, port: 3493}
+---
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: ScrapeConfig
+metadata:
+  name: nut-ups
+  namespace: monitoring
+  labels:
+    release: prometheus
+spec:
+  jobName: nut-ups
+  metricsPath: /ups_metrics
+  scheme: HTTP
+  scrapeInterval: 30s
+  scrapeTimeout: 15s
+  staticConfigs:
+    - targets: ["192.168.50.118"]
+      labels: {host: m720q, ups: ups}
+    - targets: ["192.168.50.115"]
+      labels: {host: elitedesk, ups: cyberpower}
+    - targets: ["192.168.50.152"]
+      labels: {host: debian-marmoset, ups: cyberpower}
+    - targets: ["192.168.50.149"]
+      labels: {host: asustor, ups: ASUSTOR-UPS}
+  relabelings:
+    # The target is the NUT server; hand it and the UPS name to the exporter as parameters ...
+    - sourceLabels: [__address__]
+      targetLabel: __param_server
+    - sourceLabels: [ups]
+      targetLabel: __param_ups
+    - sourceLabels: [host]
+      targetLabel: instance
+    # ... and send the scrape itself to the exporter pod.
+    - targetLabel: __address__
+      replacement: nut-exporter.monitoring.svc.cluster.local:9199
