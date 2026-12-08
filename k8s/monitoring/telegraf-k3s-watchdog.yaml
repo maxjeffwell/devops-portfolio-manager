@@ -1,0 +1,294 @@
+# Telegraf -> InfluxDB 3 Core: a second, independent view of the cluster (2026-12-08).
+#
+# InfluxDB 3 Core runs NATIVELY on m920s (systemd unit influxdb3-core, port 8181, database
+# "k3s", 30-day retention), outside Kubernetes, so the stored data and the alerting on it
+# survive a cluster failure. The collection has to run inside, because both plugins read
+# cluster APIs:
+#
+#   DaemonSet  telegraf-kubelet    inputs.kubernetes      one per node, asks its own kubelet
+#   Deployment telegraf-inventory  inputs.kube_inventory  exactly one, asks the API server
+#
+# (The Telegraf docs require this shape: the kubelet plugin "has to run as part of a
+# daemonset", and a second inventory reader would only write the same rows twice.)
+#
+# The token is Secret monitoring/telegraf-influxdb3 (key "token"), created by hand from
+# /etc/influxdb3/token-telegraf on m920s. InfluxDB 3 Core has only all-powerful tokens;
+# this one is separate from the admin token so that it can be revoked alone.
+#
+# The agents write to m920s's Tailscale address because the node addresses of this cluster
+# are Tailscale addresses and the VPS node cannot reach the LAN one.
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: telegraf-kubelet
+  namespace: monitoring
+---
+# Kubelet read access WITHOUT nodes/proxy (which would also allow exec into any pod):
+# the fine-grained kubelet authorization of Kubernetes >= 1.33 maps /stats/* to nodes/stats
+# and /pods to nodes/pods.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: telegraf-kubelet
+rules:
+  - apiGroups: [""]
+    resources: ["nodes/stats", "nodes/pods", "nodes/metrics"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: telegraf-kubelet
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: telegraf-kubelet
+subjects:
+  - kind: ServiceAccount
+    name: telegraf-kubelet
+    namespace: monitoring
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: telegraf-kubelet
+  namespace: monitoring
+data:
+  telegraf.conf: |
+    [agent]
+      interval = "30s"
+      flush_interval = "30s"
+      collection_jitter = "5s"
+      flush_jitter = "5s"
+      metric_buffer_limit = 20000
+      hostname = "${NODE_NAME}"
+
+    [[inputs.kubernetes]]
+      url = "https://${HOST_IP}:10250"
+      bearer_token = "/var/run/secrets/kubernetes.io/serviceaccount/token"
+      # k3s signs kubelet serving certificates with its server CA, but the name on them is
+      # not the address used here, so the chain cannot be verified by name. The connection
+      # never leaves the node.
+      insecure_skip_verify = true
+      # No pod labels as tags: with ~250 pods they are the main source of cardinality.
+      label_include = []
+      label_exclude = ["*"]
+      # kube_inventory uses the same default name for a different set of fields.
+      node_metric_name = "kubelet_node"
+
+    [[outputs.influxdb_v3]]
+      urls = ["http://100.64.0.2:8181"]
+      token = "${INFLUX_TOKEN}"
+      database = "k3s"
+      timeout = "10s"
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: telegraf-kubelet
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/name: telegraf-kubelet
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: telegraf-kubelet
+  updateStrategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 2
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: telegraf-kubelet
+    spec:
+      serviceAccountName: telegraf-kubelet
+      priorityClassName: system-node-critical
+      tolerations:
+        - operator: Exists
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: telegraf
+          image: telegraf:1.40.4-alpine@sha256:cf86d98a43dc341ef551f0ed9e7d0e77363ef8be1de2fb6de4fb4103fb415da1
+          # Call the binary directly: the image's entrypoint wants root to drop privileges.
+          command: ["telegraf", "--config", "/etc/telegraf/telegraf.conf"]
+          env:
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+            - name: HOST_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.hostIP
+            - name: INFLUX_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: telegraf-influxdb3
+                  key: token
+          resources:
+            requests:
+              cpu: 20m
+              memory: 64Mi
+            limits:
+              memory: 192Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: config
+              mountPath: /etc/telegraf
+              readOnly: true
+      volumes:
+        - name: config
+          configMap:
+            name: telegraf-kubelet
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: telegraf-inventory
+  namespace: monitoring
+---
+# What kube_inventory lists, spelled out instead of binding the broad "view" role.
+# No Secrets, no ConfigMaps.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: telegraf-inventory
+rules:
+  - apiGroups: [""]
+    resources:
+      - nodes
+      - pods
+      - services
+      - endpoints
+      - persistentvolumes
+      - persistentvolumeclaims
+      - resourcequotas
+      - namespaces
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["apps"]
+    resources: ["deployments", "daemonsets", "statefulsets", "replicasets"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["discovery.k8s.io"]
+    resources: ["endpointslices"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["ingresses"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: telegraf-inventory
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: telegraf-inventory
+subjects:
+  - kind: ServiceAccount
+    name: telegraf-inventory
+    namespace: monitoring
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: telegraf-inventory
+  namespace: monitoring
+data:
+  telegraf.conf: |
+    [agent]
+      interval = "60s"
+      flush_interval = "30s"
+      metric_buffer_limit = 20000
+      omit_hostname = true
+
+    [[inputs.kube_inventory]]
+      # In-cluster configuration: service account token and CA from the pod.
+      namespace = ""
+      resource_include = [
+        "nodes", "pods", "deployments", "daemonsets", "statefulsets",
+        "persistentvolumes", "persistentvolumeclaims", "resourcequotas",
+      ]
+      response_timeout = "10s"
+
+    [[outputs.influxdb_v3]]
+      urls = ["http://100.64.0.2:8181"]
+      token = "${INFLUX_TOKEN}"
+      database = "k3s"
+      timeout = "10s"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: telegraf-inventory
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/name: telegraf-inventory
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: telegraf-inventory
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: telegraf-inventory
+    spec:
+      serviceAccountName: telegraf-inventory
+      # Come back quickly on another node when its node dies: the outside view matters most then.
+      tolerations:
+        - key: node.kubernetes.io/not-ready
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
+        - key: node.kubernetes.io/unreachable
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: telegraf
+          image: telegraf:1.40.4-alpine@sha256:cf86d98a43dc341ef551f0ed9e7d0e77363ef8be1de2fb6de4fb4103fb415da1
+          command: ["telegraf", "--config", "/etc/telegraf/telegraf.conf"]
+          env:
+            - name: INFLUX_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: telegraf-influxdb3
+                  key: token
+          resources:
+            requests:
+              cpu: 20m
+              memory: 96Mi
+            limits:
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: config
+              mountPath: /etc/telegraf
+              readOnly: true
+      volumes:
+        - name: config
+          configMap:
+            name: telegraf-inventory
