@@ -15,4 +15,5 @@ resources:
   - ingressroute-auth.yaml
   - ingressroute-metrics-block.yaml
   - servicemonitor.yaml
+  - prometheusrule.yaml
   - gpu-failback.yaml

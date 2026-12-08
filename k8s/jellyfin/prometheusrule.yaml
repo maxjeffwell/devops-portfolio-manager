@@ -1,0 +1,42 @@
+# Jellyfin's built-in /metrics is web-server and .NET runtime telemetry only
+# (no streams, transcodes or library data). Until 2026-12-08 nothing alerted on
+# it, so an outage was visible only through the external HTTP probe.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: jellyfin
+  namespace: jellyfin
+  labels:
+    release: prometheus
+spec:
+  groups:
+    - name: jellyfin
+      rules:
+        - alert: JellyfinDown
+          expr: up{job="jellyfin"} == 0 or absent(up{job="jellyfin"})
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Jellyfin is not answering its metrics endpoint"
+            description: "No successful scrape for 10 minutes. kubectl get pods -n jellyfin; kubectl logs -n jellyfin deploy/jellyfin --tail=50. The pod needs the GPU claim and its Mayastor config volume to start."
+        - alert: JellyfinServerErrors
+          # An absolute count, not a ratio: health probes are 8 of every ~8.2
+          # requests on a quiet day and would hide any percentage.
+          expr: sum(increase(http_requests_received_total{job="jellyfin", code=~"5.."}[15m])) > 5
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Jellyfin returned {{ $value | printf \"%.0f\" }} server errors in 15 minutes"
+            description: "Which requests: sum by (controller, action, code) (increase(http_requests_received_total{job=\"jellyfin\", code=~\"5..\"}[15m])) > 0. Then the pod log."
+        - alert: JellyfinRequestsQueuing
+          # Thread-pool backlog: the server cannot keep up (usually a blocked
+          # database or a stalled transcode), and the UI feels frozen.
+          expr: max_over_time(system_runtime_threadpool_queue_length{job="jellyfin"}[10m]) > 50
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Jellyfin has a backlog of {{ $value | printf \"%.0f\" }} queued work items"
+            description: "Sustained for 10 minutes. Look for a hung transcode (ffmpeg) or slow storage on the config volume, where its SQLite database lives."

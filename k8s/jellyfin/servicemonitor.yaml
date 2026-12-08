@@ -13,3 +13,12 @@ spec:
     - port: http
       path: /metrics
       interval: 60s
+      metricRelabelings:
+        # 2026-12-08: this one histogram was 2,533 of the job's 3,474 series
+        # (149 controller/action/code combinations x 17 buckets). Its _count
+        # and _sum are kept, so request rates and mean latency per action still
+        # work; percentiles come from the server-wide histogram
+        # microsoft_aspnetcore_hosting_http_server_request_duration_bucket.
+        - sourceLabels: [__name__]
+          regex: http_request_duration_seconds_bucket
+          action: drop
