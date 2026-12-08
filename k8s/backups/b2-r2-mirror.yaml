@@ -32,7 +32,10 @@ spec:
   jobTemplate:
     spec:
       backoffLimit: 1
-      activeDeadlineSeconds: 43200   # 12 h
+      # 20 h (was 12 h until 2026-12-08). At the 2 MiB/s ceiling 12 h moves about 84 GiB; a
+      # 127 GiB first upload of Kopia data on 12/07 was killed two thirds through. 20 h moves
+      # about 140 GiB and still ends 4 h before the next day's run.
+      activeDeadlineSeconds: 72000
       template:
         metadata:
           labels:
@@ -84,15 +87,18 @@ spec:
               echo "[$(date -u)] B2 -> R2 mirror complete"
             env:
             # source:destination (R2 bucket names must be lowercase)
+            # Buckets are copied one after another in this order. garage-offsite is LAST on
+            # purpose (2026-12-08): it is the one that can grow by a hundred GiB in a day, and
+            # when it came first and ran into the deadline the other six were never reached.
             - name: BUCKET_PAIRS
               value: >-
-                garage-offsite:garage-offsite
                 AS5402T-Backups:as5402t-backups
                 k3s-velero-eljefe-backups:k3s-velero-eljefe-backups
                 Marmoset:marmoset
                 DS423-Backups:ds423-backups
                 restic-backup-neonmarmoset:restic-backup-neonmarmoset
                 restic-backup-m920s:restic-backup-m920s
+                garage-offsite:garage-offsite
             - name: RECYCLE_BUCKET
               value: "b2-mirror-recycle"
             # Same ceiling as the other off-site jobs: 2 MiB/s, about half the home uplink.
