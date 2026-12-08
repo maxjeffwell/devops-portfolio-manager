@@ -1,0 +1,41 @@
+---
+# x509-certificate-exporter: expiry of certificate FILES on the nodes (k3s PKI,
+# pg-ha TLS, headscale, kubeconfig client certificates) into the cluster
+# Prometheus (ServiceMonitor) + PrometheusRule -> Alertmanager. Added 2026-12-08.
+# Values and security notes: helm-charts/x509-certificate-exporter.
+# NetworkPolicy: k8s/monitoring/x509-certificate-exporter-netpol.yaml.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: x509-certificate-exporter
+  namespace: argocd
+  labels:
+    app: x509-certificate-exporter
+    infrastructure: "true"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  sources:
+    - repoURL: https://charts.enix.io
+      chart: x509-certificate-exporter
+      targetRevision: 4.2.4
+      helm:
+        valueFiles:
+          - $values/helm-charts/x509-certificate-exporter/values-override.yaml
+    - repoURL: https://github.com/maxjeffwell/devops-portfolio-manager.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      limit: 5
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 3m

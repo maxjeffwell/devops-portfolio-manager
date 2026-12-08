@@ -1,0 +1,88 @@
+# x509-certificate-exporter: expiry of certificates that live in FILES on the
+# nodes. Blackbox probes already cover certificates served on a reachable port;
+# nothing covered the k3s PKI, the pg-ha TLS files, headscale's certificate or
+# the admin client certificates embedded in kubeconfig files. Added 2026-12-08.
+#
+# Security notes:
+#  - The hostPath pods run as root and mount directories that also hold private
+#    keys (k3s server/tls holds the cluster CA keys). They are read-only, have
+#    all capabilities dropped, a service account with no permissions and no
+#    network egress
+#    (k8s/monitoring/x509-certificate-exporter-netpol.yaml). Image is pinned by
+#    digest for the same reason.
+#  - secretsExporter stays OFF: it needs get/list/watch on every Secret in the
+#    cluster, and the certificates it would add are already probed by blackbox.
+image:
+  digest: sha256:3863f835ba95af6b8130a0ab0d8063b2a6136adc495111b017371637d0137a88
+
+secretsExporter:
+  enabled: false
+
+hostPathsExporter:
+  # Run on every node whatever its taints (laptop, GPU, VPS).
+  tolerations:
+    - operator: Exists
+  resources:
+    requests: {cpu: 5m, memory: 24Mi}
+    limits: {memory: 64Mi}
+  daemonSets:
+    # m920s, m720q, elitedesk: k3s server + agent PKI and the pg-ha stack.
+    servers:
+      nodeSelector:
+        node-role.kubernetes.io/control-plane: "true"
+      watchDirectories:
+        - /var/lib/rancher/k3s/server/tls/**/*.crt
+        - /var/lib/rancher/k3s/agent/*.crt
+      watchFiles:
+        - /etc/patroni/tls/server.crt
+        - /etc/patroni/tls/ca.crt
+        - /etc/etcd-patroni/tls/server.crt
+        - /etc/etcd-patroni/tls/peer.crt
+        - /etc/etcd-patroni/tls/ca.crt
+        - /etc/etcd-patroni/tls/peer-ca.crt
+        - /etc/pgbouncer-pg-ha/tls/server.crt
+        - /etc/pgbouncer-pg-ha/tls/ca.crt
+      # /etc/rancher/k3s/k3s.yaml is NOT watched: its client certificate is the
+      # same one as server/tls/client-admin.crt, and mounting that directory
+      # would also expose config.yaml (etcd S3 keys) to the pod.
+    # Everything that is not a server: kubelet client/serving certificates.
+    agents:
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - {key: node-role.kubernetes.io/control-plane, operator: DoesNotExist}
+      watchDirectories:
+        - /var/lib/rancher/k3s/agent/*.crt
+    # headscale's certificate: the live host and the one that holds the synced copy.
+    headscale:
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - {key: kubernetes.io/hostname, operator: In, values: [m920s, debian-marmoset]}
+      watchFiles:
+        - /etc/headscale/tls/tls.crt
+    # Copied k3s admin client certificates in user kubeconfigs (these do not
+    # rotate with k3s; the one on debian-marmoset expires 2027-09-25).
+    kubeconfigs:
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - {key: kubernetes.io/hostname, operator: In, values: [debian-marmoset, neonmarmoset]}
+      watchKubeconfFiles:
+        - /home/maxjeffwell/.kube/config
+
+prometheusServiceMonitor:
+  create: true
+  extraLabels: {release: prometheus}
+
+prometheusRules:
+  create: true
+  extraLabels: {release: prometheus}
+  warningDaysLeft: 28
+  criticalDaysLeft: 14
