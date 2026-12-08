@@ -213,6 +213,7 @@ spec:
             - { name: run,           mountPath: /var/run }
             # Writable jellyfin-web (seeded by the seed-web init container).
             - { name: web,           mountPath: /jellyfin/jellyfin-web }
+            - { name: pg-ha-ca,      mountPath: /etc/pg-ha, readOnly: true }
           livenessProbe:
             httpGet: { path: /health, port: 8096 }
             initialDelaySeconds: 30
@@ -248,3 +249,27 @@ spec:
         - name: encoding-defaults
           configMap:
             name: jellyfin-encoding-defaults
+        # 2026-12-08: Jellyfin's database is PostgreSQL on the Patroni cluster (database
+        # "jellyfin" on pg-ha, direct on :5000), no longer SQLite. Upstream Jellyfin ships
+        # SQLite only; this uses the community provider plugin "PostgreSQL Database
+        # Provider" 3.2.0 (BORNIOS), installed by hand on the config volume with auto-update
+        # off. What is NOT in git, because it lives on that volume:
+        #   /config/config/database.xml          DatabaseType PLUGIN_PROVIDER + the connection
+        #                                        string, INCLUDING THE PASSWORD IN CLEAR TEXT
+        #                                        (also in Secret jellyfin/jellyfin-db)
+        #   /config/plugins/PostgreSQL Database Provider_3.2.0.0/
+        #   /config/plugins/configurations/Jellyfin.Database.Providers.Postgres.xml
+        # ROLLBACK to SQLite: copy /config/config/database.xml.sqlite-20261208 over
+        # database.xml and restart the pod. /config/data/jellyfin.db is the untouched SQLite
+        # database as of the switch; anything watched after the switch is not in it.
+        # BEFORE UPGRADING the Jellyfin image: check that the provider supports the new
+        # server version (it is built against 12.1 and patches schema differences at start).
+        # Migration lesson: the plugin's SQLite import silently dropped rows whose parent row
+        # was stored after them; the source copy had to be reordered first, and the result
+        # checked by counting rows on both sides. Do not trust its "completed" message.
+        - name: pg-ha-ca
+          secret:
+            secretName: pg-ha-ca
+            items:
+              - { key: ca.crt, path: ca.crt }
+            defaultMode: 0444
