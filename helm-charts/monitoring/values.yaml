@@ -790,6 +790,18 @@ kube-prometheus-stack:
     prometheus:
       monitor:
         interval: 31s
+        # 2026-12-08 (systemd collector, see extraArgs): every unit reports five
+        # states. Keep "active" and "failed"; the other three are derivable and
+        # would triple the series count for nothing.
+        metricRelabelings:
+          - sourceLabels: [__name__, state]
+            regex: node_systemd_unit_state;(activating|deactivating|inactive)
+            action: drop
+    # systemd collector: the pod is not root, so it talks to the SYSTEM bus. The
+    # host rootfs is already mounted read-only at /host/root, which is enough to
+    # connect to the socket; no extra hostPath mount is needed.
+    env:
+      DBUS_SYSTEM_BUS_ADDRESS: unix:path=/host/root/run/dbus/system_bus_socket
     resources:
       requests:
         cpu: 10m
@@ -810,6 +822,11 @@ kube-prometheus-stack:
       # node exporter collects. The two field lists are node-exporter's DEFAULT pattern
       # joined with PMM's, so nothing the main Prometheus already had is dropped (a
       # --collector.*.fields flag replaces the default, it does not add to it).
+      # 2026-12-08: state of host services and timers. Garage, Patroni, etcd,
+      # HAProxy, PgBouncer, headscale and the restic/borg timers all run as host
+      # units, and a failed one was invisible. Alert: k8s/monitoring/systemd-unit-alerts.yaml.
+      - --collector.systemd
+      - '--collector.systemd.unit-include=.+\.(service|timer)'
       - --collector.processes
       - --collector.meminfo_numa
       - --collector.buddyinfo

@@ -1,0 +1,41 @@
+---
+# Host systemd units, from the node exporter's systemd collector (enabled in
+# helm-charts/monitoring/values.yaml on 2026-12-08). Covers six of the seven k3s
+# nodes (not marmoset, see below).
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: systemd-unit-alerts
+  namespace: monitoring
+  labels:
+    release: prometheus
+spec:
+  groups:
+    - name: host-systemd
+      rules:
+        - alert: HostSystemdUnitFailed
+          # A oneshot started by a timer stays "failed" until its next good run,
+          # so this also catches a backup or maintenance job that broke.
+          expr: node_systemd_unit_state{job="node-exporter", state="failed"} == 1
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $labels.name }} is failed on {{ $labels.instance }}"
+            description: "systemd unit {{ $labels.name }} has been in the failed state for 15 minutes. Check with: systemctl status {{ $labels.name }}"
+        - alert: HostSystemdCollectorDown
+          # Without this the alert above would go quiet if the exporter lost its
+          # D-Bus connection.
+          # marmoset is excluded: it is the one Ubuntu node, and there dbus-daemon
+          # enforces AppArmor mediation, which refuses the containerd-confined
+          # pod ("An AppArmor policy prevents this sender"). It is a laptop that
+          # hosts no services, so the pod is not run unconfined just for this.
+          expr: |
+            node_scrape_collector_success{job="node-exporter", collector="systemd"} == 0
+            unless on (namespace, pod) kube_pod_info{node="marmoset"}
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "node exporter cannot read systemd state on {{ $labels.instance }}"
+            description: "The systemd collector has failed for 15 minutes, so failed host units on this node are not being detected."
