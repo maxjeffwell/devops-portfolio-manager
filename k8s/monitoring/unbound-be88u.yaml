@@ -1,0 +1,68 @@
+# Unbound on the BE88U router: metrics for the main Prometheus (added 2026-12-08).
+#
+# Source: letsencrypt/unbound_exporter v0.6.0 running ON the router (Entware service
+# /opt/etc/init.d/S99unbound_exporter, binary /opt/bin/unbound_exporter built for linux/arm64
+# because no aarch64 build is published). It has to run there: Unbound's control port listens
+# on the router's loopback only, and unbound_manager owns that configuration. The exporter
+# reads with stats_noreset, so the counters the router GUI shows are left alone, and serves
+# http://192.168.50.1:9167/metrics on the LAN address only.
+#
+# Network detail beyond the router's LAN address is deliberately not recorded here (public repo).
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: ScrapeConfig
+metadata:
+  name: unbound-be88u
+  namespace: monitoring
+  labels:
+    release: prometheus
+spec:
+  jobName: unbound
+  metricsPath: /metrics
+  scheme: HTTP
+  scrapeInterval: 60s
+  scrapeTimeout: 15s
+  staticConfigs:
+    - targets: ["192.168.50.1:9167"]
+      labels: {host: be88u}
+  relabelings:
+    - sourceLabels: [host]
+      targetLabel: instance
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: unbound-be88u
+  namespace: monitoring
+  labels:
+    app: unbound
+    release: prometheus
+    role: alert-rules
+spec:
+  groups:
+    - name: unbound
+      rules:
+        - alert: UnboundDown
+          # The exporter answers but cannot reach Unbound: the resolver itself is down or its
+          # control port is. (The router being unreachable altogether is covered by the
+          # existing LAN and DNS probes; this fires only while the exporter is up.)
+          expr: unbound_up{job="unbound"} == 0
+          for: 3m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Unbound on {{ $labels.instance }} is not answering its control port"
+            description: >-
+              The router's recursive resolver is down or not controllable. Clients fall back
+              to whatever dnsmasq can still answer. On the router: `pidof unbound`,
+              `unbound-control status`, and the unbound_manager menu in amtm.
+        - alert: UnboundExporterDown
+          expr: up{job="unbound"} == 0 or absent(up{job="unbound"})
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "No Unbound metrics from the BE88U for 15 minutes"
+            description: >-
+              The exporter on the router is not answering on 192.168.50.1:9167. It is an
+              Entware service: `/opt/etc/init.d/S99unbound_exporter check` and `start`.
+              A firmware or Entware update can leave it stopped.
