@@ -149,7 +149,7 @@ spec:
 # (its bundled valkey_exporter connects to each member on 6379). It logs in as the ACL user
 # `pmm`, which may run INFO, SLOWLOG, LATENCY, DBSIZE, ROLE and CLIENT LIST only: no key
 # access and no CONFIG GET (that would expose the replication password). The password is in
-# Secret pmm/pmm-redis-ha-monitor. Sentinels are not monitored by PMM (no 26379 here).
+# Secret pmm/pmm-redis-ha-monitor. The Sentinels have their own rule below.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -171,3 +171,28 @@ spec:
               app.kubernetes.io/name: pmm
       ports:
         - { port: 6379, protocol: TCP }
+---
+# 2026-12-08: PMM also monitors the three Sentinels (port 26379), as the same ACL user `pmm`.
+# On a Sentinel that user may run INFO, ROLE, CLIENT LIST and the read-only SENTINEL queries
+# (MASTERS, REPLICAS, SENTINELS, CKQUORUM): no FAILOVER, SET, REMOVE, RESET or CONFIG.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-pmm-to-redis-ha-sentinel
+  namespace: default
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: redis-ha
+      apps.kubeblocks.io/component-name: redis-sentinel
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: pmm
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: pmm
+      ports:
+        - { port: 26379, protocol: TCP }
