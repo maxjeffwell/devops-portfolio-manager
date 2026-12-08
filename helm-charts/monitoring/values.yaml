@@ -795,7 +795,7 @@ kube-prometheus-stack:
         cpu: 10m
         memory: 32Mi
       limits:
-        memory: 64Mi
+        memory: 96Mi   # 2026-12-08: was 64Mi; 26-37Mi used before the PMM collectors below were added
     # thermal_zone is redundant with hwmon (which reports 12-27 sensors per
     # physical node vs 3-9 here) and fails outright on marmoset every scrape:
     # thermal_zone8 (iwlwifi_1) returns ENODATA and node-exporter 1.8.2 has no
@@ -805,6 +805,16 @@ kube-prometheus-stack:
       # pg-ha backup freshness (pg_ha_backup.prom). rootfs is mounted at /host/root.
       # The directory must exist on EVERY node, or NodeTextFileCollectorScrapeError fires.
       - --collector.textfile.directory=/host/root/var/lib/node_exporter/textfile_collector
+      # 2026-12-08: PMM scrapes these same exporters for its OS dashboards (no pmm-client on
+      # the hosts). Its Memory, Network, NUMA and Processes dashboards need what PMM's own
+      # node exporter collects. The two field lists are node-exporter's DEFAULT pattern
+      # joined with PMM's, so nothing the main Prometheus already had is dropped (a
+      # --collector.*.fields flag replaces the default, it does not add to it).
+      - --collector.processes
+      - --collector.meminfo_numa
+      - --collector.buddyinfo
+      - '--collector.vmstat.fields=^((oom_kill|pgpg|pswp|pg.*fault).*|pg(steal_(kswapd|direct)|refill|alloc)_(movable|normal|dma3?2?)|nr_(dirty.*|slab.*|vmscan.*|isolated.*|free.*|shmem.*|i?n?active.*|anon_transparent_.*|writeback.*|unstable|unevictable|mlock|mapped|bounce|page_table_pages|kernel_stack)|drop_slab|slabs_scanned|pgd?e?activate|pgpg(in|out)|pswp(in|out)|pgm?a?j?fault)$'
+      - '--collector.netstat.fields=^(.*_(InErrors|InErrs)|Ip_Forwarding|Ip(6|Ext)_(InOctets|OutOctets)|Icmp6?_(InMsgs|OutMsgs)|TcpExt_(Listen.*|Syncookies.*|TCPSynRetrans|TCPTimeouts|TCPOFOQueue|TCPRcvQDrop)|Tcp_(ActiveOpens|InSegs|OutSegs|OutRsts|PassiveOpens|RetransSegs|CurrEstab)|Udp_(InDatagrams|OutDatagrams|NoPorts|RcvbufErrors|SndbufErrors)|.*_(InErrors|InErrs|InCsumErrors)|Tcp_(ActiveOpens|PassiveOpens|RetransSegs|CurrEstab|AttemptFails|OutSegs|InSegs|EstabResets|OutRsts|OutSegs)|Tcp_Rto(Algorithm|Min|Max)|Udp_(RcvbufErrors|SndbufErrors)|Udp(6?|Lite6?)_(InDatagrams|OutDatagrams|RcvbufErrors|SndbufErrors|NoPorts)|Icmp6?_(OutEchoReps|OutEchos|InEchos|InEchoReps|InAddrMaskReps|InAddrMasks|OutAddrMaskReps|OutAddrMasks|InTimestampReps|InTimestamps|OutTimestampReps|OutTimestamps|OutErrors|InDestUnreachs|OutDestUnreachs|InTimeExcds|InRedirects|OutRedirects|InMsgs|OutMsgs)|IcmpMsg_(InType3|OutType3)|Ip(6|Ext)_(InOctets|OutOctets)|Ip_Forwarding|TcpExt_(Listen.*|Syncookies.*|TCPTimeouts))$'
 
   # Kube State Metrics - collect Kubernetes object metrics
   kubeStateMetrics:
