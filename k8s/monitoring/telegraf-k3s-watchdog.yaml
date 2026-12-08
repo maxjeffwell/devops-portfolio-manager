@@ -67,10 +67,9 @@ data:
     [[inputs.kubernetes]]
       url = "https://${HOST_IP}:10250"
       bearer_token = "/var/run/secrets/kubernetes.io/serviceaccount/token"
-      # k3s signs kubelet serving certificates with its server CA, but the name on them is
-      # not the address used here, so the chain cannot be verified by name. The connection
-      # never leaves the node.
-      insecure_skip_verify = true
+      # k3s signs kubelet serving certificates with the cluster CA and puts the node address
+      # on them, so the connection is fully verified (tested on m920s, the VPS and marmoset).
+      tls_ca = "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt"
       # No pod labels as tags: with ~250 pods they are the main source of cardinality.
       label_include = []
       label_exclude = ["*"]
