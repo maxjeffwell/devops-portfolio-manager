@@ -1,0 +1,166 @@
+# Weekly restore test of the nightly pg-ha logical dumps (added 2026-12-08).
+#
+# pg-ha-dump.sh on the Patroni primary writes one pg_dump -Fc file per database to
+# the Synology every night at 04:00. Those files had freshness alerts but had never
+# been restored by anything automatic. This job proves they restore:
+#   init "fetch"   (uid 109 = postgres on the hosts, the only uid that may read the
+#                  share) takes the newest run, refuses it if older than 36 h, checks
+#                  every file against SHA256SUMS, and copies the dumps into memory.
+#   main "restore" starts a throwaway stock PostgreSQL 18 on a local socket and
+#                  restores each dump with --exit-on-error. Any error fails the job.
+# A dump that needs an extension the stock image lacks (immich: vector search) is
+# reported as SKIPPED, not tested and not failed: say so rather than pretend.
+# globals.sql (roles and password hashes) is deliberately not copied or loaded.
+#
+# No network: the pod matches none of the egress allowances in namespace default
+# (default-deny), and the NFS volume is mounted by the node, not by the pod.
+# Runs on the three LAN servers only: they are the hosts the Synology exports to.
+# Manual run: kubectl create job -n default --from=cronjob/pg-ha-dump-restore-test pg-ha-dump-restore-test-manual
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: pg-ha-dump-restore-test
+  namespace: default
+  labels:
+    app: pg-ha-dump-restore-test
+spec:
+  timeZone: "America/New_York"
+  schedule: "15 7 * * 0"        # Sundays 07:15, after the 04:00 dump and the other restore tests
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 1800
+      template:
+        metadata:
+          labels:
+            app: pg-ha-dump-restore-test
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          affinity:
+            nodeAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                nodeSelectorTerms:
+                  - matchExpressions:
+                      - {key: node-role.kubernetes.io/control-plane, operator: Exists}
+          securityContext:
+            seccompProfile: {type: RuntimeDefault}
+          initContainers:
+            - name: fetch
+              image: postgres:18-alpine@sha256:4239b4eefbca93fc6c8acc998198c6fdccfdf74d1c05f4aebf882998bdc01411
+              securityContext:
+                runAsUser: 109
+                runAsGroup: 109
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: {drop: [ALL]}
+              command:
+                - /bin/sh
+                - -c
+                - |
+                  set -eu
+                  run=$(ls -1d /dumps/20*Z | sort | tail -1)
+                  [ -n "$run" ] || { echo "FAIL: no dump runs on the share"; exit 1; }
+                  age=$(( $(date +%s) - $(stat -c %Y "$run/SHA256SUMS") ))
+                  echo "newest run: $(basename "$run"), $(( age / 3600 )) h old"
+                  [ "$age" -lt 129600 ] || { echo "FAIL: newest dump run is older than 36 h"; exit 1; }
+                  ( cd "$run" && sha256sum -c SHA256SUMS ) || { echo "FAIL: a dump does not match SHA256SUMS"; exit 1; }
+                  n=0
+                  for f in "$run"/*.dump; do cp "$f" /work/; n=$((n+1)); done
+                  chmod 644 /work/*.dump
+                  basename "$run" > /work/RUN
+                  echo "copied $n dumps, $(du -sh /work | cut -f1)"
+              resources:
+                requests: {cpu: 20m, memory: 32Mi}
+                limits: {memory: 300Mi}
+              volumeMounts:
+                - {name: dumps, mountPath: /dumps, readOnly: true}
+                - {name: work, mountPath: /work}
+          containers:
+            - name: restore
+              image: postgres:18-alpine@sha256:4239b4eefbca93fc6c8acc998198c6fdccfdf74d1c05f4aebf882998bdc01411
+              securityContext:
+                runAsUser: 70
+                runAsGroup: 70
+                allowPrivilegeEscalation: false
+                capabilities: {drop: [ALL]}
+              env:
+                - {name: POSTGRES_HOST_AUTH_METHOD, value: trust}
+                - {name: PGDATA, value: /pgdata/data}
+                - {name: PGHOST, value: /var/run/postgresql}
+                - {name: PGUSER, value: postgres}
+              command:
+                - /bin/sh
+                - -c
+                - |
+                  set -u
+                  docker-entrypoint.sh postgres -c listen_addresses= -c fsync=off -c max_wal_size=2GB >/tmp/pg.log 2>&1 &
+                  i=0; until pg_isready -q; do i=$((i+1)); [ $i -gt 60 ] && { echo "FAIL: PostgreSQL did not start"; tail -20 /tmp/pg.log; exit 1; }; sleep 2; done
+                  sleep 3; until pg_isready -q; do sleep 1; done     # the entrypoint restarts once after initdb
+                  echo "restore test of run $(cat /work/RUN) on $(psql -XAt -c 'show server_version')"
+                  ok=0; skipped=0; failed=0
+                  for f in /work/*.dump; do
+                    db=$(basename "$f" .dump)
+                    ext=$(pg_restore -l "$f" | awk '/ EXTENSION - / && $NF != "plpgsql" {printf "%s ", $NF}')
+                    if [ -n "$ext" ]; then echo "SKIPPED $db: needs extension(s) $ext(not in the stock image)"; skipped=$((skipped+1)); continue; fi
+                    t="rt_$(echo "$db" | tr -c 'a-z0-9_\n' '_')"
+                    createdb "$t"
+                    if pg_restore --no-owner --no-privileges --exit-on-error -d "$t" "$f" 2>/tmp/err; then
+                      tables=$(psql -XAt -d "$t" -c "select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace where c.relkind='r' and n.nspname not in ('pg_catalog','information_schema')")
+                      rows=$(psql -XAt -d "$t" -c "select coalesce(sum((xpath('/row/c/text()', query_to_xml(format('select count(*) as c from %I.%I', n.nspname, c.relname), false, true, '')))[1]::text::bigint),0) from pg_class c join pg_namespace n on n.oid=c.relnamespace where c.relkind='r' and n.nspname not in ('pg_catalog','information_schema')")
+                      if [ "$tables" -gt 0 ]; then echo "OK      $db: $tables tables, $rows rows, $(psql -XAt -c "select pg_size_pretty(pg_database_size('$t'))")"; ok=$((ok+1))
+                      else echo "FAILED  $db: restored without error but contains no tables"; failed=$((failed+1)); fi
+                    else
+                      echo "FAILED  $db: $(head -3 /tmp/err | tr '\n' ' ')"; failed=$((failed+1))
+                    fi
+                    dropdb "$t"
+                  done
+                  echo "RESULT ok=$ok skipped=$skipped failed=$failed"
+                  pg_ctl stop -m fast -D "$PGDATA" >/dev/null 2>&1 || true
+                  [ "$failed" = 0 ] && [ "$ok" -gt 0 ]
+              resources:
+                requests: {cpu: 250m, memory: 256Mi}
+                limits: {memory: 1Gi}
+              volumeMounts:
+                - {name: work, mountPath: /work, readOnly: true}
+                - {name: pgdata, mountPath: /pgdata}
+                - {name: run, mountPath: /var/run/postgresql}
+                - {name: tmp, mountPath: /tmp}
+          volumes:
+            - name: dumps
+              nfs: {server: 192.168.50.109, path: /volume1/Iron_Wolf/Backups/patroni/pg-ha-dumps, readOnly: true}
+            - {name: work, emptyDir: {medium: Memory, sizeLimit: 256Mi}}
+            - {name: pgdata, emptyDir: {sizeLimit: 4Gi}}
+            - {name: run, emptyDir: {}}
+            - {name: tmp, emptyDir: {}}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: pg-ha-dump-restore-test
+  namespace: monitoring
+  labels:
+    release: prometheus
+spec:
+  groups:
+    - name: pg-ha-dump-restore-test
+      rules:
+        - alert: PgHaDumpRestoreTestFailed
+          expr: kube_job_status_failed{namespace="default", job_name=~"pg-ha-dump-restore-test.*"} > 0
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "The weekly restore test of the pg-ha dumps failed ({{ $labels.job_name }})"
+            description: "A nightly dump did not restore, did not match its checksum, or was older than 36 h. kubectl logs -n default job/{{ $labels.job_name }} --all-containers. The alert clears when the failed Job is deleted or ages out."
+        - alert: PgHaDumpRestoreTestStale
+          expr: time() - kube_cronjob_status_last_successful_time{namespace="default", cronjob="pg-ha-dump-restore-test"} > 9 * 86400
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            summary: "No successful restore test of the pg-ha dumps for {{ $value | humanizeDuration }}"
+            description: "It should succeed every Sunday at 07:15. kubectl get jobs -n default | grep pg-ha-dump-restore-test."
