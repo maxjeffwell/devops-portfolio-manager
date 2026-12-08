@@ -1,17 +1,22 @@
-# Unbound on the BE88U router: metrics for the main Prometheus (added 2026-12-08).
+# Unbound on the two routers (BE88U and AX86U Pro): metrics for the main Prometheus
+# (BE88U added 2026-12-08, AX86U Pro the same day).
 #
-# Source: letsencrypt/unbound_exporter v0.6.0 running ON the router (Entware service
-# /opt/etc/init.d/S99unbound_exporter, binary /opt/bin/unbound_exporter built for linux/arm64
-# because no aarch64 build is published). It has to run there: Unbound's control port listens
-# on the router's loopback only, and unbound_manager owns that configuration. The exporter
-# reads with stats_noreset, so the counters the router GUI shows are left alone, and serves
-# http://192.168.50.1:9167/metrics on the LAN address only.
+# Source: letsencrypt/unbound_exporter v0.6.0 running ON each router (Entware service
+# /opt/etc/init.d/S99unbound_exporter, binary /opt/bin/unbound_exporter). It has to run there:
+# Unbound's control port listens on the router's loopback only, and unbound_manager owns that
+# configuration. Entware has no package for this exporter (its index has node, snmp, blackbox,
+# haproxy, collectd and statsd exporters only) and the project publishes no aarch64 build, so
+# the binary was built once from the v0.6.0 tag with
+#   CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build
+# and the same file (sha256 d3364ea4...1f50fd) copied to both routers. The exporter reads with
+# stats_noreset, so the counters the router GUI shows are left alone, and serves port 9167 on
+# each router's LAN address only.
 #
-# Network detail beyond the router's LAN address is deliberately not recorded here (public repo).
+# Network detail beyond the routers' LAN addresses is deliberately not recorded here (public repo).
 apiVersion: monitoring.coreos.com/v1alpha1
 kind: ScrapeConfig
 metadata:
-  name: unbound-be88u
+  name: unbound-routers
   namespace: monitoring
   labels:
     release: prometheus
@@ -24,6 +29,8 @@ spec:
   staticConfigs:
     - targets: ["192.168.50.1:9167"]
       labels: {host: be88u}
+    - targets: ["192.168.50.103:9167"]
+      labels: {host: ax86u}
   relabelings:
     - sourceLabels: [host]
       targetLabel: instance
@@ -31,7 +38,7 @@ spec:
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:
-  name: unbound-be88u
+  name: unbound-routers
   namespace: monitoring
   labels:
     app: unbound
@@ -56,13 +63,13 @@ spec:
               to whatever dnsmasq can still answer. On the router: `pidof unbound`,
               `unbound-control status`, and the unbound_manager menu in amtm.
         - alert: UnboundExporterDown
-          expr: up{job="unbound"} == 0 or absent(up{job="unbound"})
+          expr: up{job="unbound"} == 0 or (count(up{job="unbound"}) < 2) or absent(up{job="unbound"})
           for: 15m
           labels:
             severity: warning
           annotations:
-            summary: "No Unbound metrics from the BE88U for 15 minutes"
+            summary: "No Unbound metrics from {{ $labels.instance }} for 15 minutes"
             description: >-
-              The exporter on the router is not answering on 192.168.50.1:9167. It is an
+              The exporter on that router is not answering on port 9167. It is an
               Entware service: `/opt/etc/init.d/S99unbound_exporter check` and `start`.
               A firmware or Entware update can leave it stopped.
