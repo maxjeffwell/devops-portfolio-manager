@@ -6,7 +6,7 @@
 # Security notes:
 #  - The hostPath pods run as root and mount directories that also hold private
 #    keys (k3s server/tls holds the cluster CA keys). They are read-only, have
-#    all capabilities dropped, a service account with no permissions and no
+#    all capabilities dropped (two keep DAC_READ_SEARCH, see below), a service account with no permissions and no
 #    network egress
 #    (k8s/monitoring/x509-certificate-exporter-netpol.yaml). Image is pinned by
 #    digest for the same reason.
@@ -28,6 +28,18 @@ hostPathsExporter:
   daemonSets:
     # m920s, m720q, elitedesk: k3s server + agent PKI and the pg-ha stack.
     servers:
+      # The pg-ha TLS directories belong to their service users (0750) and
+      # ~/.kube to the login user (0700). Root with every capability dropped
+      # cannot read them ("permission denied"), so these two DaemonSets get the
+      # one read-only capability back. It allows reading, never writing.
+      securityContext: &read_any
+        runAsUser: 0
+        runAsGroup: 0
+        readOnlyRootFilesystem: true
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop: [ALL]
+          add: [DAC_READ_SEARCH]
       nodeSelector:
         node-role.kubernetes.io/control-plane: "true"
       watchDirectories:
@@ -68,6 +80,7 @@ hostPathsExporter:
     # Copied k3s admin client certificates in user kubeconfigs (these do not
     # rotate with k3s; the one on debian-marmoset expires 2027-09-25).
     kubeconfigs:
+      securityContext: *read_any
       affinity:
         nodeAffinity:
           requiredDuringSchedulingIgnoredDuringExecution:
