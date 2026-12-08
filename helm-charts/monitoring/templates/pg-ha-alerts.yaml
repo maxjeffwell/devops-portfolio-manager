@@ -24,6 +24,45 @@ spec:
           annotations:
             summary: pg-ha reports more than one leader
             description: Split-brain risk. Check etcd-patroni quorum and watchdog on each host.
+        - alert: PgHaLeaderChanged
+          # Notification, not a fault by itself: a different member became primary in the last
+          # 15 minutes (failover or switchover). It fires on the NEW primary and clears by itself.
+          # 2026-12-08: the primary flag had flipped 18 times across the three members in 7 days.
+          expr: |
+            changes(patroni_primary{job="pg-ha-patroni"}[15m]) > 0
+              and patroni_primary{job="pg-ha-patroni"} == 1
+          for: 0m
+          labels: {severity: warning}
+          annotations:
+            summary: pg-ha primary changed to {{`{{ $labels.instance }}`}}
+            description: A failover or switchover happened in the last 15 minutes. If nobody ran one, look at the old primary (`journalctl -u patroni` there) and at PgHaDcsContactStale / PgHaEtcdSlowDisk around the same time.
+        - alert: PgHaDcsContactStale
+          # Seconds since this Patroni last reached etcd, measured at scrape time so the age of
+          # the sample itself is not counted. Patroni refreshes every loop_wait (10 s): the 7-day
+          # maximum on 2026-12-08 was 11 s. The leader lease is ttl 40 s, so 25 s means two
+          # refreshes were missed and a demotion is close. On a replica it means that member
+          # could not take part in a failover.
+          expr: timestamp(patroni_dcs_last_seen{job="pg-ha-patroni"}) - patroni_dcs_last_seen{job="pg-ha-patroni"} > 25
+          for: 0m
+          labels: {severity: warning}
+          annotations:
+            summary: Patroni on {{`{{ $labels.instance }}`}} has not reached etcd for {{`{{ $value | humanizeDuration }}`}}
+            description: The primary gives up its role when its 40 s lease runs out. Check etcd-patroni on that host and its network path to the other two members.
+        - alert: PgHaEtcdSlowDisk
+          # 99th percentile time for etcd to sync its write-ahead log. etcd-patroni runs with the
+          # default 100 ms heartbeat and 1 s election timeout; etcd's guidance is under 10 ms.
+          # Sustained values near the heartbeat interval lead to missed heartbeats, etcd leader
+          # elections and, through them, Patroni failovers. The stock etcdHighFsyncDurations
+          # alert only starts at 500 ms. In the 7 days before 2026-12-08: under 5 ms normally,
+          # above 100 ms for 9 minutes on m720q and 4 on elitedesk, never above 250 ms.
+          expr: |
+            histogram_quantile(0.99, sum by (instance, le) (
+              rate(etcd_disk_wal_fsync_duration_seconds_bucket{job="pg-ha-etcd"}[5m]))) > 0.1
+          for: 5m
+          labels: {severity: warning}
+          annotations:
+            summary: pg-ha etcd on {{`{{ $labels.instance }}`}} syncs its log slowly ({{`{{ $value | humanizeDuration }}`}} at the 99th percentile)
+            description: Slow disk under /var/lib/etcd-patroni on that host. Look for whatever else is writing heavily to the same device (iostat, backups, scrubs).
         - alert: PgHaReplicationLag
           expr: |
             scalar(max(patroni_xlog_location{job="pg-ha-patroni"}))
