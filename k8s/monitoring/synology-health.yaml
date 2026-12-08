@@ -1,0 +1,121 @@
+---
+# Synology DS423: system, disk and RAID health from Synology's own MIBs (module
+# synology_nas in the monitoring chart's SNMP exporter config). Added 2026-12-08:
+# until then SNMP reported only volume sizes, and nothing warned about a disk
+# before the array had already degraded. Separate job from snmp-synology
+# (hrstorage, in the chart) so that job and its rules are untouched.
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: ScrapeConfig
+metadata:
+  name: snmp-synology-health
+  namespace: monitoring
+  labels:
+    release: prometheus
+spec:
+  jobName: snmp-synology-health
+  metricsPath: /snmp
+  scheme: HTTP
+  scrapeInterval: 60s
+  scrapeTimeout: 30s
+  params:
+    module: [synology_nas]
+    auth: [synology_v3]
+  staticConfigs:
+    - targets: ["10.0.0.5"]
+      labels: {role: nas}
+  relabelings:
+    - sourceLabels: [__address__]
+      targetLabel: __param_target
+    - targetLabel: instance
+      replacement: synology
+    - targetLabel: __address__
+      replacement: snmp-exporter.monitoring.svc.cluster.local:9116
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: synology-health
+  namespace: monitoring
+  labels:
+    release: prometheus
+spec:
+  groups:
+    - name: synology-health
+      rules:
+        - alert: SynologyDiskHealthNotNormal
+          # 1 normal, 2 warning, 3 critical, 4 failing. This is DSM's own
+          # SMART-based verdict and is the early warning: the array is still
+          # redundant when it first leaves 1.
+          expr: synoDiskHealthStatus{job="snmp-synology-health"} != 1
+          for: 10m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Synology {{ $labels.diskID }} ({{ $labels.diskModel }}): health status {{ $value }}"
+            description: "2 = warning, 3 = critical, 4 = failing. Check Storage Manager > HDD/SSD in DSM and plan a replacement while the mirror is still intact."
+        - alert: SynologyDiskStatusNotNormal
+          # 1 normal, 2 initialized, 3 not initialized, 4 system partition failed, 5 crashed.
+          expr: synoDiskStatus{job="snmp-synology-health"} != 1
+          for: 10m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Synology {{ $labels.diskID }}: disk status {{ $value }}"
+            description: "4 = system partition failed, 5 = crashed, 3 = not initialized (a replaced disk not yet added to the pool)."
+        - alert: SynologyDiskBadSectorsGrowing
+          expr: increase(synoDiskBadSector{job="snmp-synology-health"}[24h]) > 0
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Synology {{ $labels.diskID }}: bad sector count rose in the last 24 h"
+            description: "Now {{ $value }} more than a day ago. A growing count on a disk in a two-disk mirror is a reason to order the replacement."
+        - alert: SynologyDiskTemperatureHigh
+          # Normal on 2026-12-08: 32-33 C.
+          expr: synoDiskTemperature{job="snmp-synology-health"} > 50
+          for: 30m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Synology {{ $labels.diskID }} at {{ $value }} C"
+            description: "Above 50 C for 30 minutes. Check the fan and the airflow around the NAS."
+        - alert: SynologyRaidNotHealthy
+          # 11 degraded, 12 crashed. Repairing, syncing, parity check and data
+          # scrubbing (2, 7, 8, 13) are routine and are not alerted on.
+          expr: synoRaidStatus{job="snmp-synology-health"} == 11 or synoRaidStatus{job="snmp-synology-health"} == 12
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Synology {{ $labels.raidName }}: RAID status {{ $value }}"
+            description: "11 = degraded (one disk lost, data still intact), 12 = crashed."
+        - alert: SynologyHardwareFault
+          # System, power, system fan and CPU fan status: 1 normal, 2 failed.
+          expr: |
+            synoSystemStatus{job="snmp-synology-health"} != 1
+            or synoPowerStatus{job="snmp-synology-health"} != 1
+            or synoSystemFanStatus{job="snmp-synology-health"} != 1
+            or synoCpuFanStatus{job="snmp-synology-health"} != 1
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Synology reports a hardware fault ({{ $labels.__name__ }})"
+            description: "One of system, power, system fan or CPU fan status is not normal. See DSM's Info Center and notifications."
+        - alert: SynologySystemTemperatureHigh
+          # Normal on 2026-12-08: 38 C.
+          expr: synoSystemTemperature{job="snmp-synology-health"} > 60
+          for: 30m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Synology system temperature {{ $value }} C"
+            description: "Above 60 C for 30 minutes."
+        - alert: SynologyHealthScrapeDown
+          expr: up{job="snmp-synology-health"} == 0 or absent(up{job="snmp-synology-health"})
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "No Synology health data for 15 minutes"
+            description: "The disk and RAID alerts cannot fire while this scrape is down. Check the snmp-exporter pod and SNMP on the NAS."

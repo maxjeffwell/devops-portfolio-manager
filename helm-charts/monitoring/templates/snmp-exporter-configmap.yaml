@@ -107,6 +107,189 @@ data:
                 labelname: hrStorageDescr
                 oid: 1.3.6.1.2.1.25.2.3.1.3
                 type: DisplayString
+      # Synology's own MIBs (system, disk, RAID). The generic hrstorage module
+      # above only reports volume sizes: until 2026-12-08 nothing reported a
+      # Synology disk's health or temperature, so a failing disk was first seen
+      # as a degraded array. Scraped by its own job (snmp-synology-health,
+      # k8s/monitoring/synology-health.yaml) so the hrstorage job is untouched.
+      synology_nas:
+        walk:
+          - 1.3.6.1.4.1.6574.1       # SYNOLOGY-SYSTEM-MIB
+          - 1.3.6.1.4.1.6574.2.1.1   # SYNOLOGY-DISK-MIB diskTable
+          - 1.3.6.1.4.1.6574.3.1.1   # SYNOLOGY-RAID-MIB raidTable
+        metrics:
+          - name: synoSystemStatus
+            oid: 1.3.6.1.4.1.6574.1.1
+            type: gauge
+            help: '1 = normal, 2 = failed'
+          - name: synoSystemTemperature
+            oid: 1.3.6.1.4.1.6574.1.2
+            type: gauge
+            help: System temperature in Celsius
+          - name: synoPowerStatus
+            oid: 1.3.6.1.4.1.6574.1.3
+            type: gauge
+            help: '1 = normal, 2 = failed'
+          - name: synoSystemFanStatus
+            oid: 1.3.6.1.4.1.6574.1.4.1
+            type: gauge
+            help: '1 = normal, 2 = failed'
+          - name: synoCpuFanStatus
+            oid: 1.3.6.1.4.1.6574.1.4.2
+            type: gauge
+            help: '1 = normal, 2 = failed'
+          - name: synoUpgradeAvailable
+            oid: 1.3.6.1.4.1.6574.1.5.4
+            type: gauge
+            help: '1 = available, 2 = unavailable, 3 = connecting, 4 = disconnected, 5 = other'
+          - name: synoDiskStatus
+            oid: 1.3.6.1.4.1.6574.2.1.1.5
+            type: gauge
+            help: '1 = normal, 2 = initialized, 3 = not initialized, 4 = system partition failed, 5 = crashed'
+            indexes:
+              - labelname: diskIndex
+                type: gauge
+            lookups:
+              - labels: [diskIndex]
+                labelname: diskID
+                oid: 1.3.6.1.4.1.6574.2.1.1.2
+                type: DisplayString
+              - labels: [diskIndex]
+                labelname: diskModel
+                oid: 1.3.6.1.4.1.6574.2.1.1.3
+                type: DisplayString
+          - name: synoDiskTemperature
+            oid: 1.3.6.1.4.1.6574.2.1.1.6
+            type: gauge
+            help: Disk temperature in Celsius
+            indexes:
+              - labelname: diskIndex
+                type: gauge
+            lookups:
+              - labels: [diskIndex]
+                labelname: diskID
+                oid: 1.3.6.1.4.1.6574.2.1.1.2
+                type: DisplayString
+              - labels: [diskIndex]
+                labelname: diskModel
+                oid: 1.3.6.1.4.1.6574.2.1.1.3
+                type: DisplayString
+          - name: synoDiskRetry
+            oid: 1.3.6.1.4.1.6574.2.1.1.8
+            type: gauge
+            help: Count of connection retries for the disk
+            indexes:
+              - labelname: diskIndex
+                type: gauge
+            lookups:
+              - labels: [diskIndex]
+                labelname: diskID
+                oid: 1.3.6.1.4.1.6574.2.1.1.2
+                type: DisplayString
+              - labels: [diskIndex]
+                labelname: diskModel
+                oid: 1.3.6.1.4.1.6574.2.1.1.3
+                type: DisplayString
+          - name: synoDiskBadSector
+            oid: 1.3.6.1.4.1.6574.2.1.1.9
+            type: gauge
+            help: Count of I/O bad sectors for the disk
+            indexes:
+              - labelname: diskIndex
+                type: gauge
+            lookups:
+              - labels: [diskIndex]
+                labelname: diskID
+                oid: 1.3.6.1.4.1.6574.2.1.1.2
+                type: DisplayString
+              - labels: [diskIndex]
+                labelname: diskModel
+                oid: 1.3.6.1.4.1.6574.2.1.1.3
+                type: DisplayString
+          - name: synoDiskIdentifyFail
+            oid: 1.3.6.1.4.1.6574.2.1.1.10
+            type: gauge
+            help: Count of identify failures for the disk
+            indexes:
+              - labelname: diskIndex
+                type: gauge
+            lookups:
+              - labels: [diskIndex]
+                labelname: diskID
+                oid: 1.3.6.1.4.1.6574.2.1.1.2
+                type: DisplayString
+              - labels: [diskIndex]
+                labelname: diskModel
+                oid: 1.3.6.1.4.1.6574.2.1.1.3
+                type: DisplayString
+          - name: synoDiskRemainLife
+            oid: 1.3.6.1.4.1.6574.2.1.1.11
+            type: gauge
+            help: Estimated remaining life in percent (SSD only; -1 = not reported)
+            indexes:
+              - labelname: diskIndex
+                type: gauge
+            lookups:
+              - labels: [diskIndex]
+                labelname: diskID
+                oid: 1.3.6.1.4.1.6574.2.1.1.2
+                type: DisplayString
+              - labels: [diskIndex]
+                labelname: diskModel
+                oid: 1.3.6.1.4.1.6574.2.1.1.3
+                type: DisplayString
+          - name: synoDiskHealthStatus
+            oid: 1.3.6.1.4.1.6574.2.1.1.13
+            type: gauge
+            help: '1 = normal, 2 = warning, 3 = critical, 4 = failing'
+            indexes:
+              - labelname: diskIndex
+                type: gauge
+            lookups:
+              - labels: [diskIndex]
+                labelname: diskID
+                oid: 1.3.6.1.4.1.6574.2.1.1.2
+                type: DisplayString
+              - labels: [diskIndex]
+                labelname: diskModel
+                oid: 1.3.6.1.4.1.6574.2.1.1.3
+                type: DisplayString
+          - name: synoRaidStatus
+            oid: 1.3.6.1.4.1.6574.3.1.1.3
+            type: gauge
+            help: '1 = normal, 2 = repairing, 7 = syncing, 8 = parity check, 11 = degraded, 12 = crashed, 13 = data scrubbing (others are transitional)'
+            indexes:
+              - labelname: raidIndex
+                type: gauge
+            lookups:
+              - labels: [raidIndex]
+                labelname: raidName
+                oid: 1.3.6.1.4.1.6574.3.1.1.2
+                type: DisplayString
+          - name: synoRaidFreeSize
+            oid: 1.3.6.1.4.1.6574.3.1.1.4
+            type: gauge
+            help: Free bytes of the volume or pool
+            indexes:
+              - labelname: raidIndex
+                type: gauge
+            lookups:
+              - labels: [raidIndex]
+                labelname: raidName
+                oid: 1.3.6.1.4.1.6574.3.1.1.2
+                type: DisplayString
+          - name: synoRaidTotalSize
+            oid: 1.3.6.1.4.1.6574.3.1.1.5
+            type: gauge
+            help: Total bytes of the volume or pool
+            indexes:
+              - labelname: raidIndex
+                type: gauge
+            lookups:
+              - labels: [raidIndex]
+                labelname: raidName
+                oid: 1.3.6.1.4.1.6574.3.1.1.2
+                type: DisplayString
       # Three single GETs and no table walks: the gentlest possible poll, for a
       # device whose SNMP agent is not trusted yet. One attempt, no retries.
       system:
