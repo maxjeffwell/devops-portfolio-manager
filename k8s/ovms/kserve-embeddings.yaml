@@ -100,6 +100,20 @@ spec:
       runtime: ovms-gpu-graph
       volumeMounts:
         - { name: config, mountPath: /config, readOnly: true }
+      # 2026-12-09: override the runtime's 1 s probe timeout for this service only
+      # (the runtime is shared with the LLM pods). /v2/health/* waits behind busy
+      # embedding/reranker batches on the iGPU: 16 failed checks in 30 h, all during
+      # heavy load, never a hang. A real hang fails every check, so 5 s still catches it.
+      livenessProbe:
+        httpGet: { path: /v2/health/live, port: 8000 }
+        initialDelaySeconds: 30
+        periodSeconds: 30
+        timeoutSeconds: 5
+        failureThreshold: 5
+      readinessProbe:
+        httpGet: { path: /v2/health/ready, port: 8000 }
+        periodSeconds: 10
+        timeoutSeconds: 5
       resources:
         requests:
           cpu: "1"
