@@ -53,20 +53,20 @@ def q(path, body=None, method=None):
     return _call(QDRANT_URL + path, body, method)
 
 
-def ensure_collection():
+def ensure_collection(name=COLLECTION, indexes=("kind", "namespace", "name")):
     try:
-        q("/collections/%s" % COLLECTION)
+        q("/collections/%s" % name)
         return False
     except RuntimeError as e:
         if "404" not in str(e):
             raise
-    q("/collections/%s" % COLLECTION, {
+    q("/collections/%s" % name, {
         "vectors": {"dense": {"size": DIM, "distance": "Cosine"}},
         "sparse_vectors": {"words": {"modifier": "idf"}},
         "shard_number": 3, "replication_factor": 2, "write_consistency_factor": 1,
     }, "PUT")
-    for field in ("kind", "namespace", "name"):
-        q("/collections/%s/index" % COLLECTION, {"field_name": field, "field_schema": "keyword"}, "PUT")
+    for field in indexes:
+        q("/collections/%s/index" % name, {"field_name": field, "field_schema": "keyword"}, "PUT")
     return True
 
 
@@ -84,10 +84,10 @@ def existing_hashes():
             return out
 
 
-def upsert(points):
-    q("/collections/%s/points?wait=true" % COLLECTION, {"points": points}, "PUT")
+def upsert(points, collection=COLLECTION):
+    q("/collections/%s/points?wait=true" % collection, {"points": points}, "PUT")
 
 
-def delete(ids):
+def delete(ids, collection=COLLECTION):
     if ids:
-        q("/collections/%s/points/delete?wait=true" % COLLECTION, {"points": ids})
+        q("/collections/%s/points/delete?wait=true" % collection, {"points": ids})

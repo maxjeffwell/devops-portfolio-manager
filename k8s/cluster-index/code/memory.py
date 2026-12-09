@@ -7,9 +7,9 @@ hidden or deleted because the cluster changed; only `forget` or `supersedes` rem
 
 Memories are ORIGINAL data (no other copy): never drop the collection as routine maintenance.
 See memory_backup.py for the nightly export."""
-import os, uuid
+import os, time, uuid
 
-from . import search
+from . import search, store
 
 MEMORY_COLLECTION = os.environ.get("MEMORY_COLLECTION", "cluster_memory")
 STALE_AFTER = 2700          # seconds since the last indexer run before "now" is unknown
@@ -63,3 +63,98 @@ def classify(p, now_points, ok):
                     "now": cur.get("text") if cur else None})
     status = "unavailable" if not ok and out else ("changed" if any_change else "current")
     return {"status": status, "resources": out}
+
+
+# ------------------------------------------------------------------ storage and recall (Qdrant I/O)
+MC = MEMORY_COLLECTION
+INDEXES = ("kind", "visibility", "resources")
+TOP_RESOURCES, LIVE_RESULTS, LIMIT_MAX = 8, 3, 10
+PRIVATE = {"key": "visibility", "match": {"value": "private"}}
+
+
+def _is_id(x):
+    try:
+        return str(uuid.UUID(str(x))) == str(x).lower()
+    except ValueError:
+        return False
+
+
+def _points(collection, ids):
+    if not ids:
+        return {}
+    r = store.q("/collections/%s/points" % collection, {"ids": list(ids), "with_payload": True, "with_vector": False})
+    return {p["id"]: p["payload"] for p in r["result"]}
+
+
+def remember(question, answer, refs, supersedes=None):
+    refs = list(refs or [])
+    if supersedes and not _is_id(supersedes):
+        raise ValueError("supersedes must be a memory id as recall shows it")
+    if len(refs) > REFS_MAX:
+        raise ValueError("at most %d refs per memory (got %d)" % (REFS_MAX, len(refs)))
+    ids = [search.parse_ref(r) for r in refs]
+    found = _points(store.COLLECTION, ids)
+    missing = [r for r, i in zip(refs, ids) if i not in found]
+    if missing:
+        raise ValueError("not in the index: %s (use refs exactly as search returns them)" % ", ".join(missing))
+    p = build_payload(question, answer, [{"id": i, "payload": found[i]} for i in ids], supersedes, time.time())
+    mid = memory_id(p["question"], p["answer"])
+    store.ensure_collection(MC, INDEXES)
+    store.upsert([{"id": mid, "vector": {"dense": store.embed([doc_text(p)])[0], "words": store.sparse(words_text(p))},
+                   "payload": p}], MC)
+    if supersedes and supersedes != mid:
+        store.delete([supersedes], MC)
+    return {"id": mid, "refs": len(ids), "superseded": supersedes}
+
+
+def forget(mid):
+    if not _is_id(mid):
+        return {"error": "no such memory"}
+    try:
+        got = _points(MC, [mid])
+    except RuntimeError as e:
+        if "404" not in str(e):
+            raise
+        got = {}
+    if mid not in got:
+        return {"error": "no such memory"}
+    store.delete([mid], MC)
+    return {"deleted": mid, "question": got[mid].get("question")}
+
+
+def recall(question, limit=5):
+    limit = max(1, min(int(limit), LIMIT_MAX))
+    now = time.time()
+    v = store.embed([question], query=True)[0]
+    try:
+        live = search.search(question, limit=TOP_RESOURCES, qvec=v)
+    except RuntimeError:
+        live = []
+    try:
+        meta = _points(store.COLLECTION, [store.point_id("_meta", "", "last-run")])
+        ok = index_ok(next(iter(meta.values()), None), now)
+    except RuntimeError:
+        ok = False
+    pool = max(20, limit * 4)
+    pre = [{"query": v, "using": "dense", "limit": pool, "filter": {"must": [PRIVATE]}},
+           {"query": store.sparse(question), "using": "words", "limit": pool, "filter": {"must": [PRIVATE]}}]
+    top = [x["id"] for x in live]
+    if top:
+        pre.append({"query": v, "using": "dense", "limit": pool,
+                    "filter": {"must": [PRIVATE, {"key": "resources", "match": {"any": top}}]}})
+    try:
+        hits = store.q("/collections/%s/points/query" % MC, {"prefetch": pre, "query": {"fusion": "rrf"},
+                                                             "limit": limit, "with_payload": True})["result"]["points"]
+    except RuntimeError as e:
+        if "404" not in str(e):
+            raise
+        hits = []
+    wanted = {rid for h in hits for rid in h["payload"].get("resources", [])}
+    current = _points(store.COLLECTION, wanted) if (ok and wanted) else {}
+    memories = []
+    for h in hits:
+        p = h["payload"]
+        c = classify(p, {rid: current.get(rid) for rid in p.get("resources", [])}, ok)
+        memories.append({"id": h["id"], "question": p["question"], "answer": p["answer"],
+                         "age_s": int(now - p.get("created_at", now)), **c})
+    return {"live": live[:LIVE_RESULTS], "index_ok": ok, "memories": memories}

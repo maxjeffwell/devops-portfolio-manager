@@ -66,5 +66,170 @@ class Model(unittest.TestCase):
         self.assertFalse(memory.index_ok(None, 10000))
 
 
+# ---------------------------------------------------------------- storage, recall, tools (mocked I/O)
+from unittest import mock
+from clusterindex import store, search, server
+
+VEC = [0.0] * 1024
+NOW = 1_800_000_000
+META_ID = store.point_id("_meta", "", "last-run")
+M1, M2 = "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"
+
+
+class FakeQdrant:
+    """Serves canned answers for the few REST paths the memory code uses and records calls."""
+    def __init__(self, resources=None, memories=None, memory_exists=True, meta_age=60):
+        self.calls, self.resources, self.memories = [], dict(resources or {}), dict(memories or {})
+        self.memory_exists, self.meta_age = memory_exists, meta_age
+
+    def __call__(self, path, body=None, method=None):
+        self.calls.append((path, body, method))
+        mc = "/collections/%s" % memory.MEMORY_COLLECTION
+        if path.startswith(mc) and not self.memory_exists and not (method == "PUT" and path == mc):
+            raise RuntimeError("POST %s -> 404 Not found" % path)
+        if path == mc:
+            if method == "PUT":
+                self.memory_exists = True
+                return {"result": True}
+            return {"result": {"status": "green"}}
+        if path.startswith(mc + "/index"):
+            return {"result": True}
+        if path == "/collections/k8s_resources/points":
+            out = []
+            for i in body["ids"]:
+                if i == META_ID and self.meta_age is not None:
+                    out.append({"id": i, "payload": {"kind": "_meta", "finished_at": NOW - self.meta_age}})
+                elif i in self.resources:
+                    out.append({"id": i, "payload": self.resources[i]})
+            return {"result": out}
+        if path == "/collections/k8s_resources/points/query":
+            return {"result": {"points": [{"id": i, "score": 1.0, "payload": p} for i, p in self.resources.items()]}}
+        if path == mc + "/points/query":
+            return {"result": {"points": [{"id": i, "score": 1.0, "payload": p} for i, p in self.memories.items()]}}
+        if path == mc + "/points":
+            return {"result": [{"id": i, "payload": self.memories[i]} for i in body["ids"] if i in self.memories]}
+        if path.startswith(mc + "/points"):
+            return {"result": {"status": "acknowledged"}}
+        raise AssertionError("unexpected call %s" % path)
+
+
+def rp(kind, ns, name, h="h1", text=None):
+    return {"kind": kind, "namespace": ns, "name": name, "text": text or "%s %s/%s." % (kind, ns, name),
+            "config_hash": h, "links": [], "facts": {}}
+
+
+class Storage(unittest.TestCase):
+    def setUp(self):
+        self.embed = mock.patch.object(store, "embed", side_effect=lambda texts, query=False: [VEC for _ in texts])
+        self.embed_mock = self.embed.start()
+        self.time = mock.patch.object(memory.time, "time", return_value=NOW)
+        self.time.start()
+
+    def tearDown(self):
+        mock.patch.stopall()
+
+    def use(self, fake):
+        mock.patch.object(store, "q", fake).start()
+        return fake
+
+    def test_remember_rejects_unknown_ref(self):
+        self.use(FakeQdrant())
+        with self.assertRaises(ValueError) as e:
+            memory.remember("q", "a", ["ConfigMap/ns/missing"])
+        self.assertIn("ConfigMap/ns/missing", str(e.exception))
+
+    def test_remember_rejects_too_many_refs(self):
+        self.use(FakeQdrant())
+        with self.assertRaises(ValueError):
+            memory.remember("q", "a", ["ConfigMap/ns/x%d" % i for i in range(21)])
+
+    def test_resolve_refs_slash_and_cluster_scoped(self):
+        alert, node = search.parse_ref("Alert/monitoring/Foo/bar"), search.parse_ref("Node/m920s")
+        f = self.use(FakeQdrant(resources={alert: rp("Alert", "monitoring", "Foo/bar"), node: rp("Node", "", "m920s")}))
+        r = memory.remember("q", "a", ["Alert/monitoring/Foo/bar", "Node/m920s"])
+        self.assertEqual(r["refs"], 2)
+        fetched = [b["ids"] for p, b, m in f.calls if p == "/collections/k8s_resources/points"]
+        self.assertIn(alert, fetched[0]); self.assertIn(node, fetched[0])
+
+    def test_remember_creates_collection_and_upserts(self):
+        cm = search.parse_ref("ConfigMap/ns/x")
+        f = self.use(FakeQdrant(resources={cm: rp("ConfigMap", "ns", "x")}, memory_exists=False))
+        r = memory.remember("q", "a", ["ConfigMap/ns/x"])
+        put = [(p, b) for p, b, m in f.calls if m == "PUT" and "/points" in p]
+        self.assertEqual(len(put), 1)
+        pt = put[0][1]["points"][0]
+        self.assertEqual(pt["id"], r["id"])
+        self.assertEqual(set(pt["vector"]), {"dense", "words"})
+        self.assertEqual(pt["payload"]["hashes"], {cm: "h1"})
+
+    def test_remember_supersedes_deletes_old(self):
+        f = self.use(FakeQdrant())
+        r = memory.remember("q", "new answer", [], supersedes=M2)
+        self.assertEqual(r["superseded"], M2)
+        deletes = [b for p, b, m in f.calls if p.endswith("/points/delete?wait=true")]
+        self.assertEqual(deletes, [{"points": [M2]}])
+
+    def test_forget(self):
+        f = self.use(FakeQdrant(memories={M1: {"question": "q1"}}))
+        self.assertEqual(memory.forget(M1), {"deleted": M1, "question": "q1"})
+        self.assertEqual(memory.forget(M2), {"error": "no such memory"})
+
+    def test_invalid_ids_rejected_before_qdrant(self):
+        f = self.use(FakeQdrant())
+        self.assertEqual(memory.forget("not-a-uuid"), {"error": "no such memory"})
+        with self.assertRaises(ValueError):
+            memory.remember("q", "a", [], supersedes="not-a-uuid")
+        self.assertEqual(f.calls, [])
+
+    def test_recall_query_shape(self):
+        cm = search.parse_ref("ConfigMap/ns/x")
+        f = self.use(FakeQdrant(resources={cm: rp("ConfigMap", "ns", "x")}))
+        memory.recall("why x?")
+        self.assertEqual(self.embed_mock.call_count, 1)
+        q = [b for p, b, m in f.calls if p.endswith("%s/points/query" % memory.MEMORY_COLLECTION)]
+        self.assertEqual(len(q), 1)
+        pre = q[0]["prefetch"]
+        self.assertEqual([x["using"] for x in pre], ["dense", "words", "dense"])
+        for x in pre:
+            self.assertIn({"key": "visibility", "match": {"value": "private"}}, x["filter"]["must"])
+        self.assertIn({"key": "resources", "match": {"any": [cm]}}, pre[2]["filter"]["must"])
+        self.assertEqual(q[0]["query"], {"fusion": "rrf"})
+
+    def test_recall_without_collection(self):
+        cm = search.parse_ref("ConfigMap/ns/x")
+        self.use(FakeQdrant(resources={cm: rp("ConfigMap", "ns", "x")}, memory_exists=False))
+        r = memory.recall("why x?")
+        self.assertEqual(r["memories"], [])
+        self.assertEqual(len(r["live"]), 1)
+
+    def test_recall_marks_changed(self):
+        cm = search.parse_ref("ConfigMap/ns/x")
+        mem = memory.build_payload("q", "a", [{"id": cm, "payload": rp("ConfigMap", "ns", "x", "old", "then")}], None, NOW - 3600)
+        self.use(FakeQdrant(resources={cm: rp("ConfigMap", "ns", "x", "new", "now")}, memories={"m1": mem}))
+        r = memory.recall("why x?")
+        m = r["memories"][0]
+        self.assertEqual((m["id"], m["status"], m["age_s"]), ("m1", "changed", 3600))
+        self.assertEqual((m["resources"][0]["then"], m["resources"][0]["now"]), ("then", "now"))
+
+    def test_recall_stale_index_is_unavailable(self):
+        cm = search.parse_ref("ConfigMap/ns/x")
+        mem = memory.build_payload("q", "a", [{"id": cm, "payload": rp("ConfigMap", "ns", "x")}], None, NOW)
+        self.use(FakeQdrant(resources={cm: rp("ConfigMap", "ns", "x")}, memories={"m1": mem}, meta_age=5000))
+        r = memory.recall("why x?")
+        self.assertFalse(r["index_ok"])
+        self.assertEqual(r["memories"][0]["status"], "unavailable")
+
+    def test_server_tools_listed(self):
+        names = {t["name"] for t in server.TOOLS}
+        self.assertTrue({"recall", "remember", "forget"} <= names)
+        cm = search.parse_ref("ConfigMap/ns/x")
+        mem = memory.build_payload("q", "a", [{"id": cm, "payload": rp("ConfigMap", "ns", "x", "old", "then")}], None, NOW)
+        self.use(FakeQdrant(resources={cm: rp("ConfigMap", "ns", "x", "new", "now")}, memories={"m1": mem}))
+        out = server.call("recall", {"question": "why x?"})
+        self.assertTrue(out.startswith(server.DATA_NOTE))
+        self.assertIn("MEMORY m1", out)
+        self.assertIn("then:", out); self.assertIn("now:", out)
+
+
 if __name__ == "__main__":
     unittest.main()

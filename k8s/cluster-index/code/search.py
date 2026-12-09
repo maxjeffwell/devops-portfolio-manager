@@ -16,7 +16,7 @@ def _filter(kinds=None, namespace=None):
 
 def _brief(p, score=None):
     pl = p["payload"]
-    out = {"ref": ref_of(pl), "text": pl["text"]}
+    out = {"id": p["id"], "ref": ref_of(pl), "text": pl["text"]}
     if score is not None:
         out["score"] = round(score, 4)
     return out
@@ -34,7 +34,7 @@ def parse_ref(ref):
     return store.point_id(kind, ns, name)
 
 
-def search(query, kinds=None, namespace=None, limit=8):
+def search(query, kinds=None, namespace=None, limit=8, qvec=None):
     """Meaning (dense vector) and exact words (sparse vector), fused by rank.
 
     No reranker: on 2026-12-08 one request reranking 30 long documents hung the GPU that the
@@ -47,7 +47,7 @@ def search(query, kinds=None, namespace=None, limit=8):
     pool = max(40, limit * 6)
     r = store.q("/collections/%s/points/query" % C, {
         "prefetch": [
-            {"query": store.embed([query], query=True)[0], "using": "dense", "limit": pool, "filter": f},
+            {"query": qvec or store.embed([query], query=True)[0], "using": "dense", "limit": pool, "filter": f},
             {"query": store.sparse(query), "using": "words", "limit": pool, "filter": f},
         ],
         "query": {"fusion": "rrf"}, "limit": pool, "with_payload": True,
