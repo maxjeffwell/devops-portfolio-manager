@@ -1,0 +1,15 @@
+{{- if index .Values "kube-prometheus-stack" "grafana" "enabled" }}
+# CrowdSec dashboard (Prometheus datasource uid prometheus): agents (cluster log processor, ASUSTOR),
+# the cluster LAPI, decisions and the bouncers. Scrape jobs + alerts: k8s/monitoring/crowdsec-monitoring.yaml
+# and crowdsec-bouncer-alerts.yaml. Source JSON: ../dashboards/crowdsec.json. Added 2026-12-08.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboard-crowdsec
+  namespace: {{ .Release.Namespace }}
+  labels:
+    grafana_dashboard: "1"
+data:
+  crowdsec.json: |-
+{{ .Files.Get "dashboards/crowdsec.json" | indent 4 }}
+{{- end }}
