@@ -1,65 +1,63 @@
 # cluster_memory is ORIGINAL data (the assistant's remembered findings); k8s_resources can be
-# rebuilt from the cluster, memories cannot. Every night at 01:30 UTC, before Velero's
-# daily-backup (02:00, all namespaces, file-system backup), the memories are written as JSON
-# lines to this volume; the newest 14 files are kept. Restore: ops/memory-restore.yaml.
+# rebuilt from the cluster, memories cannot. Every night at 01:30 UTC the memories are written as
+# JSON lines to this volume (newest 14 kept). A Deployment, not a CronJob: Velero's file-system
+# backup (daily-backup, 02:00) only copies volumes mounted by a RUNNING pod.
+# An export with under half the memories of the best kept file is written aside as *.suspect.jsonl,
+# nothing is rotated, and the pod crash-loops (KubePodCrashLooping) until someone looks.
+# Restore: see README (kubectl exec into this pod).
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
   name: cluster-memory-export
   namespace: cluster-index
+  annotations:
+    # Never let an ArgoCD prune delete the exports (the PV is also set to Retain by hand).
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
 spec:
   accessModes: [ReadWriteOnce]
   resources:
     requests: { storage: 1Gi }
 ---
-apiVersion: batch/v1
-kind: CronJob
+apiVersion: apps/v1
+kind: Deployment
 metadata:
   name: memory-export
   namespace: cluster-index
 spec:
-  schedule: "30 1 * * *"
-  timeZone: Etc/UTC
-  startingDeadlineSeconds: 3600
-  concurrencyPolicy: Forbid
-  successfulJobsHistoryLimit: 2
-  failedJobsHistoryLimit: 3
-  jobTemplate:
+  replicas: 1
+  strategy: { type: Recreate }      # RWO volume: never two pods at once
+  selector:
+    matchLabels: { app: cluster-index-memory-export }
+  template:
+    metadata:
+      labels: { app: cluster-index-memory-export }
     spec:
-      backoffLimit: 2
-      activeDeadlineSeconds: 900
-      template:
-        metadata:
-          labels:
-            app: cluster-index-memory-export
-        spec:
-          restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        fsGroup: 65534
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: export
+          image: python:3.13-alpine@sha256:758d04216452bb905dc25d2c34792b88c111eb4306b754a4cabb655293fca8a5
+          command: ["python", "-m", "clusterindex.memory_backup", "daemon", "/backup"]
+          workingDir: /app
+          env:
+            - { name: PYTHONPATH, value: /app }
+            - { name: PYTHONDONTWRITEBYTECODE, value: "1" }
+          resources:
+            requests: { cpu: 5m, memory: 48Mi }
+            limits: { memory: 256Mi }
           securityContext:
-            runAsNonRoot: true
-            runAsUser: 65534
-            runAsGroup: 65534
-            fsGroup: 65534
-            seccompProfile: { type: RuntimeDefault }
-          containers:
-            - name: export
-              image: python:3.13-alpine@sha256:758d04216452bb905dc25d2c34792b88c111eb4306b754a4cabb655293fca8a5
-              command: ["python", "-m", "clusterindex.memory_backup", "export", "/backup"]
-              workingDir: /app
-              env:
-                - { name: PYTHONPATH, value: /app }
-                - { name: PYTHONDONTWRITEBYTECODE, value: "1" }
-              resources:
-                requests: { cpu: 20m, memory: 64Mi }
-                limits: { memory: 256Mi }
-              securityContext:
-                allowPrivilegeEscalation: false
-                readOnlyRootFilesystem: true
-                capabilities: { drop: [ALL] }
-              volumeMounts:
-                - { name: code, mountPath: /app/clusterindex, readOnly: true }
-                - { name: backup, mountPath: /backup }
-          volumes:
-            - name: code
-              configMap: { name: cluster-index-code }
-            - name: backup
-              persistentVolumeClaim: { claimName: cluster-memory-export }
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: code, mountPath: /app/clusterindex, readOnly: true }
+            - { name: backup, mountPath: /backup }
+      volumes:
+        - name: code
+          configMap: { name: cluster-index-code }
+        - name: backup
+          persistentVolumeClaim: { claimName: cluster-memory-export }

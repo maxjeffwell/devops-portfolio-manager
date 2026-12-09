@@ -73,10 +73,14 @@ by ArgoCD. The next indexer run picks it up.
   count as a change. Nothing is hidden or deleted because the cluster changed.
 - Search: one embedding, three ways (meaning, exact words, memories about the same resources as
   the live top hits), fused by rank. Memories are quoted as data in the output.
-- **`cluster_memory` is original data.** CronJob `memory-export` writes it to PVC
-  `cluster-memory-export` every night at 01:30 UTC (14 files kept), before Velero's 02:00
-  backup. To restore: `ops/memory-restore.yaml` (instructions inside; test into a scratch
-  collection first).
+- **`cluster_memory` is original data.** Deployment `memory-export` (always running, so Velero's
+  file-system backup at 02:00 sees its volume) writes it to PVC `cluster-memory-export` every night
+  at 01:30 UTC, catching up after downtime; 14 files kept. An export with under half the memories of
+  the best kept file goes to `*.suspect.jsonl`, nothing is rotated, and the pod crash-loops until
+  someone looks (if memories were removed on purpose, delete the older exports). PVC: ArgoCD
+  `Prune=false`, PV reclaim `Retain`.
+- Restore (test into a scratch collection first; forgotten/superseded memories come back):
+  `kubectl -n cluster-index exec deploy/memory-export -- python -m clusterindex.memory_backup restore /backup/cluster_memory-YYYYMMDD.jsonl --collection cluster_memory_restoretest`
 - Every memory has `visibility: private`. A future public caller must only ever see a filtered
   view: these memories describe the homelab's internals.
 

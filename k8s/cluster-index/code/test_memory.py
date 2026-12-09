@@ -3,13 +3,13 @@ import os, sys, unittest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".dev"))
 from clusterindex import memory
 
-FIELDS = {"kind", "question", "answer", "resources", "refs", "hashes", "snapshots", "visibility",
+FIELDS = {"kind", "question", "answer", "resources", "refs", "hashes", "hash_versions", "snapshots", "visibility",
           "created_at", "source", "supersedes"}
 
 
-def res(rid, name, h="h1", text="ConfigMap ns/x."):
+def res(rid, name, h="h1", text="ConfigMap ns/x.", v=1):
     return {"id": rid, "payload": {"kind": "ConfigMap", "namespace": "ns", "name": name, "text": text,
-                                   "config_hash": h}}
+                                   "config_hash": h, "config_hash_version": v}}
 
 
 class Model(unittest.TestCase):
@@ -52,8 +52,31 @@ class Model(unittest.TestCase):
 
     def test_classify_all_unchanged(self):
         p = memory.build_payload("q", "a", [res("a", "same", "h1")], None, 0)
-        self.assertEqual(memory.classify(p, {"a": res("a", "same", "h1")["payload"]}, True)["status"], "current")
-        self.assertEqual(memory.classify(memory.build_payload("q", "a", [], None, 0), {}, True)["status"], "current")
+        self.assertEqual(memory.classify(p, {"a": res("a", "same", "h1")["payload"]}, True)["status"], "unchanged")
+        self.assertEqual(memory.classify(memory.build_payload("q", "a", [], None, 0), {}, True)["status"], "untracked")
+
+    def test_classify_unchanged_keeps_now_text(self):
+        p = memory.build_payload("q", "a", [res("a", "same", "h1", "Degraded")], None, 0)
+        r = memory.classify(p, {"a": res("a", "same", "h1", "Healthy")["payload"]}, True)
+        self.assertEqual((r["resources"][0]["state"], r["resources"][0]["now"]), ("unchanged", "Healthy"))
+
+    def test_classify_now_text_capped(self):
+        p = memory.build_payload("q", "a", [res("a", "same", "h1")], None, 0)
+        r = memory.classify(p, {"a": res("a", "same", "h2", "n" * 9000)["payload"]}, True)
+        self.assertEqual(len(r["resources"][0]["now"]), memory.SNAP_MAX)
+
+    def test_classify_fingerprint_version_changed_is_unknown(self):
+        p = memory.build_payload("q", "a", [res("a", "same", "h1", v=1)], None, 0)
+        self.assertEqual(p["hash_versions"], {"a": 1})
+        r = memory.classify(p, {"a": res("a", "same", "h9", v=2)["payload"]}, True)
+        self.assertEqual(r["resources"][0]["state"], "unknown")
+        self.assertIn("fingerprint version", r["resources"][0]["reason"])
+
+    def test_classify_skipped_kind_is_unknown(self):
+        p = memory.build_payload("q", "a", [res("a", "same", "h1")], None, 0)
+        r = memory.classify(p, {"a": None}, True, skipped_kinds=["ConfigMap"])
+        self.assertEqual(r["resources"][0]["state"], "unknown")
+        self.assertIn("could not be read", r["resources"][0]["reason"])
 
     def test_classify_index_unavailable(self):
         r = memory.classify(self._mem(), {"a": None, "b": None, "c": None}, False)
@@ -78,7 +101,8 @@ M1, M2 = "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222
 
 class FakeQdrant:
     """Serves canned answers for the few REST paths the memory code uses and records calls."""
-    def __init__(self, resources=None, memories=None, memory_exists=True, meta_age=60):
+    def __init__(self, resources=None, memories=None, memory_exists=True, meta_age=60, memory_error=None, skipped=None):
+        self.memory_error, self.skipped = memory_error, skipped
         self.calls, self.resources, self.memories = [], dict(resources or {}), dict(memories or {})
         self.memory_exists, self.meta_age = memory_exists, meta_age
 
@@ -98,13 +122,16 @@ class FakeQdrant:
             out = []
             for i in body["ids"]:
                 if i == META_ID and self.meta_age is not None:
-                    out.append({"id": i, "payload": {"kind": "_meta", "finished_at": NOW - self.meta_age}})
+                    out.append({"id": i, "payload": {"kind": "_meta", "finished_at": NOW - self.meta_age,
+                                                     "skipped_kinds": self.skipped or []}})
                 elif i in self.resources:
                     out.append({"id": i, "payload": self.resources[i]})
             return {"result": out}
         if path == "/collections/k8s_resources/points/query":
             return {"result": {"points": [{"id": i, "score": 1.0, "payload": p} for i, p in self.resources.items()]}}
         if path == mc + "/points/query":
+            if self.memory_error:
+                raise RuntimeError(self.memory_error)
             return {"result": {"points": [{"id": i, "score": 1.0, "payload": p} for i, p in self.memories.items()]}}
         if path == mc + "/points":
             return {"result": [{"id": i, "payload": self.memories[i]} for i in body["ids"] if i in self.memories]}
@@ -218,6 +245,32 @@ class Storage(unittest.TestCase):
         r = memory.recall("why x?")
         self.assertFalse(r["index_ok"])
         self.assertEqual(r["memories"][0]["status"], "unavailable")
+
+    def test_recall_memory_error_keeps_live_results(self):
+        cm = search.parse_ref("ConfigMap/ns/x")
+        self.use(FakeQdrant(resources={cm: rp("ConfigMap", "ns", "x")}, memory_error="POST q -> 500 shard unavailable"))
+        r = memory.recall("why x?")
+        self.assertEqual(len(r["live"]), 1)
+        self.assertEqual(r["memories"], [])
+        self.assertIn("500", r["memories_error"])
+        out = server._recall(r)
+        self.assertIn("memories unavailable", out)
+        self.assertNotIn("no memories yet", out)
+
+    def test_recall_skipped_kinds_reach_classify(self):
+        cm = search.parse_ref("ConfigMap/ns/x")
+        mem = memory.build_payload("q", "a", [{"id": cm, "payload": rp("ConfigMap", "ns", "x")}], None, NOW)
+        self.use(FakeQdrant(resources={}, memories={"m1": mem}, skipped=["ConfigMap"]))
+        r = memory.recall("why x?")
+        self.assertEqual(r["memories"][0]["resources"][0]["state"], "unknown")
+
+    def test_server_shows_now_for_unchanged_when_text_differs(self):
+        cm = search.parse_ref("ConfigMap/ns/x")
+        mem = memory.build_payload("q", "a", [{"id": cm, "payload": rp("ConfigMap", "ns", "x", "h1", "was Degraded")}], None, NOW)
+        self.use(FakeQdrant(resources={cm: rp("ConfigMap", "ns", "x", "h1", "is Healthy")}, memories={"m1": mem}))
+        out = server.call("recall", {"question": "why x?"})
+        self.assertIn("configuration unchanged; current description:", out)
+        self.assertIn("is Healthy", out)
 
     def test_server_tools_listed(self):
         names = {t["name"] for t in server.TOOLS}

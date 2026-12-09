@@ -10,7 +10,7 @@ similar-card search.
 > **Exception: `cluster_memory` is ORIGINAL data.** It holds the cluster assistant's remembered
 > findings (cluster-index `remember`), which exist nowhere else. Never drop it as part of a
 > rebuild. It is exported nightly at 01:30 UTC to PVC `cluster-index/cluster-memory-export`
-> (covered by Velero's `daily-backup`); restore with `k8s/cluster-index/ops/memory-restore.yaml`.
+> (an always-running pod, so Velero's `daily-backup` copies it); restore with `kubectl exec` into `deploy/memory-export` (see k8s/cluster-index/README.md).
 > Everything below applies to the other collections.
 
 Qdrant holds a **derived index**, not original data. The cards themselves live

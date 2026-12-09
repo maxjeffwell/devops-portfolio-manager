@@ -48,6 +48,29 @@ class Backup(unittest.TestCase):
             path = memory_backup.export(d, NOW)
             self.assertEqual(open(path).read(), "")
 
+    def test_export_refuses_a_collapse(self):
+        mock.patch.object(store, "q", FakeScroll([])).start()
+        with tempfile.TemporaryDirectory() as d:
+            good = os.path.join(d, "cluster_memory-20261208.jsonl")
+            with open(good, "w") as f:
+                for i in range(10):
+                    f.write(json.dumps(mem(1)) + "\n")
+            with self.assertRaises(memory_backup.SuspiciousExport):
+                memory_backup.export(d, NOW)
+            self.assertTrue(os.path.exists(good))
+            self.assertIn("cluster_memory-20270115.suspect.jsonl", os.listdir(d))
+            self.assertNotIn("cluster_memory-20270115.jsonl", os.listdir(d))
+
+    def test_next_run_and_due(self):
+        day = 1_796_774_400                      # 2026-12-09 00:00 UTC
+        self.assertEqual(memory_backup.next_run(day), day + 5400)            # 01:30 same day
+        self.assertEqual(memory_backup.next_run(day + 7200), day + 86400 + 5400)
+        with tempfile.TemporaryDirectory() as d:
+            self.assertFalse(memory_backup.due(d, day + 3600))               # before 01:30
+            self.assertTrue(memory_backup.due(d, day + 7200))                # missed today: catch up
+            open(os.path.join(d, "cluster_memory-20261209.jsonl"), "w").close()
+            self.assertFalse(memory_backup.due(d, day + 7200))
+
     def test_restore_idempotent_ids(self):
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "x.jsonl")

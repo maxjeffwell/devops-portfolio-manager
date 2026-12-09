@@ -41,10 +41,18 @@ def load_notes(path=os.environ.get("NOTES_FILE", "/etc/cluster-index/notes.txt")
     return notes
 
 
+def to_remove(have, want, skipped):
+    """Points no longer in the cluster, except those of kinds that could not be read this run:
+    a failed list must not look like every resource of that kind was deleted."""
+    return [i for i, h in have.items() if i not in want and h.get("kind") not in skipped]
+
+
 def main():
     t0 = time.time()
     log = lambda *a: print(*a, flush=True)
-    objs = kube.Kube().everything(log)
+    k = kube.Kube()
+    objs = k.everything(log)
+    skipped = sorted(set(getattr(k, "skipped", [])))
     notes = load_notes()
     nodes = graph.build(objs, resolve=resolve, notes=notes)
     log("read %d objects, built %d nodes, %d links, %d notes" % (len(objs), len(nodes), sum(len(n["links"]) for n in nodes.values()), len(notes)))
@@ -59,8 +67,8 @@ def main():
         log("dry run: %d points would be current" % len(want)); return
     created = store.ensure_collection()
     have = {} if created else store.existing_hashes()
-    changed = [i for i, p in want.items() if have.get(i) != p["hash"]]
-    gone = [i for i in have if i not in want]
+    changed = [i for i, p in want.items() if (have.get(i) or {}).get("hash") != p["hash"]]
+    gone = to_remove(have, want, skipped)
     log("collection %s: %d present, %d to write, %d to remove" % (store.COLLECTION, len(have), len(changed), len(gone)))
     now = int(time.time())
     for s in range(0, len(changed), BATCH):
@@ -79,7 +87,8 @@ def main():
                    "vector": {"dense": [0.0] * (store.DIM - 1) + [1.0], "words": {"indices": [], "values": []}},
                    "payload": {"kind": "_meta", "namespace": "", "name": "last-run", "text": "", "links": [], "facts": {},
                                "hash": "meta", "finished_at": int(time.time()), "points": len(want),
-                               "written": len(changed), "removed": len(gone), "seconds": round(time.time() - t0, 1)}}])
+                               "written": len(changed), "removed": len(gone), "seconds": round(time.time() - t0, 1),
+                               "skipped_kinds": skipped}}])
     log("done in %.0fs" % (time.time() - t0))
 
 

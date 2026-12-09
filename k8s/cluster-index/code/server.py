@@ -70,14 +70,20 @@ def _recall(r):
     out += ["[%s]\n%s" % (x["ref"], x["text"]) for x in r["live"]] or ["  none"]
     if not r["index_ok"]:
         out.append("\n(present state unavailable: the index is being rebuilt or its last run is over 45 min old)")
-    out.append("\n" + MEMORY_NOTE + ("MEMORIES (%d):" % len(r["memories"]) if r["memories"] else "MEMORIES: no memories yet for this question."))
+    if r.get("memories_error"):
+        head = "MEMORIES: memories unavailable (%s). Do not re-remember findings because of this." % r["memories_error"]
+    else:
+        head = "MEMORIES (%d):" % len(r["memories"]) if r["memories"] else "MEMORIES: no memories yet for this question."
+    out.append("\n" + MEMORY_NOTE + head)
     for m in r["memories"]:
         out.append("\n<<MEMORY %s>> (%s ago, %s)\nQ: %s\nA: %s\n<<END MEMORY>>" % (
             m["id"], _age(m["age_s"]), m["status"], _quote(m["question"]), _quote(m["answer"])))
         for x in m["resources"]:
-            out.append("  %s: %s" % (x["ref"], x["state"]))
-            if x["state"] in ("changed", "gone"):
-                out.append("    then: %s\n    now: %s" % (x["then"], x["now"] if x["now"] is not None else "(no longer exists)"))
+            out.append("  %s: %s%s" % (x["ref"], x["state"], " (%s)" % x["reason"] if x.get("reason") else ""))
+            if x["state"] in ("changed", "gone") or (x["state"] == "unknown" and x["now"] is not None):
+                out.append("    then: %s\n    now: %s" % (_quote(x["then"]), _quote(x["now"]) if x["now"] is not None else "(no longer exists)"))
+            elif x["state"] == "unchanged" and x["now"] != x["then"]:
+                out.append("    configuration unchanged; current description:\n    %s" % _quote(x["now"]))
     return "\n".join(out)
 
 

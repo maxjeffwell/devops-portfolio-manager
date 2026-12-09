@@ -28,6 +28,7 @@ def build_payload(question, answer, resources, supersedes, now):
         "resources": [r["id"] for r in resources],
         "refs": [search.ref_of(r["payload"]) for r in resources],
         "hashes": {r["id"]: r["payload"].get("config_hash") for r in resources},
+        "hash_versions": {r["id"]: r["payload"].get("config_hash_version") for r in resources},
         "snapshots": {r["id"]: r["payload"].get("text", "")[:SNAP_MAX] for r in resources},
         "visibility": "private", "created_at": int(now), "source": "mcp", "supersedes": supersedes,
     }
@@ -45,23 +46,43 @@ def index_ok(meta, now):
     return bool(meta) and meta.get("finished_at") is not None and now - meta["finished_at"] <= STALE_AFTER
 
 
-def classify(p, now_points, ok):
-    """`now_points`: {resource id: current payload or None}. Returns the then/now comparison."""
-    out, any_change = [], False
+def classify(p, now_points, ok, skipped_kinds=()):
+    """`now_points`: {resource id: current payload or None}. Returns the then/now comparison.
+
+    State per resource: unchanged / changed (configuration fingerprint differs) / gone, or
+    unknown when the present cannot be compared: index unavailable, the resource's kind could not
+    be read in the last index run, or the fingerprint version changed since (fingerprint.py).
+    Memory status: untracked (no resources), unavailable, changed, partly-unknown, unchanged."""
+    out = []
+    versions = p.get("hash_versions") or {}
     for rid, ref in zip(p["resources"], p["refs"]):
         cur = now_points.get(rid) if ok else None
+        reason = None
         if not ok:
-            state = "unknown"
+            state, reason = "unknown", "present state unavailable"
+        elif ref.split("/", 1)[0] in skipped_kinds:
+            state, reason = "unknown", "its kind could not be read in the last index run"
         elif cur is None:
             state = "gone"
+        elif (cur.get("config_hash_version") or 1) != (versions.get(rid) or 1):
+            state, reason = "unknown", "fingerprint version changed since; compare then and now by reading them"
         elif cur.get("config_hash") != p["hashes"].get(rid):
             state = "changed"
         else:
             state = "unchanged"
-        any_change |= state in ("changed", "gone")
-        out.append({"ref": ref, "state": state, "then": p["snapshots"].get(rid, ""),
-                    "now": cur.get("text") if cur else None})
-    status = "unavailable" if not ok and out else ("changed" if any_change else "current")
+        out.append({"ref": ref, "state": state, "reason": reason, "then": p["snapshots"].get(rid, ""),
+                    "now": cur.get("text", "")[:SNAP_MAX] if cur else None})
+    states = {x["state"] for x in out}
+    if not out:
+        status = "untracked"
+    elif not ok:
+        status = "unavailable"
+    elif states & {"changed", "gone"}:
+        status = "changed"
+    elif "unknown" in states:
+        status = "partly-unknown"
+    else:
+        status = "unchanged"
     return {"status": status, "resources": out}
 
 
@@ -131,10 +152,11 @@ def recall(question, limit=5):
     except RuntimeError:
         live = []
     try:
-        meta = _points(store.COLLECTION, [store.point_id("_meta", "", "last-run")])
-        ok = index_ok(next(iter(meta.values()), None), now)
+        meta = next(iter(_points(store.COLLECTION, [store.point_id("_meta", "", "last-run")]).values()), None)
+        ok = index_ok(meta, now)
     except RuntimeError:
-        ok = False
+        meta, ok = None, False
+    skipped = (meta or {}).get("skipped_kinds") or []
     pool = max(20, limit * 4)
     pre = [{"query": v, "using": "dense", "limit": pool, "filter": {"must": [PRIVATE]}},
            {"query": store.sparse(question), "using": "words", "limit": pool, "filter": {"must": [PRIVATE]}}]
@@ -146,15 +168,18 @@ def recall(question, limit=5):
         hits = store.q("/collections/%s/points/query" % MC, {"prefetch": pre, "query": {"fusion": "rrf"},
                                                              "limit": limit, "with_payload": True})["result"]["points"]
     except RuntimeError as e:
-        if "404" not in str(e):
-            raise
         hits = []
+        if "404" not in str(e):          # memory supplements search: keep the live results
+            return {"live": live[:LIVE_RESULTS], "index_ok": ok, "memories": [], "memories_error": str(e)[:300]}
     wanted = {rid for h in hits for rid in h["payload"].get("resources", [])}
-    current = _points(store.COLLECTION, wanted) if (ok and wanted) else {}
+    try:
+        current = _points(store.COLLECTION, wanted) if (ok and wanted) else {}
+    except RuntimeError:
+        current, ok = {}, False
     memories = []
     for h in hits:
         p = h["payload"]
-        c = classify(p, {rid: current.get(rid) for rid in p.get("resources", [])}, ok)
+        c = classify(p, {rid: current.get(rid) for rid in p.get("resources", [])}, ok, skipped)
         memories.append({"id": h["id"], "question": p["question"], "answer": p["answer"],
                          "age_s": int(now - p.get("created_at", now)), **c})
     return {"live": live[:LIVE_RESULTS], "index_ok": ok, "memories": memories}

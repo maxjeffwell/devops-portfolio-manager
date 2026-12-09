@@ -6,12 +6,40 @@ restore: re-embeds each memory and writes it back under the same id, so running 
          changes nothing.
 
   python -m clusterindex.memory_backup export /backup
+  python -m clusterindex.memory_backup daemon /backup     (what the Deployment runs)
   python -m clusterindex.memory_backup restore /backup/cluster_memory-20261209.jsonl [--collection NAME]"""
 import json, os, sys, time, urllib.error
 
 from . import memory, store
 
 PREFIX, BATCH = "cluster_memory-", int(os.environ.get("EMBED_BATCH", "8"))
+RUN_AT = 5400               # 01:30 UTC, before Velero's daily-backup at 02:00
+
+
+class SuspiciousExport(RuntimeError):
+    """The collection holds far fewer memories than the exports kept: refuse to rotate them away."""
+
+
+def _rows(path):
+    with open(path, encoding="utf8") as f:
+        return sum(1 for l in f if l.strip())
+
+
+def _kept(dirpath):
+    return sorted(n for n in os.listdir(dirpath)
+                  if n.startswith(PREFIX) and n.endswith(".jsonl") and ".suspect" not in n)
+
+
+def next_run(now):
+    day = int(now) - int(now) % 86400
+    return day + RUN_AT if now < day + RUN_AT else day + 86400 + RUN_AT
+
+
+def due(dirpath, now):
+    """Past today's 01:30 and today's export not written yet (also catches up after downtime)."""
+    day = int(now) - int(now) % 86400
+    name = PREFIX + time.strftime("%Y%m%d", time.gmtime(now)) + ".jsonl"
+    return now >= day + RUN_AT and not os.path.exists(os.path.join(dirpath, name))
 
 
 def wait_ready(tries=15, delay=2):
@@ -47,13 +75,21 @@ def export(dirpath, now, keep=14):
         if "404" not in str(e):
             raise
         points = []
-    path = os.path.join(dirpath, PREFIX + time.strftime("%Y%m%d", time.gmtime(now)) + ".jsonl")
+    stamp = time.strftime("%Y%m%d", time.gmtime(now))
+    path = os.path.join(dirpath, PREFIX + stamp + ".jsonl")
+    best = max([_rows(os.path.join(dirpath, n)) for n in _kept(dirpath)] or [0])
+    if best and len(points) * 2 < best:
+        path = os.path.join(dirpath, PREFIX + stamp + ".suspect.jsonl")
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf8") as f:
         for p in points:
             f.write(json.dumps(p, sort_keys=True) + "\n")
     os.replace(tmp, path)
-    files = sorted(n for n in os.listdir(dirpath) if n.startswith(PREFIX) and n.endswith(".jsonl"))
+    if ".suspect" in path:
+        raise SuspiciousExport("%d memories now, %d in the best kept export: wrote %s, rotated nothing. "
+                               "If memories were removed on purpose, delete the older exports."
+                               % (len(points), best, os.path.basename(path)))
+    files = _kept(dirpath)
     for old in files[:-keep]:
         os.remove(os.path.join(dirpath, old))
     return path
@@ -75,6 +111,15 @@ def main(argv):
     wait_ready()
     if len(argv) >= 2 and argv[0] == "export":
         print("exported to", export(argv[1], time.time()), flush=True)
+    elif len(argv) >= 2 and argv[0] == "daemon":
+        # Runs all the time so Velero's file-system backup (running pods only) sees the volume.
+        # Any failure ends the process: the pod restarts, retries at once (due() is still true)
+        # and crash-loops until fixed, which the KubePodCrashLooping alert reports.
+        print("export daemon: next run %s UTC" % time.strftime("%Y-%m-%d %H:%M", time.gmtime(next_run(time.time()))), flush=True)
+        while True:
+            if due(argv[1], time.time()):
+                print("exported to", export(argv[1], time.time()), flush=True)
+            time.sleep(300)
     elif len(argv) >= 2 and argv[0] == "restore":
         coll = argv[argv.index("--collection") + 1] if "--collection" in argv else memory.MEMORY_COLLECTION
         print("restored %d memories into %s" % (restore(argv[1], coll), coll), flush=True)

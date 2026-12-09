@@ -5,8 +5,10 @@ since an answer was given. The full `hash` in each point also covers runtime sta
 pod landed on, ArgoCD sync and health, PVC phase, versions) and the description's wording, so it
 changes for reasons that have nothing to do with an answer.
 
-Raise CONFIG_HASH_VERSION when what is hashed changes on purpose; the memory code migrates the
-stored fingerprints instead of reporting every memory as changed."""
+Raise CONFIG_HASH_VERSION when what is hashed changes on purpose. Memories store the version
+they were taken with; after a bump, recall reports their resources as "unknown (fingerprint
+version changed)" rather than "changed", and shows then and now for the reader to compare.
+There is no automatic migration of stored fingerprints."""
 import hashlib, json
 
 CONFIG_HASH_VERSION = 1

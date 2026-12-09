@@ -70,12 +70,14 @@ class Kube:
                 return out
 
     def everything(self, log=print):
+        """All wanted objects. Kinds that could not be listed are recorded in self.skipped."""
         objs, prefixes = [], {}
+        self.skipped = []
         for group, plural, kind, meta_only in WANTED:
             if group not in prefixes:
                 prefixes[group] = self.versions_of(group)
             if not prefixes[group]:
-                log("skip %s (API group %s not served)" % (kind, group)); continue
+                log("skip %s (API group %s not served)" % (kind, group)); self.skipped.append(kind); continue
             err = None
             for prefix in prefixes[group]:
                 try:
@@ -83,5 +85,5 @@ class Kube:
                 except Exception as e:
                     err = e
             if err:
-                log("skip %s: %s" % (kind, err))
+                log("skip %s: %s" % (kind, err)); self.skipped.append(kind)
         return objs

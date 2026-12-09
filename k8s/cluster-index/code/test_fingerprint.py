@@ -54,5 +54,16 @@ class ConfigHash(unittest.TestCase):
         self.assertEqual(n, before)
 
 
+
+class IndexerRemoval(unittest.TestCase):
+    def test_points_of_unreadable_kinds_are_kept(self):
+        from clusterindex import indexer
+        have = {"a": {"hash": "1", "kind": "Application"}, "b": {"hash": "2", "kind": "Service"},
+                "c": {"hash": "3", "kind": "Service"}}
+        want = {"c": {"hash": "3"}}
+        self.assertEqual(sorted(indexer.to_remove(have, want, ["Application"])), ["b"])
+        self.assertEqual(sorted(indexer.to_remove(have, want, [])), ["a", "b"])
+
+
 if __name__ == "__main__":
     unittest.main()

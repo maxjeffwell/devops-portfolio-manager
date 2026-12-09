@@ -73,12 +73,13 @@ def ensure_collection(name=COLLECTION, indexes=("kind", "namespace", "name")):
 def existing_hashes():
     out, offset = {}, None
     while True:
-        body = {"limit": 1000, "with_payload": ["hash"], "with_vector": False}
+        body = {"limit": 1000, "with_payload": ["hash", "kind"], "with_vector": False}
         if offset is not None:
             body["offset"] = offset
         r = q("/collections/%s/points/scroll" % COLLECTION, body)["result"]
         for p in r["points"]:
-            out[p["id"]] = (p.get("payload") or {}).get("hash")
+            pl = p.get("payload") or {}
+            out[p["id"]] = {"hash": pl.get("hash"), "kind": pl.get("kind")}
         offset = r.get("next_page_offset")
         if offset is None:
             return out
