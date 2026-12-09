@@ -1,0 +1,15 @@
+{{- if index .Values "kube-prometheus-stack" "grafana" "enabled" }}
+# Network flows (BE88U): InfluxDB 3 Core on m920s, datasource uid influxdb3-network. COPY of
+# asustor-observability-stack grafana/provisioning/dashboards/network-flows.json (at e536585); that repo is the
+# source, the ASUSTOR has the same dashboard. Copy changes over from there. Added 2026-12-08.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboard-network-flows
+  namespace: {{ .Release.Namespace }}
+  labels:
+    grafana_dashboard: "1"
+data:
+  network-flows.json: |-
+{{ .Files.Get "dashboards/network-flows.json" | indent 4 }}
+{{- end }}

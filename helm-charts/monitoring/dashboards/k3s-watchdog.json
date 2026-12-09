@@ -1,0 +1,3297 @@
+{
+ "uid": "k3s-watchdog",
+ "title": "k3s watchdog (outside view)",
+ "tags": [
+  "k3s",
+  "influxdb3",
+  "watchdog"
+ ],
+ "schemaVersion": 39,
+ "version": 2,
+ "refresh": "1m",
+ "timezone": "browser",
+ "editable": true,
+ "time": {
+  "from": "now-6h",
+  "to": "now"
+ },
+ "templating": {
+  "list": [
+   {
+    "name": "namespace",
+    "label": "Namespace",
+    "type": "query",
+    "datasource": {
+     "type": "influxdb",
+     "uid": "influxdb3-k3s"
+    },
+    "refresh": 2,
+    "sort": 1,
+    "multi": false,
+    "includeAll": false,
+    "query": "SELECT DISTINCT namespace FROM kubernetes_pod_container WHERE time > now() - interval '10 minutes' ORDER BY 1",
+    "current": {
+     "text": "monitoring",
+     "value": "monitoring",
+     "selected": true
+    },
+    "options": []
+   }
+  ]
+ },
+ "description": "Data: InfluxDB 3 Core on m920s (outside Kubernetes), filled by Telegraf in the cluster and by the probe container on this NAS. A query can span about 72 hours at most.",
+ "panels": [
+  {
+   "id": 1,
+   "type": "row",
+   "title": "Is it up?",
+   "collapsed": false,
+   "gridPos": {
+    "h": 1,
+    "w": 24,
+    "x": 0,
+    "y": 0
+   },
+   "panels": []
+  },
+  {
+   "type": "stat",
+   "title": "API servers answering",
+   "description": "Of 3, probed from the ASUSTOR. Anonymous access is off, so a healthy server answers 401.",
+   "gridPos": {
+    "h": 4,
+    "w": 4,
+    "x": 0,
+    "y": 1
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb3-k3s"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT count(DISTINCT server) AS v FROM k3s_api_probe WHERE time > now() - interval '3 minutes' AND result_code = 0",
+     "format": "table"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "background",
+    "graphMode": "none",
+    "textMode": "value"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "none",
+     "noValue": "0",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "red",
+        "value": null
+       },
+       {
+        "color": "#EAB839",
+        "value": 2
+       },
+       {
+        "color": "green",
+        "value": 3
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "id": 2,
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb3-k3s"
+   }
+  },
+  {
+   "type": "stat",
+   "title": "Nodes answering ping",
+   "description": "Of the 5 always-on nodes in the house, pinged from the ASUSTOR.",
+   "gridPos": {
+    "h": 4,
+    "w": 4,
+    "x": 4,
+    "y": 1
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb3-k3s"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT count(DISTINCT url) AS v FROM k3s_node_ping WHERE time > now() - interval '3 minutes' AND percent_packet_loss < 100",
+     "format": "table"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "background",
+    "graphMode": "none",
+    "textMode": "value"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "none",
+     "noValue": "0",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "red",
+        "value": null
+       },
+       {
+        "color": "#EAB839",
+        "value": 4
+       },
+       {
+        "color": "green",
+        "value": 5
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "id": 3,
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb3-k3s"
+   }
+  },
+  {
+   "type": "stat",
+   "title": "Node agents reporting",
+   "description": "Of 6: Telegraf pods on the always-on nodes that wrote kubelet metrics in the last 3 minutes. The laptop is not counted.",
+   "gridPos": {
+    "h": 4,
+    "w": 4,
+    "x": 8,
+    "y": 1
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb3-k3s"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT count(DISTINCT host) AS v FROM kubelet_node WHERE time > now() - interval '3 minutes' AND host IN ('m920s','m720q','elitedesk','debian-marmoset','neonmarmoset','vmi3610371')",
+     "format": "table"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "background",
+    "graphMode": "none",
+    "textMode": "value"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "none",
+     "noValue": "0",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "red",
+        "value": null
+       },
+       {
+        "color": "#EAB839",
+        "value": 5
+       },
+       {
+        "color": "green",
+        "value": 6
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "id": 4,
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb3-k3s"
+   }
+  },
+  {
+   "type": "stat",
+   "title": "Nodes not Ready",
+   "description": "As the API server reports it.",
+   "gridPos": {
+    "h": 4,
+    "w": 4,
+    "x": 12,
+    "y": 1
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb3-k3s"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT count(DISTINCT node_name) AS v FROM kubernetes_node WHERE time > now() - interval '3 minutes' AND condition = 'Ready' AND status <> 'True'",
+     "format": "table"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "background",
+    "graphMode": "none",
+    "textMode": "value"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "none",
+     "noValue": "0",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "red",
+        "value": 1
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "id": 5,
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb3-k3s"
+   }
+  },
+  {
+   "type": "stat",
+   "title": "Containers not ready",
+   "description": "Finished jobs are not counted.",
+   "gridPos": {
+    "h": 4,
+    "w": 4,
+    "x": 16,
+    "y": 1
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb3-k3s"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT count(DISTINCT pod_name || '/' || container_name) AS v FROM kubernetes_pod_container WHERE time > now() - interval '3 minutes' AND state IS NOT NULL AND readiness <> 'ready' AND phase <> 'Succeeded'",
+     "format": "table"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "background",
+    "graphMode": "none",
+    "textMode": "value"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "none",
+     "noValue": "0",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "red",
+        "value": 1
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "id": 6,
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb3-k3s"
+   }
+  },
+  {
+   "type": "stat",
+   "title": "Running pods",
+   "description": "",
+   "gridPos": {
+    "h": 4,
+    "w": 4,
+    "x": 20,
+    "y": 1
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb3-k3s"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT count(DISTINCT pod_name) AS v FROM kubernetes_pod_container WHERE time > now() - interval '3 minutes' AND phase = 'Running'",
+     "format": "table"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "background",
+    "graphMode": "none",
+    "textMode": "value"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "none",
+     "noValue": "0",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "blue",
+        "value": null
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "id": 7,
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb3-k3s"
+   }
+  },
+  {
+   "type": "table",
+   "title": "Outside probes (from the ASUSTOR)",
+   "description": "",
+   "gridPos": {
+    "h": 8,
+    "w": 10,
+    "x": 0,
+    "y": 5
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb3-k3s"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT url AS target, 'ping' AS probe, round(avg(average_response_ms),2) AS ms, max(percent_packet_loss) AS fail_pct FROM k3s_node_ping WHERE time > now() - interval '3 minutes' GROUP BY url UNION ALL SELECT server, 'API', round(avg(response_time)*1000,2), 100*avg(CASE WHEN result_code = 0 THEN 0.0 ELSE 1.0 END) FROM k3s_api_probe WHERE time > now() - interval '3 minutes' GROUP BY server ORDER BY probe, target",
+     "format": "table"
+    }
+   ],
+   "options": {
+    "cellHeight": "sm",
+    "showHeader": true
+   },
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "align": "auto",
+      "filterable": true
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "fail_pct"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "percent"
+       },
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-background"
+        }
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "transparent",
+           "value": null
+          },
+          {
+           "color": "red",
+           "value": 1
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "id": 8,
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb3-k3s"
+   }
+  },
+  {
+   "type": "table",
+   "title": "Not ready, or short of replicas",
+   "description": "Empty is the good answer.",
+   "gridPos": {
+    "h": 8,
+    "w": 14,
+    "x": 10,
+    "y": 5
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb3-k3s"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT 'container' AS kind, namespace, pod_name || '/' || container_name AS name, max(state) || ' / ' || max(readiness) AS detail FROM kubernetes_pod_container WHERE time > now() - interval '3 minutes' AND state IS NOT NULL AND readiness <> 'ready' AND phase <> 'Succeeded' GROUP BY 1,2,3 UNION ALL SELECT 'deployment', namespace, deployment_name, CAST(max(replicas_unavailable) AS VARCHAR) || ' unavailable' FROM kubernetes_deployment WHERE time > now() - interval '3 minutes' GROUP BY 1,2,3 HAVING max(replicas_unavailable) > 0 UNION ALL SELECT 'statefulset', namespace, statefulset_name, CAST(max(replicas_ready) AS VARCHAR) || ' of ' || CAST(max(spec_replicas) AS VARCHAR) || ' ready' FROM kubernetes_statefulset WHERE time > now() - interval '3 minutes' GROUP BY 1,2,3 HAVING max(replicas_ready) < max(spec_replicas) UNION ALL SELECT 'daemonset', namespace, daemonset_name, CAST(max(number_unavailable) AS VARCHAR) || ' unavailable' FROM kubernetes_daemonset WHERE time > now() - interval '3 minutes' GROUP BY 1,2,3 HAVING max(number_unavailable) > 0",
+     "format": "table"
+    }
+   ],
+   "options": {
+    "cellHeight": "sm",
+    "showHeader": true
+   },
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "align": "auto",
+      "filterable": true
+     }
+    },
+    "overrides": []
+   },
+   "id": 9,
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb3-k3s"
+   }
+  },
+  {
+   "type": "timeseries",
+   "title": "Ping from the ASUSTOR",
+   "description": "",
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 0,
+    "y": 13
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb3-k3s"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT date_bin(interval '1 minute', time) AS time, url AS series, avg(average_response_ms) AS value FROM k3s_node_ping WHERE $__timeFilter(time) GROUP BY 1,2 ORDER BY 1",
+     "format": "table"
+    }
+   ],
+   "transformations": [
+    {
+     "id": "prepareTimeSeries",
+     "options": {
+      "format": "multi"
+     }
+    }
+   ],
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "right",
+     "showLegend": true,
+     "calcs": [
+      "lastNotNull"
+     ],
+     "sortBy": "Last *",
+     "sortDesc": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "ms",
+     "custom": {
+      "lineWidth": 1,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "spanNulls": true,
+      "stacking": {
+       "mode": "none"
+      }
+     },
+     "displayName": "${__field.labels.series}"
+    },
+    "overrides": []
+   },
+   "id": 10,
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb3-k3s"
+   }
+  },
+  {
+   "type": "timeseries",
+   "title": "API server response time",
+   "description": "Time to answer the probe from the ASUSTOR.",
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 12,
+    "y": 13
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb3-k3s"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT date_bin(interval '1 minute', time) AS time, server AS series, avg(response_time) AS value FROM k3s_api_probe WHERE $__timeFilter(time) GROUP BY 1,2 ORDER BY 1",
+     "format": "table"
+    }
+   ],
+   "transformations": [
+    {
+     "id": "prepareTimeSeries",
+     "options": {
+      "format": "multi"
+     }
+    }
+   ],
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "right",
+     "showLegend": true,
+     "calcs": [
+      "lastNotNull"
+     ],
+     "sortBy": "Last *",
+     "sortDesc": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "s",
+     "custom": {
+      "lineWidth": 1,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "spanNulls": true,
+      "stacking": {
+       "mode": "none"
+      }
+     },
+     "displayName": "${__field.labels.series}"
+    },
+    "overrides": []
+   },
+   "id": 11,
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb3-k3s"
+   }
+  },
+  {
+   "id": 12,
+   "type": "row",
+   "title": "Nodes",
+   "collapsed": false,
+   "gridPos": {
+    "h": 1,
+    "w": 24,
+    "x": 0,
+    "y": 21
+   },
+   "panels": []
+  },
+  {
+   "type": "table",
+   "title": "Nodes now",
+   "description": "From each node's kubelet, averaged over 3 minutes.",
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 0,
+    "y": 22
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb3-k3s"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT host AS node, round(avg(cpu_usage_nanocores)/1e9,2) AS cores_used, round(avg(memory_working_set_bytes)/1073741824,1) AS mem_used_gb, round(100*avg(memory_working_set_bytes)/(avg(memory_working_set_bytes)+avg(memory_available_bytes)),0) AS mem_pct, round(100*avg(fs_used_bytes)/avg(fs_capacity_bytes),0) AS root_disk_pct, round(100*avg(runtime_image_fs_used_bytes)/avg(runtime_image_fs_capacity_bytes),0) AS image_fs_pct FROM kubelet_node WHERE time > now() - interval '3 minutes' GROUP BY host ORDER BY host",
+     "format": "table"
+    }
+   ],
+   "options": {
+    "cellHeight": "sm",
+    "showHeader": true
+   },
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "align": "auto",
+      "filterable": true
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "mem_pct"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "percent"
+       },
+       {
+        "id": "min",
+        "value": 0
+       },
+       {
+        "id": "max",
+        "value": 100
+       },
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "gauge",
+         "mode": "basic",
+         "valueDisplayMode": "text"
+        }
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "green",
+           "value": null
+          },
+          {
+           "color": "#EAB839",
+           "value": 75
+          },
+          {
+           "color": "red",
+           "value": 90
+          }
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "root_disk_pct"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "percent"
+       },
+       {
+        "id": "min",
+        "value": 0
+       },
+       {
+        "id": "max",
+        "value": 100
+       },
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "gauge",
+         "mode": "basic",
+         "valueDisplayMode": "text"
+        }
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "green",
+           "value": null
+          },
+          {
+           "color": "#EAB839",
+           "value": 75
+          },
+          {
+           "color": "red",
+           "value": 85
+          }
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "image_fs_pct"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "percent"
+       },
+       {
+        "id": "min",
+        "value": 0
+       },
+       {
+        "id": "max",
+        "value": 100
+       },
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "gauge",
+         "mode": "basic",
+         "valueDisplayMode": "text"
+        }
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "green",
+           "value": null
+          },
+          {
+           "color": "#EAB839",
+           "value": 75
+          },
+          {
+           "color": "red",
+           "value": 85
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "id": 13,
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb3-k3s"
+   }
+  },
+  {
+   "type": "table",
+   "title": "Requested against what each node can allocate",
+   "description": "What the scheduler sees: the sum of container requests on each node. mem_limits_pct above 100 means the node is overcommitted on memory limits.",
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 12,
+    "y": 22
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb3-k3s"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT n.node_name AS node, r.pods, n.cap_pods AS pod_capacity, round(100.0*r.cpu_m/n.alloc_m,0) AS cpu_requested_pct, round(100.0*r.mem/n.alloc_mem,0) AS mem_requested_pct, round(100.0*r.lim/n.alloc_mem,0) AS mem_limits_pct FROM (SELECT node_name, max(allocatable_millicpu_cores) AS alloc_m, max(allocatable_memory_bytes) AS alloc_mem, max(capacity_pods) AS cap_pods FROM kubernetes_node WHERE time > now() - interval '3 minutes' AND node_name <> '' GROUP BY 1) n JOIN (SELECT node, count(DISTINCT pod_name) AS pods, sum(req_m) AS cpu_m, sum(req_mem) AS mem, sum(lim) AS lim FROM (SELECT namespace,pod_name,container_name,max(node_name) AS node,max(resource_requests_millicpu_units) AS req_m,max(resource_requests_memory_bytes) AS req_mem,max(resource_limits_memory_bytes) AS lim,max(restarts_total) AS restarts,max(state) AS state,max(image || ':' || version) AS image FROM kubernetes_pod_container WHERE time > now() - interval '3 minutes' AND state IS NOT NULL AND phase = 'Running' GROUP BY 1,2,3) c GROUP BY 1) r ON n.node_name = r.node ORDER BY 1",
+     "format": "table"
+    }
+   ],
+   "options": {
+    "cellHeight": "sm",
+    "showHeader": true
+   },
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "align": "auto",
+      "filterable": true
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "cpu_requested_pct"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "percent"
+       },
+       {
+        "id": "min",
+        "value": 0
+       },
+       {
+        "id": "max",
+        "value": 100
+       },
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "gauge",
+         "mode": "basic",
+         "valueDisplayMode": "text"
+        }
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "green",
+           "value": null
+          },
+          {
+           "color": "#EAB839",
+           "value": 75
+          },
+          {
+           "color": "red",
+           "value": 90
+          }
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "mem_requested_pct"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "percent"
+       },
+       {
+        "id": "min",
+        "value": 0
+       },
+       {
+        "id": "max",
+        "value": 100
+       },
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "gauge",
+         "mode": "basic",
+         "valueDisplayMode": "text"
+        }
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "green",
+           "value": null
+          },
+          {
+           "color": "#EAB839",
+           "value": 75
+          },
+          {
+           "color": "red",
+           "value": 90
+          }
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "mem_limits_pct"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "percent"
+       }
+      ]
+     }
+    ]
+   },
+   "id": 14,
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb3-k3s"
+   }
+  },
+  {
+   "type": "timeseries",
+   "title": "Node CPU in use",
+   "description": "Cores.",
+   "gridPos": {
+    "h": 8,
+    "w": 8,
+    "x": 0,
+    "y": 30
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb3-k3s"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT date_bin(interval '1 minute', time) AS time, host AS series, avg(cpu_usage_nanocores)/1e9 AS value FROM kubelet_node WHERE $__timeFilter(time) GROUP BY 1,2 ORDER BY 1",
+     "format": "table"
+    }
+   ],
+   "transformations": [
+    {
+     "id": "prepareTimeSeries",
+     "options": {
+      "format": "multi"
+     }
+    }
+   ],
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "right",
+     "showLegend": true,
+     "calcs": [
+      "lastNotNull"
+     ],
+     "sortBy": "Last *",
+     "sortDesc": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "none",
+     "custom": {
+      "lineWidth": 1,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "spanNulls": true,
+      "stacking": {
+       "mode": "none"
+      }
+     },
+     "displayName": "${__field.labels.series}"
+    },
+    "overrides": []
+   },
+   "id": 15,
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb3-k3s"
+   }
+  },
+  {
+   "type": "timeseries",
+   "title": "Node memory in use",
+   "description": "",
+   "gridPos": {
+    "h": 8,
+    "w": 8,
+    "x": 8,
+    "y": 30
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb3-k3s"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT date_bin(interval '1 minute', time) AS time, host AS series, avg(memory_working_set_bytes) AS value FROM kubelet_node WHERE $__timeFilter(time) GROUP BY 1,2 ORDER BY 1",
+     "format": "table"
+    }
+   ],
+   "transformations": [
+    {
+     "id": "prepareTimeSeries",
+     "options": {
+      "format": "multi"
+     }
+    }
+   ],
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "right",
+     "showLegend": true,
+     "calcs": [
+      "lastNotNull"
+     ],
+     "sortBy": "Last *",
+     "sortDesc": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "bytes",
+     "custom": {
+      "lineWidth": 1,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "spanNulls": true,
+      "stacking": {
+       "mode": "none"
+      }
+     },
+     "displayName": "${__field.labels.series}"
+    },
+    "overrides": []
+   },
+   "id": 16,
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb3-k3s"
+   }
+  },
+  {
+   "type": "timeseries",
+   "title": "Node root filesystem used",
+   "description": "",
+   "gridPos": {
+    "h": 8,
+    "w": 8,
+    "x": 16,
+    "y": 30
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb3-k3s"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT date_bin(interval '1 minute', time) AS time, host AS series, 100*avg(fs_used_bytes)/avg(fs_capacity_bytes) AS value FROM kubelet_node WHERE $__timeFilter(time) GROUP BY 1,2 ORDER BY 1",
+     "format": "table"
+    }
+   ],
+   "transformations": [
+    {
+     "id": "prepareTimeSeries",
+     "options": {
+      "format": "multi"
+     }
+    }
+   ],
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "right",
+     "showLegend": true,
+     "calcs": [
+      "lastNotNull"
+     ],
+     "sortBy": "Last *",
+     "sortDesc": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "percent",
+     "custom": {
+      "lineWidth": 1,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "spanNulls": true,
+      "stacking": {
+       "mode": "none"
+      }
+     },
+     "displayName": "${__field.labels.series}"
+    },
+    "overrides": []
+   },
+   "id": 17,
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb3-k3s"
+   }
+  },
+  {
+   "type": "timeseries",
+   "title": "Node network received",
+   "description": "Bytes per second on the node's primary interface as the kubelet reports it.",
+   "gridPos": {
+    "h": 8,
+    "w": 8,
+    "x": 0,
+    "y": 38
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb3-k3s"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT time, series, CASE WHEN v >= lag(v) OVER (PARTITION BY series ORDER BY time) THEN (v - lag(v) OVER (PARTITION BY series ORDER BY time))/60.0 END AS value FROM (SELECT date_bin(interval '1 minute', time) AS time, host AS series, max(network_rx_bytes) AS v FROM kubelet_node WHERE $__timeFilter(time) AND 1=1 GROUP BY 1,2) t ORDER BY 1",
+     "format": "table"
+    }
+   ],
+   "transformations": [
+    {
+     "id": "prepareTimeSeries",
+     "options": {
+      "format": "multi"
+     }
+    }
+   ],
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "right",
+     "showLegend": true,
+     "calcs": [
+      "lastNotNull"
+     ],
+     "sortBy": "Last *",
+     "sortDesc": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "Bps",
+     "custom": {
+      "lineWidth": 1,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "spanNulls": true,
+      "stacking": {
+       "mode": "none"
+      }
+     },
+     "displayName": "${__field.labels.series}"
+    },
+    "overrides": []
+   },
+   "id": 18,
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb3-k3s"
+   }
+  },
+  {
+   "type": "timeseries",
+   "title": "Node network sent",
+   "description": "",
+   "gridPos": {
+    "h": 8,
+    "w": 8,
+    "x": 8,
+    "y": 38
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb3-k3s"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT time, series, CASE WHEN v >= lag(v) OVER (PARTITION BY series ORDER BY time) THEN (v - lag(v) OVER (PARTITION BY series ORDER BY time))/60.0 END AS value FROM (SELECT date_bin(interval '1 minute', time) AS time, host AS series, max(network_tx_bytes) AS v FROM kubelet_node WHERE $__timeFilter(time) AND 1=1 GROUP BY 1,2) t ORDER BY 1",
+     "format": "table"
+    }
+   ],
+   "transformations": [
+    {
+     "id": "prepareTimeSeries",
+     "options": {
+      "format": "multi"
+     }
+    }
+   ],
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "right",
+     "showLegend": true,
+     "calcs": [
+      "lastNotNull"
+     ],
+     "sortBy": "Last *",
+     "sortDesc": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "Bps",
+     "custom": {
+      "lineWidth": 1,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "spanNulls": true,
+      "stacking": {
+       "mode": "none"
+      }
+     },
+     "displayName": "${__field.labels.series}"
+    },
+    "overrides": []
+   },
+   "id": 19,
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb3-k3s"
+   }
+  },
+  {
+   "type": "timeseries",
+   "title": "Major page faults",
+   "description": "Per second. Sustained major faults mean the node is reading memory back from disk: real memory pressure.",
+   "gridPos": {
+    "h": 8,
+    "w": 8,
+    "x": 16,
+    "y": 38
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb3-k3s"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT time, series, CASE WHEN v >= lag(v) OVER (PARTITION BY series ORDER BY time) THEN (v - lag(v) OVER (PARTITION BY series ORDER BY time))/60.0 END AS value FROM (SELECT date_bin(interval '1 minute', time) AS time, host AS series, max(memory_major_page_faults) AS v FROM kubelet_node WHERE $__timeFilter(time) AND 1=1 GROUP BY 1,2) t ORDER BY 1",
+     "format": "table"
+    }
+   ],
+   "transformations": [
+    {
+     "id": "prepareTimeSeries",
+     "options": {
+      "format": "multi"
+     }
+    }
+   ],
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "right",
+     "showLegend": true,
+     "calcs": [
+      "lastNotNull"
+     ],
+     "sortBy": "Last *",
+     "sortDesc": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "ops",
+     "custom": {
+      "lineWidth": 1,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "spanNulls": true,
+      "stacking": {
+       "mode": "none"
+      }
+     },
+     "displayName": "${__field.labels.series}"
+    },
+    "overrides": []
+   },
+   "id": 20,
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb3-k3s"
+   }
+  },
+  {
+   "type": "table",
+   "title": "Kubelet and container runtime themselves",
+   "description": "What the node's own Kubernetes parts consume. 'pods' is the total of all pods on the node.",
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 0,
+    "y": 46
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb3-k3s"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT host AS node, container_name AS part, round(avg(memory_working_set_bytes)/1048576,0) AS mem_mb, round(avg(cpu_usage_nanocores)/1e6,0) AS millicores FROM kubernetes_system_container WHERE time > now() - interval '3 minutes' GROUP BY 1,2 ORDER BY 1,2",
+     "format": "table"
+    }
+   ],
+   "options": {
+    "cellHeight": "sm",
+    "showHeader": true
+   },
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "align": "auto",
+      "filterable": true
+     }
+    },
+    "overrides": []
+   },
+   "id": 21,
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb3-k3s"
+   }
+  },
+  {
+   "type": "table",
+   "title": "Node versions and network errors",
+   "description": "Errors are the increase over the last hour.",
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 12,
+    "y": 46
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb3-k3s"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT v.node_name AS node, v.kubelet, e.rx_errors_1h, e.tx_errors_1h FROM (SELECT node_name, max(version) AS kubelet FROM kubernetes_node WHERE time > now() - interval '3 minutes' AND node_name <> '' GROUP BY 1) v LEFT JOIN (SELECT host, max(network_rx_errors)-min(network_rx_errors) AS rx_errors_1h, max(network_tx_errors)-min(network_tx_errors) AS tx_errors_1h FROM kubelet_node WHERE time > now() - interval '1 hour' GROUP BY 1) e ON v.node_name = e.host ORDER BY 1",
+     "format": "table"
+    }
+   ],
+   "options": {
+    "cellHeight": "sm",
+    "showHeader": true
+   },
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "align": "auto",
+      "filterable": true
+     }
+    },
+    "overrides": []
+   },
+   "id": 22,
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb3-k3s"
+   }
+  },
+  {
+   "id": 23,
+   "type": "row",
+   "title": "Workloads, whole cluster",
+   "collapsed": false,
+   "gridPos": {
+    "h": 1,
+    "w": 24,
+    "x": 0,
+    "y": 54
+   },
+   "panels": []
+  },
+  {
+   "type": "table",
+   "title": "Namespaces",
+   "description": "Usage from the kubelets beside what was requested. Click a column to sort.",
+   "gridPos": {
+    "h": 10,
+    "w": 24,
+    "x": 0,
+    "y": 55
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb3-k3s"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT u.namespace, count(DISTINCT u.pod_name) AS pods, round(sum(u.cpu)/1e9,2) AS cores_used, round(sum(d.req_m)/1000.0,2) AS cores_requested, round(sum(u.mem)/1073741824,2) AS mem_used_gb, round(sum(d.req_mem)/1073741824,2) AS mem_requested_gb, round(sum(d.lim)/1073741824,2) AS mem_limits_gb, sum(d.restarts) AS restarts FROM (SELECT namespace,pod_name,container_name,max(node_name) AS node,max(memory_working_set_bytes) AS mem, avg(cpu_usage_nanocores) AS cpu FROM kubernetes_pod_container WHERE time > now() - interval '3 minutes' AND memory_working_set_bytes IS NOT NULL GROUP BY 1,2,3) u LEFT JOIN (SELECT namespace,pod_name,container_name,max(node_name) AS node,max(resource_requests_millicpu_units) AS req_m,max(resource_requests_memory_bytes) AS req_mem,max(resource_limits_memory_bytes) AS lim,max(restarts_total) AS restarts,max(state) AS state,max(image || ':' || version) AS image FROM kubernetes_pod_container WHERE time > now() - interval '3 minutes' AND state IS NOT NULL AND phase = 'Running' GROUP BY 1,2,3) d ON u.namespace=d.namespace AND u.pod_name=d.pod_name AND u.container_name=d.container_name GROUP BY 1 ORDER BY mem_used_gb DESC",
+     "format": "table"
+    }
+   ],
+   "options": {
+    "cellHeight": "sm",
+    "showHeader": true
+   },
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "align": "auto",
+      "filterable": true
+     }
+    },
+    "overrides": []
+   },
+   "id": 24,
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb3-k3s"
+   }
+  },
+  {
+   "type": "timeseries",
+   "title": "Memory by namespace",
+   "description": "",
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 0,
+    "y": 65
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb3-k3s"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT time, series, sum(v) AS value FROM (SELECT date_bin(interval '1 minute', time) AS time, namespace AS series, pod_name, container_name, avg(memory_working_set_bytes) AS v FROM kubernetes_pod_container WHERE $__timeFilter(time) AND memory_working_set_bytes IS NOT NULL GROUP BY 1,2,3,4) t GROUP BY 1,2 ORDER BY 1",
+     "format": "table"
+    }
+   ],
+   "transformations": [
+    {
+     "id": "prepareTimeSeries",
+     "options": {
+      "format": "multi"
+     }
+    }
+   ],
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "right",
+     "showLegend": true,
+     "calcs": [
+      "lastNotNull"
+     ],
+     "sortBy": "Last *",
+     "sortDesc": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "bytes",
+     "custom": {
+      "lineWidth": 1,
+      "fillOpacity": 20,
+      "showPoints": "never",
+      "spanNulls": true,
+      "stacking": {
+       "mode": "normal"
+      }
+     },
+     "displayName": "${__field.labels.series}"
+    },
+    "overrides": []
+   },
+   "id": 25,
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb3-k3s"
+   }
+  },
+  {
+   "type": "timeseries",
+   "title": "CPU by namespace",
+   "description": "Cores.",
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 12,
+    "y": 65
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb3-k3s"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT time, series, sum(v)/1e9 AS value FROM (SELECT date_bin(interval '1 minute', time) AS time, namespace AS series, pod_name, container_name, avg(cpu_usage_nanocores) AS v FROM kubernetes_pod_container WHERE $__timeFilter(time) AND cpu_usage_nanocores IS NOT NULL GROUP BY 1,2,3,4) t GROUP BY 1,2 ORDER BY 1",
+     "format": "table"
+    }
+   ],
+   "transformations": [
+    {
+     "id": "prepareTimeSeries",
+     "options": {
+      "format": "multi"
+     }
+    }
+   ],
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "right",
+     "showLegend": true,
+     "calcs": [
+      "lastNotNull"
+     ],
+     "sortBy": "Last *",
+     "sortDesc": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "none",
+     "custom": {
+      "lineWidth": 1,
+      "fillOpacity": 20,
+      "showPoints": "never",
+      "spanNulls": true,
+      "stacking": {
+       "mode": "normal"
+      }
+     },
+     "displayName": "${__field.labels.series}"
+    },
+    "overrides": []
+   },
+   "id": 26,
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb3-k3s"
+   }
+  },
+  {
+   "type": "table",
+   "title": "Closest to their memory limit",
+   "description": "A container at 100 % is killed. Go programs often sit just under a soft target derived from the limit.",
+   "gridPos": {
+    "h": 10,
+    "w": 12,
+    "x": 0,
+    "y": 73
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb3-k3s"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT u.namespace, u.pod_name AS pod, u.container_name AS container, round(u.mem/1048576,0) AS used_mb, round(d.lim/1048576,0) AS limit_mb, round(100*u.mem/d.lim,0) AS pct FROM (SELECT namespace,pod_name,container_name,max(node_name) AS node,max(memory_working_set_bytes) AS mem, avg(cpu_usage_nanocores) AS cpu FROM kubernetes_pod_container WHERE time > now() - interval '3 minutes' AND memory_working_set_bytes IS NOT NULL GROUP BY 1,2,3) u JOIN (SELECT namespace,pod_name,container_name,max(node_name) AS node,max(resource_requests_millicpu_units) AS req_m,max(resource_requests_memory_bytes) AS req_mem,max(resource_limits_memory_bytes) AS lim,max(restarts_total) AS restarts,max(state) AS state,max(image || ':' || version) AS image FROM kubernetes_pod_container WHERE time > now() - interval '3 minutes' AND state IS NOT NULL AND phase = 'Running' GROUP BY 1,2,3) d ON u.namespace=d.namespace AND u.pod_name=d.pod_name AND u.container_name=d.container_name WHERE d.lim > 0 ORDER BY pct DESC LIMIT 15",
+     "format": "table"
+    }
+   ],
+   "options": {
+    "cellHeight": "sm",
+    "showHeader": true
+   },
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "align": "auto",
+      "filterable": true
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "pct"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "percent"
+       },
+       {
+        "id": "min",
+        "value": 0
+       },
+       {
+        "id": "max",
+        "value": 100
+       },
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "gauge",
+         "mode": "basic",
+         "valueDisplayMode": "text"
+        }
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "green",
+           "value": null
+          },
+          {
+           "color": "#EAB839",
+           "value": 80
+          },
+          {
+           "color": "red",
+           "value": 90
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "id": 27,
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb3-k3s"
+   }
+  },
+  {
+   "type": "table",
+   "title": "Using more memory than they requested",
+   "description": "The scheduler placed these by their request; the difference is memory the node was not promised to have.",
+   "gridPos": {
+    "h": 10,
+    "w": 12,
+    "x": 12,
+    "y": 73
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb3-k3s"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT u.namespace, u.pod_name AS pod, u.container_name AS container, round(u.mem/1048576,0) AS used_mb, round(d.req_mem/1048576,0) AS requested_mb, round(100*u.mem/d.req_mem,0) AS pct_of_request FROM (SELECT namespace,pod_name,container_name,max(node_name) AS node,max(memory_working_set_bytes) AS mem, avg(cpu_usage_nanocores) AS cpu FROM kubernetes_pod_container WHERE time > now() - interval '3 minutes' AND memory_working_set_bytes IS NOT NULL GROUP BY 1,2,3) u JOIN (SELECT namespace,pod_name,container_name,max(node_name) AS node,max(resource_requests_millicpu_units) AS req_m,max(resource_requests_memory_bytes) AS req_mem,max(resource_limits_memory_bytes) AS lim,max(restarts_total) AS restarts,max(state) AS state,max(image || ':' || version) AS image FROM kubernetes_pod_container WHERE time > now() - interval '3 minutes' AND state IS NOT NULL AND phase = 'Running' GROUP BY 1,2,3) d ON u.namespace=d.namespace AND u.pod_name=d.pod_name AND u.container_name=d.container_name WHERE d.req_mem > 0 AND u.mem > d.req_mem ORDER BY u.mem - d.req_mem DESC LIMIT 15",
+     "format": "table"
+    }
+   ],
+   "options": {
+    "cellHeight": "sm",
+    "showHeader": true
+   },
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "align": "auto",
+      "filterable": true
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "pct_of_request"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "percent"
+       }
+      ]
+     }
+    ]
+   },
+   "id": 28,
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb3-k3s"
+   }
+  },
+  {
+   "type": "table",
+   "title": "Largest by memory and CPU",
+   "description": "",
+   "gridPos": {
+    "h": 10,
+    "w": 12,
+    "x": 0,
+    "y": 83
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb3-k3s"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT namespace, pod_name AS pod, container_name AS container, node, round(mem/1048576,0) AS mem_mb, round(cpu/1e6,0) AS millicores FROM (SELECT namespace,pod_name,container_name,max(node_name) AS node,max(memory_working_set_bytes) AS mem, avg(cpu_usage_nanocores) AS cpu FROM kubernetes_pod_container WHERE time > now() - interval '3 minutes' AND memory_working_set_bytes IS NOT NULL GROUP BY 1,2,3) u ORDER BY mem DESC LIMIT 15",
+     "format": "table"
+    }
+   ],
+   "options": {
+    "cellHeight": "sm",
+    "showHeader": true
+   },
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "align": "auto",
+      "filterable": true
+     }
+    },
+    "overrides": []
+   },
+   "id": 29,
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb3-k3s"
+   }
+  },
+  {
+   "type": "table",
+   "title": "Restarted containers",
+   "description": "Total since each pod was created.",
+   "gridPos": {
+    "h": 10,
+    "w": 12,
+    "x": 12,
+    "y": 83
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb3-k3s"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT namespace, pod_name AS pod, container_name AS container, max(restarts_total) AS restarts, max(terminated_reason) AS last_reason FROM kubernetes_pod_container WHERE time > now() - interval '3 minutes' AND restarts_total > 0 GROUP BY 1,2,3 ORDER BY restarts DESC LIMIT 15",
+     "format": "table"
+    }
+   ],
+   "options": {
+    "cellHeight": "sm",
+    "showHeader": true
+   },
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "align": "auto",
+      "filterable": true
+     }
+    },
+    "overrides": []
+   },
+   "id": 30,
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb3-k3s"
+   }
+  },
+  {
+   "type": "table",
+   "title": "DaemonSets",
+   "description": "",
+   "gridPos": {
+    "h": 10,
+    "w": 12,
+    "x": 0,
+    "y": 93
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb3-k3s"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT namespace, daemonset_name AS daemonset, max(desired_number_scheduled) AS desired, max(number_ready) AS ready, max(number_unavailable) AS unavailable, max(number_misscheduled) AS misscheduled FROM kubernetes_daemonset WHERE time > now() - interval '3 minutes' GROUP BY 1,2 ORDER BY unavailable DESC, 1, 2",
+     "format": "table"
+    }
+   ],
+   "options": {
+    "cellHeight": "sm",
+    "showHeader": true
+   },
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "align": "auto",
+      "filterable": true
+     }
+    },
+    "overrides": []
+   },
+   "id": 31,
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb3-k3s"
+   }
+  },
+  {
+   "type": "table",
+   "title": "StatefulSets",
+   "description": "",
+   "gridPos": {
+    "h": 10,
+    "w": 12,
+    "x": 12,
+    "y": 93
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb3-k3s"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT namespace, statefulset_name AS statefulset, max(spec_replicas) AS wanted, max(replicas_ready) AS ready, max(replicas_updated) AS updated FROM kubernetes_statefulset WHERE time > now() - interval '3 minutes' GROUP BY 1,2 ORDER BY max(spec_replicas) - max(replicas_ready) DESC, 1, 2",
+     "format": "table"
+    }
+   ],
+   "options": {
+    "cellHeight": "sm",
+    "showHeader": true
+   },
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "align": "auto",
+      "filterable": true
+     }
+    },
+    "overrides": []
+   },
+   "id": 32,
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb3-k3s"
+   }
+  },
+  {
+   "type": "table",
+   "title": "Pods by phase",
+   "description": "",
+   "gridPos": {
+    "h": 7,
+    "w": 6,
+    "x": 0,
+    "y": 103
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb3-k3s"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT phase, count(DISTINCT namespace || '/' || pod_name) AS pods FROM kubernetes_pod_container WHERE time > now() - interval '3 minutes' AND state IS NOT NULL GROUP BY 1 ORDER BY pods DESC",
+     "format": "table"
+    }
+   ],
+   "options": {
+    "cellHeight": "sm",
+    "showHeader": true
+   },
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "align": "auto",
+      "filterable": true
+     }
+    },
+    "overrides": []
+   },
+   "id": 33,
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb3-k3s"
+   }
+  },
+  {
+   "type": "table",
+   "title": "Namespace quotas",
+   "description": "How much of each quota is used. A pod that would exceed one is refused.",
+   "gridPos": {
+    "h": 7,
+    "w": 18,
+    "x": 6,
+    "y": 103
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb3-k3s"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT namespace, resource AS quota, round(100.0*max(used_cpu_requests)/nullif(max(hard_cpu_requests),0),0) AS cpu_requests_pct, round(100.0*max(used_memory_requests)/nullif(max(hard_memory_requests),0),0) AS mem_requests_pct, round(100.0*max(used_memory_limits)/nullif(max(hard_memory_limits),0),0) AS mem_limits_pct FROM kubernetes_resourcequota WHERE time > now() - interval '3 minutes' GROUP BY 1,2 ORDER BY mem_requests_pct DESC",
+     "format": "table"
+    }
+   ],
+   "options": {
+    "cellHeight": "sm",
+    "showHeader": true
+   },
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "align": "auto",
+      "filterable": true
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "cpu_requests_pct"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "percent"
+       },
+       {
+        "id": "min",
+        "value": 0
+       },
+       {
+        "id": "max",
+        "value": 100
+       },
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "gauge",
+         "mode": "basic",
+         "valueDisplayMode": "text"
+        }
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "green",
+           "value": null
+          },
+          {
+           "color": "#EAB839",
+           "value": 85
+          },
+          {
+           "color": "red",
+           "value": 95
+          }
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "mem_requests_pct"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "percent"
+       },
+       {
+        "id": "min",
+        "value": 0
+       },
+       {
+        "id": "max",
+        "value": 100
+       },
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "gauge",
+         "mode": "basic",
+         "valueDisplayMode": "text"
+        }
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "green",
+           "value": null
+          },
+          {
+           "color": "#EAB839",
+           "value": 85
+          },
+          {
+           "color": "red",
+           "value": 95
+          }
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "mem_limits_pct"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "percent"
+       },
+       {
+        "id": "min",
+        "value": 0
+       },
+       {
+        "id": "max",
+        "value": 100
+       },
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "gauge",
+         "mode": "basic",
+         "valueDisplayMode": "text"
+        }
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "green",
+           "value": null
+          },
+          {
+           "color": "#EAB839",
+           "value": 85
+          },
+          {
+           "color": "red",
+           "value": 95
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "id": 34,
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb3-k3s"
+   }
+  },
+  {
+   "id": 35,
+   "type": "row",
+   "title": "Network and storage",
+   "collapsed": false,
+   "gridPos": {
+    "h": 1,
+    "w": 24,
+    "x": 0,
+    "y": 110
+   },
+   "panels": []
+  },
+  {
+   "type": "table",
+   "title": "Busiest pods on the network",
+   "description": "Average over 5 minutes. Pods on the host network report their node's totals.",
+   "gridPos": {
+    "h": 10,
+    "w": 12,
+    "x": 0,
+    "y": 111
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb3-k3s"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT namespace, pod_name AS pod, max(node_name) AS node, (max(rx_bytes)-min(rx_bytes))/300.0 AS received, (max(tx_bytes)-min(tx_bytes))/300.0 AS sent, (max(rx_errors)-min(rx_errors))+(max(tx_errors)-min(tx_errors)) AS errors FROM kubernetes_pod_network WHERE time > now() - interval '5 minutes' GROUP BY 1,2 ORDER BY (max(rx_bytes)-min(rx_bytes))+(max(tx_bytes)-min(tx_bytes)) DESC LIMIT 20",
+     "format": "table"
+    }
+   ],
+   "options": {
+    "cellHeight": "sm",
+    "showHeader": true
+   },
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "align": "auto",
+      "filterable": true
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "received"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "Bps"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "sent"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "Bps"
+       }
+      ]
+     }
+    ]
+   },
+   "id": 36,
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb3-k3s"
+   }
+  },
+  {
+   "type": "table",
+   "title": "Volumes by fill",
+   "description": "As the kubelet sees each mounted volume. Shares above 1 TB (the NAS media mounts) are left out. emptyDir volumes show their node's disk as capacity.",
+   "gridPos": {
+    "h": 10,
+    "w": 12,
+    "x": 12,
+    "y": 111
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb3-k3s"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT namespace, pod_name AS pod, volume_name AS volume, round(max(used_bytes)/1073741824,2) AS used_gb, round(max(capacity_bytes)/1073741824,1) AS capacity_gb, round(100*max(used_bytes)/max(capacity_bytes),0) AS pct FROM kubernetes_pod_volume WHERE time > now() - interval '3 minutes' AND capacity_bytes > 0 AND capacity_bytes < 1099511627776 AND volume_name NOT LIKE 'kube-api-access%' GROUP BY 1,2,3 HAVING max(used_bytes) > 10485760 ORDER BY pct DESC LIMIT 25",
+     "format": "table"
+    }
+   ],
+   "options": {
+    "cellHeight": "sm",
+    "showHeader": true
+   },
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "align": "auto",
+      "filterable": true
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "pct"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "percent"
+       },
+       {
+        "id": "min",
+        "value": 0
+       },
+       {
+        "id": "max",
+        "value": 100
+       },
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "gauge",
+         "mode": "basic",
+         "valueDisplayMode": "text"
+        }
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "green",
+           "value": null
+          },
+          {
+           "color": "#EAB839",
+           "value": 80
+          },
+          {
+           "color": "red",
+           "value": 90
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "id": 37,
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb3-k3s"
+   }
+  },
+  {
+   "type": "table",
+   "title": "Claims by storage class and state",
+   "description": "",
+   "gridPos": {
+    "h": 8,
+    "w": 8,
+    "x": 0,
+    "y": 121
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb3-k3s"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT storageclass, phase, count(DISTINCT namespace || '/' || pvc_name) AS claims FROM kubernetes_persistentvolumeclaim WHERE time > now() - interval '3 minutes' GROUP BY 1,2 ORDER BY 1,2",
+     "format": "table"
+    }
+   ],
+   "options": {
+    "cellHeight": "sm",
+    "showHeader": true
+   },
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "align": "auto",
+      "filterable": true
+     }
+    },
+    "overrides": []
+   },
+   "id": 38,
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb3-k3s"
+   }
+  },
+  {
+   "type": "table",
+   "title": "Volumes by storage class and state",
+   "description": "'released' and 'failed' volumes are leftovers worth a look.",
+   "gridPos": {
+    "h": 8,
+    "w": 8,
+    "x": 8,
+    "y": 121
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb3-k3s"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT storageclass, phase, count(DISTINCT pv_name) AS volumes FROM kubernetes_persistentvolume WHERE time > now() - interval '3 minutes' GROUP BY 1,2 ORDER BY 1,2",
+     "format": "table"
+    }
+   ],
+   "options": {
+    "cellHeight": "sm",
+    "showHeader": true
+   },
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "align": "auto",
+      "filterable": true
+     }
+    },
+    "overrides": []
+   },
+   "id": 39,
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb3-k3s"
+   }
+  },
+  {
+   "type": "table",
+   "title": "Claims that are not bound",
+   "description": "Empty is the good answer.",
+   "gridPos": {
+    "h": 8,
+    "w": 8,
+    "x": 16,
+    "y": 121
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb3-k3s"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT namespace, pvc_name AS claim, storageclass, max(phase) AS phase FROM kubernetes_persistentvolumeclaim WHERE time > now() - interval '3 minutes' AND lower(phase) <> 'bound' GROUP BY 1,2,3 ORDER BY 1,2",
+     "format": "table"
+    }
+   ],
+   "options": {
+    "cellHeight": "sm",
+    "showHeader": true
+   },
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "align": "auto",
+      "filterable": true
+     }
+    },
+    "overrides": []
+   },
+   "id": 40,
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb3-k3s"
+   }
+  },
+  {
+   "id": 41,
+   "type": "row",
+   "title": "What changed in the selected time range",
+   "collapsed": false,
+   "gridPos": {
+    "h": 1,
+    "w": 24,
+    "x": 0,
+    "y": 129
+   },
+   "panels": []
+  },
+  {
+   "type": "timeseries",
+   "title": "Running pods per node",
+   "description": "A drain, a reboot or a rescheduling wave shows as pods leaving one line and joining others.",
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 0,
+    "y": 130
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb3-k3s"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT date_bin(interval '1 minute', time) AS time, node_name AS series, count(DISTINCT pod_name) AS value FROM kubernetes_pod_container WHERE $__timeFilter(time) AND state IS NOT NULL AND phase = 'Running' GROUP BY 1,2 ORDER BY 1",
+     "format": "table"
+    }
+   ],
+   "transformations": [
+    {
+     "id": "prepareTimeSeries",
+     "options": {
+      "format": "multi"
+     }
+    }
+   ],
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "right",
+     "showLegend": true,
+     "calcs": [
+      "lastNotNull"
+     ],
+     "sortBy": "Last *",
+     "sortDesc": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "none",
+     "custom": {
+      "lineWidth": 1,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "spanNulls": true,
+      "stacking": {
+       "mode": "none"
+      }
+     },
+     "displayName": "${__field.labels.series}"
+    },
+    "overrides": []
+   },
+   "id": 42,
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb3-k3s"
+   }
+  },
+  {
+   "type": "timeseries",
+   "title": "Container restarts per namespace",
+   "description": "Running total of restarts of the pods that exist. A step up is a restart; a step down is a restarted pod being replaced.",
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 12,
+    "y": 130
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb3-k3s"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT time, series, sum(r) AS value FROM (SELECT date_bin(interval '1 minute', time) AS time, namespace AS series, pod_name, container_name, max(restarts_total) AS r FROM kubernetes_pod_container WHERE $__timeFilter(time) AND state IS NOT NULL GROUP BY 1,2,3,4) t GROUP BY 1,2 HAVING sum(r) > 0 ORDER BY 1",
+     "format": "table"
+    }
+   ],
+   "transformations": [
+    {
+     "id": "prepareTimeSeries",
+     "options": {
+      "format": "multi"
+     }
+    }
+   ],
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "right",
+     "showLegend": true,
+     "calcs": [
+      "lastNotNull"
+     ],
+     "sortBy": "Last *",
+     "sortDesc": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "none",
+     "custom": {
+      "lineWidth": 1,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "spanNulls": true,
+      "stacking": {
+       "mode": "none"
+      }
+     },
+     "displayName": "${__field.labels.series}"
+    },
+    "overrides": []
+   },
+   "id": 43,
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb3-k3s"
+   }
+  },
+  {
+   "type": "table",
+   "title": "Pods that appeared",
+   "description": "First seen after the start of the range: new, rescheduled or restarted-by-replacement pods, and every job run.",
+   "gridPos": {
+    "h": 10,
+    "w": 12,
+    "x": 0,
+    "y": 138
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb3-k3s"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT min(time) AS first_seen, namespace, pod_name AS pod, max(node_name) AS node, max(phase) AS phase FROM kubernetes_pod_container WHERE $__timeFilter(time) AND state IS NOT NULL GROUP BY 2,3 HAVING min(time) > (SELECT min(time) + interval '3 minutes' FROM kubernetes_pod_container WHERE $__timeFilter(time) AND state IS NOT NULL) ORDER BY 1 DESC LIMIT 100",
+     "format": "table"
+    }
+   ],
+   "options": {
+    "cellHeight": "sm",
+    "showHeader": true
+   },
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "align": "auto",
+      "filterable": true
+     }
+    },
+    "overrides": []
+   },
+   "id": 44,
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb3-k3s"
+   }
+  },
+  {
+   "type": "table",
+   "title": "Pods that are gone",
+   "description": "Present earlier in the range, absent now.",
+   "gridPos": {
+    "h": 10,
+    "w": 12,
+    "x": 12,
+    "y": 138
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb3-k3s"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT max(time) AS last_seen, namespace, pod_name AS pod, max(node_name) AS node, max(phase) AS last_phase FROM kubernetes_pod_container WHERE $__timeFilter(time) AND state IS NOT NULL GROUP BY 2,3 HAVING max(time) < (SELECT max(time) - interval '3 minutes' FROM kubernetes_pod_container WHERE $__timeFilter(time) AND state IS NOT NULL) ORDER BY 1 DESC LIMIT 100",
+     "format": "table"
+    }
+   ],
+   "options": {
+    "cellHeight": "sm",
+    "showHeader": true
+   },
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "align": "auto",
+      "filterable": true
+     }
+    },
+    "overrides": []
+   },
+   "id": 45,
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb3-k3s"
+   }
+  },
+  {
+   "type": "table",
+   "title": "Containers that restarted",
+   "description": "Restarts inside the range only. last_reason is what ended the previous run, such as OOMKilled or Error.",
+   "gridPos": {
+    "h": 9,
+    "w": 12,
+    "x": 0,
+    "y": 148
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb3-k3s"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT namespace, pod_name AS pod, container_name AS container, max(node_name) AS node, max(restarts_total) - min(restarts_total) AS restarts_in_range, max(restarts_total) AS total, max(terminated_reason) AS last_reason FROM kubernetes_pod_container WHERE $__timeFilter(time) AND state IS NOT NULL GROUP BY 1,2,3 HAVING max(restarts_total) > min(restarts_total) ORDER BY 5 DESC LIMIT 50",
+     "format": "table"
+    }
+   ],
+   "options": {
+    "cellHeight": "sm",
+    "showHeader": true
+   },
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "align": "auto",
+      "filterable": true
+     }
+    },
+    "overrides": []
+   },
+   "id": 46,
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb3-k3s"
+   }
+  },
+  {
+   "type": "table",
+   "title": "Containers that were not running at some point",
+   "description": "One sample a minute, so not_running is roughly minutes spent waiting or terminated. Finished jobs are left out.",
+   "gridPos": {
+    "h": 9,
+    "w": 12,
+    "x": 12,
+    "y": 148
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb3-k3s"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT namespace, pod_name AS pod, container_name AS container, count(*) AS samples, sum(CASE WHEN state = 'running' THEN 0 ELSE 1 END) AS not_running, max(state_reason) AS reason, max(time) AS last_seen FROM kubernetes_pod_container WHERE $__timeFilter(time) AND state IS NOT NULL AND phase <> 'Succeeded' GROUP BY 1,2,3 HAVING sum(CASE WHEN state = 'running' THEN 0 ELSE 1 END) > 0 ORDER BY 5 DESC LIMIT 50",
+     "format": "table"
+    }
+   ],
+   "options": {
+    "cellHeight": "sm",
+    "showHeader": true
+   },
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "align": "auto",
+      "filterable": true
+     }
+    },
+    "overrides": []
+   },
+   "id": 47,
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb3-k3s"
+   }
+  },
+  {
+   "type": "table",
+   "title": "Images that changed",
+   "description": "A workload whose container ran more than one image in the range: a deployment, an upgrade or a rollback. The workload name is the pod name with its generated suffix removed.",
+   "gridPos": {
+    "h": 9,
+    "w": 14,
+    "x": 0,
+    "y": 157
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb3-k3s"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT namespace, regexp_replace(pod_name, '(-[a-f0-9]{6,10})?-[a-z0-9]{5}$', '') AS workload, container_name AS container, first_value(image || ':' || version ORDER BY time) AS image_before, last_value(image || ':' || version ORDER BY time) AS image_now, max(time) AS last_seen FROM kubernetes_pod_container WHERE $__timeFilter(time) AND state IS NOT NULL GROUP BY 1,2,3 HAVING count(DISTINCT image || ':' || version) > 1 ORDER BY 1,2",
+     "format": "table"
+    }
+   ],
+   "options": {
+    "cellHeight": "sm",
+    "showHeader": true
+   },
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "align": "auto",
+      "filterable": true
+     }
+    },
+    "overrides": []
+   },
+   "id": 48,
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb3-k3s"
+   }
+  },
+  {
+   "type": "table",
+   "title": "Pods that changed node",
+   "description": "Only pods that keep their name can show here, which means StatefulSet pods. Others get a new name and appear in the two lists above.",
+   "gridPos": {
+    "h": 9,
+    "w": 10,
+    "x": 14,
+    "y": 157
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb3-k3s"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT namespace, pod_name AS pod, first_value(node_name ORDER BY time) AS node_before, last_value(node_name ORDER BY time) AS node_now FROM kubernetes_pod_container WHERE $__timeFilter(time) AND state IS NOT NULL GROUP BY 1,2 HAVING count(DISTINCT node_name) > 1 ORDER BY 1,2",
+     "format": "table"
+    }
+   ],
+   "options": {
+    "cellHeight": "sm",
+    "showHeader": true
+   },
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "align": "auto",
+      "filterable": true
+     }
+    },
+    "overrides": []
+   },
+   "id": 49,
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb3-k3s"
+   }
+  },
+  {
+   "type": "table",
+   "title": "Deployments whose availability changed",
+   "description": "Rollouts, scale changes and outages inside the range.",
+   "gridPos": {
+    "h": 8,
+    "w": 24,
+    "x": 0,
+    "y": 166
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb3-k3s"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT namespace, deployment_name AS deployment, min(replicas_available) AS fewest_available, max(replicas_available) AS most_available, max(replicas_unavailable) AS most_unavailable FROM kubernetes_deployment WHERE $__timeFilter(time) GROUP BY 1,2 HAVING min(replicas_available) <> max(replicas_available) OR max(replicas_unavailable) > 0 ORDER BY 1,2",
+     "format": "table"
+    }
+   ],
+   "options": {
+    "cellHeight": "sm",
+    "showHeader": true
+   },
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "align": "auto",
+      "filterable": true
+     }
+    },
+    "overrides": []
+   },
+   "id": 50,
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb3-k3s"
+   }
+  },
+  {
+   "id": 51,
+   "type": "row",
+   "title": "One namespace: $namespace",
+   "collapsed": false,
+   "gridPos": {
+    "h": 1,
+    "w": 24,
+    "x": 0,
+    "y": 174
+   },
+   "panels": []
+  },
+  {
+   "type": "timeseries",
+   "title": "Memory by pod",
+   "description": "",
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 0,
+    "y": 175
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb3-k3s"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT time, series, sum(v) AS value FROM (SELECT date_bin(interval '1 minute', time) AS time, pod_name AS series, container_name, avg(memory_working_set_bytes) AS v FROM kubernetes_pod_container WHERE $__timeFilter(time) AND namespace = '${namespace}' AND memory_working_set_bytes IS NOT NULL GROUP BY 1,2,3) t GROUP BY 1,2 ORDER BY 1",
+     "format": "table"
+    }
+   ],
+   "transformations": [
+    {
+     "id": "prepareTimeSeries",
+     "options": {
+      "format": "multi"
+     }
+    }
+   ],
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "right",
+     "showLegend": true,
+     "calcs": [
+      "lastNotNull"
+     ],
+     "sortBy": "Last *",
+     "sortDesc": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "bytes",
+     "custom": {
+      "lineWidth": 1,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "spanNulls": true,
+      "stacking": {
+       "mode": "none"
+      }
+     },
+     "displayName": "${__field.labels.series}"
+    },
+    "overrides": []
+   },
+   "id": 52,
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb3-k3s"
+   }
+  },
+  {
+   "type": "timeseries",
+   "title": "CPU by pod",
+   "description": "Cores.",
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 12,
+    "y": 175
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb3-k3s"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT time, series, sum(v)/1e9 AS value FROM (SELECT date_bin(interval '1 minute', time) AS time, pod_name AS series, container_name, avg(cpu_usage_nanocores) AS v FROM kubernetes_pod_container WHERE $__timeFilter(time) AND namespace = '${namespace}' AND cpu_usage_nanocores IS NOT NULL GROUP BY 1,2,3) t GROUP BY 1,2 ORDER BY 1",
+     "format": "table"
+    }
+   ],
+   "transformations": [
+    {
+     "id": "prepareTimeSeries",
+     "options": {
+      "format": "multi"
+     }
+    }
+   ],
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "right",
+     "showLegend": true,
+     "calcs": [
+      "lastNotNull"
+     ],
+     "sortBy": "Last *",
+     "sortDesc": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "none",
+     "custom": {
+      "lineWidth": 1,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "spanNulls": true,
+      "stacking": {
+       "mode": "none"
+      }
+     },
+     "displayName": "${__field.labels.series}"
+    },
+    "overrides": []
+   },
+   "id": 53,
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb3-k3s"
+   }
+  },
+  {
+   "type": "timeseries",
+   "title": "Network received by pod",
+   "description": "",
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 0,
+    "y": 183
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb3-k3s"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT time, series, CASE WHEN v >= lag(v) OVER (PARTITION BY series ORDER BY time) THEN (v - lag(v) OVER (PARTITION BY series ORDER BY time))/60.0 END AS value FROM (SELECT date_bin(interval '1 minute', time) AS time, pod_name AS series, max(rx_bytes) AS v FROM kubernetes_pod_network WHERE $__timeFilter(time) AND namespace = '${namespace}' GROUP BY 1,2) t ORDER BY 1",
+     "format": "table"
+    }
+   ],
+   "transformations": [
+    {
+     "id": "prepareTimeSeries",
+     "options": {
+      "format": "multi"
+     }
+    }
+   ],
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "right",
+     "showLegend": true,
+     "calcs": [
+      "lastNotNull"
+     ],
+     "sortBy": "Last *",
+     "sortDesc": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "Bps",
+     "custom": {
+      "lineWidth": 1,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "spanNulls": true,
+      "stacking": {
+       "mode": "none"
+      }
+     },
+     "displayName": "${__field.labels.series}"
+    },
+    "overrides": []
+   },
+   "id": 54,
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb3-k3s"
+   }
+  },
+  {
+   "type": "timeseries",
+   "title": "Network sent by pod",
+   "description": "",
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 12,
+    "y": 183
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb3-k3s"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT time, series, CASE WHEN v >= lag(v) OVER (PARTITION BY series ORDER BY time) THEN (v - lag(v) OVER (PARTITION BY series ORDER BY time))/60.0 END AS value FROM (SELECT date_bin(interval '1 minute', time) AS time, pod_name AS series, max(tx_bytes) AS v FROM kubernetes_pod_network WHERE $__timeFilter(time) AND namespace = '${namespace}' GROUP BY 1,2) t ORDER BY 1",
+     "format": "table"
+    }
+   ],
+   "transformations": [
+    {
+     "id": "prepareTimeSeries",
+     "options": {
+      "format": "multi"
+     }
+    }
+   ],
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "right",
+     "showLegend": true,
+     "calcs": [
+      "lastNotNull"
+     ],
+     "sortBy": "Last *",
+     "sortDesc": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "Bps",
+     "custom": {
+      "lineWidth": 1,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "spanNulls": true,
+      "stacking": {
+       "mode": "none"
+      }
+     },
+     "displayName": "${__field.labels.series}"
+    },
+    "overrides": []
+   },
+   "id": 55,
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb3-k3s"
+   }
+  },
+  {
+   "type": "table",
+   "title": "Containers",
+   "description": "",
+   "gridPos": {
+    "h": 10,
+    "w": 24,
+    "x": 0,
+    "y": 191
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb3-k3s"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT d.pod_name AS pod, d.container_name AS container, d.node, d.state, d.restarts, round(u.cpu/1e6,0) AS millicores, d.req_m AS requested_millicores, round(u.mem/1048576,0) AS mem_mb, round(d.req_mem/1048576,0) AS requested_mb, round(d.lim/1048576,0) AS limit_mb, d.image FROM (SELECT namespace,pod_name,container_name,max(node_name) AS node,max(resource_requests_millicpu_units) AS req_m,max(resource_requests_memory_bytes) AS req_mem,max(resource_limits_memory_bytes) AS lim,max(restarts_total) AS restarts,max(state) AS state,max(image || ':' || version) AS image FROM kubernetes_pod_container WHERE time > now() - interval '3 minutes' AND state IS NOT NULL AND phase = 'Running' GROUP BY 1,2,3) d LEFT JOIN (SELECT namespace,pod_name,container_name,max(node_name) AS node,max(memory_working_set_bytes) AS mem, avg(cpu_usage_nanocores) AS cpu FROM kubernetes_pod_container WHERE time > now() - interval '3 minutes' AND memory_working_set_bytes IS NOT NULL GROUP BY 1,2,3) u ON u.namespace=d.namespace AND u.pod_name=d.pod_name AND u.container_name=d.container_name WHERE d.namespace = '${namespace}' ORDER BY 1,2",
+     "format": "table"
+    }
+   ],
+   "options": {
+    "cellHeight": "sm",
+    "showHeader": true
+   },
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "align": "auto",
+      "filterable": true
+     }
+    },
+    "overrides": []
+   },
+   "id": 56,
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb3-k3s"
+   }
+  }
+ ]
+}

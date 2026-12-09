@@ -1,0 +1,1033 @@
+{
+ "uid": "network-flows",
+ "title": "Network flows (BE88U)",
+ "tags": [
+  "network",
+  "flows",
+  "influxdb3"
+ ],
+ "schemaVersion": 39,
+ "version": 1,
+ "refresh": "1m",
+ "timezone": "browser",
+ "editable": true,
+ "time": {
+  "from": "now-3h",
+  "to": "now"
+ },
+ "templating": {
+  "list": [
+   {
+    "name": "device",
+    "label": "Device",
+    "type": "query",
+    "datasource": {
+     "type": "influxdb",
+     "uid": "influxdb3-network"
+    },
+    "refresh": 2,
+    "sort": 1,
+    "multi": false,
+    "includeAll": false,
+    "query": "SELECT DISTINCT device FROM flows WHERE time > now() - interval '1 hour' ORDER BY 1",
+    "current": {
+     "text": "192.168.50.155",
+     "value": "192.168.50.155",
+     "selected": true
+    },
+    "options": []
+   }
+  ]
+ },
+ "description": "Per-minute flow records from the BE88U's connection table, in InfluxDB 3 Core on m920s (database network, 30 days). Covers traffic between devices behind the router and the internet, and to the router itself. Traffic between two LAN devices is switched in hardware and is not seen. A query can span about 72 hours.",
+ "panels": [
+  {
+   "id": 1,
+   "type": "row",
+   "title": "Internet traffic through the BE88U",
+   "collapsed": false,
+   "gridPos": {
+    "h": 1,
+    "w": 24,
+    "x": 0,
+    "y": 0
+   },
+   "panels": []
+  },
+  {
+   "type": "stat",
+   "title": "Download now",
+   "description": "Average of the last two one-minute records.",
+   "gridPos": {
+    "h": 4,
+    "w": 5,
+    "x": 0,
+    "y": 1
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb3-network"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT sum(down)*8.0/120 AS v FROM flows WHERE time > now() - interval '2 minutes' AND dir IN ('out','in') AND device <> 'selftest'",
+     "format": "table"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "value"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "bps",
+     "noValue": "0",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "blue",
+        "value": null
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "id": 2,
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb3-network"
+   }
+  },
+  {
+   "type": "stat",
+   "title": "Upload now",
+   "description": "",
+   "gridPos": {
+    "h": 4,
+    "w": 5,
+    "x": 5,
+    "y": 1
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb3-network"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT sum(up)*8.0/120 AS v FROM flows WHERE time > now() - interval '2 minutes' AND dir IN ('out','in') AND device <> 'selftest'",
+     "format": "table"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "value"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "bps",
+     "noValue": "0",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "blue",
+        "value": null
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "id": 3,
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb3-network"
+   }
+  },
+  {
+   "type": "stat",
+   "title": "Devices talking to the internet",
+   "description": "",
+   "gridPos": {
+    "h": 4,
+    "w": 5,
+    "x": 10,
+    "y": 1
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb3-network"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT count(DISTINCT device) AS v FROM flows WHERE time > now() - interval '3 minutes' AND dir IN ('out','in') AND device <> 'selftest'",
+     "format": "table"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "value"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "none",
+     "noValue": "0",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "blue",
+        "value": null
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "id": 4,
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb3-network"
+   }
+  },
+  {
+   "type": "stat",
+   "title": "Remote addresses, last hour",
+   "description": "",
+   "gridPos": {
+    "h": 4,
+    "w": 5,
+    "x": 15,
+    "y": 1
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb3-network"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT count(DISTINCT remote) AS v FROM flows WHERE time > now() - interval '1 hour' AND dir IN ('out','in') AND device <> 'selftest'",
+     "format": "table"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "value"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "none",
+     "noValue": "0",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "blue",
+        "value": null
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "id": 5,
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb3-network"
+   }
+  },
+  {
+   "type": "stat",
+   "title": "Downloaded in range",
+   "description": "",
+   "gridPos": {
+    "h": 4,
+    "w": 4,
+    "x": 20,
+    "y": 1
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb3-network"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT sum(down) AS v FROM flows WHERE $__timeFilter(time) AND dir IN ('out','in') AND device <> 'selftest'",
+     "format": "table"
+    }
+   ],
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "value"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "bytes",
+     "noValue": "0",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "blue",
+        "value": null
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "id": 6,
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb3-network"
+   }
+  },
+  {
+   "type": "timeseries",
+   "title": "Download by device",
+   "description": "Bits per second, one-minute records, stacked.",
+   "gridPos": {
+    "h": 9,
+    "w": 12,
+    "x": 0,
+    "y": 5
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb3-network"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT date_bin(interval '1 minute', time) AS time, max(name) AS series, sum(down)*8.0/60 AS value FROM flows WHERE $__timeFilter(time) AND dir IN ('out','in') AND device <> 'selftest' GROUP BY 1, device ORDER BY 1",
+     "format": "table"
+    }
+   ],
+   "transformations": [
+    {
+     "id": "prepareTimeSeries",
+     "options": {
+      "format": "multi"
+     }
+    }
+   ],
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "right",
+     "showLegend": true,
+     "calcs": [
+      "mean",
+      "max"
+     ],
+     "sortBy": "Mean",
+     "sortDesc": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "bps",
+     "custom": {
+      "lineWidth": 1,
+      "fillOpacity": 25,
+      "showPoints": "never",
+      "spanNulls": false,
+      "stacking": {
+       "mode": "normal"
+      }
+     },
+     "displayName": "${__field.labels.series}"
+    },
+    "overrides": []
+   },
+   "id": 7,
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb3-network"
+   }
+  },
+  {
+   "type": "timeseries",
+   "title": "Upload by device",
+   "description": "",
+   "gridPos": {
+    "h": 9,
+    "w": 12,
+    "x": 12,
+    "y": 5
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb3-network"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT date_bin(interval '1 minute', time) AS time, max(name) AS series, sum(up)*8.0/60 AS value FROM flows WHERE $__timeFilter(time) AND dir IN ('out','in') AND device <> 'selftest' GROUP BY 1, device ORDER BY 1",
+     "format": "table"
+    }
+   ],
+   "transformations": [
+    {
+     "id": "prepareTimeSeries",
+     "options": {
+      "format": "multi"
+     }
+    }
+   ],
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "right",
+     "showLegend": true,
+     "calcs": [
+      "mean",
+      "max"
+     ],
+     "sortBy": "Mean",
+     "sortDesc": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "bps",
+     "custom": {
+      "lineWidth": 1,
+      "fillOpacity": 25,
+      "showPoints": "never",
+      "spanNulls": false,
+      "stacking": {
+       "mode": "normal"
+      }
+     },
+     "displayName": "${__field.labels.series}"
+    },
+    "overrides": []
+   },
+   "id": 8,
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb3-network"
+   }
+  },
+  {
+   "id": 9,
+   "type": "row",
+   "title": "Who and where, in the selected time range",
+   "collapsed": false,
+   "gridPos": {
+    "h": 1,
+    "w": 24,
+    "x": 0,
+    "y": 14
+   },
+   "panels": []
+  },
+  {
+   "type": "table",
+   "title": "Devices",
+   "description": "Every device behind the router that exchanged traffic with the internet.",
+   "gridPos": {
+    "h": 11,
+    "w": 12,
+    "x": 0,
+    "y": 15
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb3-network"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT max(name) AS name, device, sum(up) AS sent, sum(down) AS received, count(DISTINCT remote) AS remote_addresses, count(DISTINCT proto || '/' || port) AS services, max(time) AS last_seen FROM flows WHERE $__timeFilter(time) AND dir IN ('out','in') AND device <> 'selftest' GROUP BY device ORDER BY sum(up)+sum(down) DESC",
+     "format": "table"
+    }
+   ],
+   "options": {
+    "cellHeight": "sm",
+    "showHeader": true
+   },
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "align": "auto",
+      "filterable": true
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "sent"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "bytes"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "received"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "bytes"
+       }
+      ]
+     }
+    ]
+   },
+   "id": 10,
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb3-network"
+   }
+  },
+  {
+   "type": "table",
+   "title": "Destinations",
+   "description": "Remote address and port. Addresses are not resolved to names.",
+   "gridPos": {
+    "h": 11,
+    "w": 12,
+    "x": 12,
+    "y": 15
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb3-network"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT remote, proto || '/' || port AS service, count(DISTINCT device) AS devices, sum(up) AS sent, sum(down) AS received, max(time) AS last_seen FROM flows WHERE $__timeFilter(time) AND dir = 'out' AND device <> 'selftest' GROUP BY 1,2 ORDER BY sum(up)+sum(down) DESC LIMIT 50",
+     "format": "table"
+    }
+   ],
+   "options": {
+    "cellHeight": "sm",
+    "showHeader": true
+   },
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "align": "auto",
+      "filterable": true
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "sent"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "bytes"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "received"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "bytes"
+       }
+      ]
+     }
+    ]
+   },
+   "id": 11,
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb3-network"
+   }
+  },
+  {
+   "type": "table",
+   "title": "Services",
+   "description": "By protocol and destination port: 443 is HTTPS, 41641 Tailscale, 51820 WireGuard, 53 DNS.",
+   "gridPos": {
+    "h": 10,
+    "w": 8,
+    "x": 0,
+    "y": 26
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb3-network"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT proto || '/' || port AS service, count(DISTINCT device) AS devices, count(DISTINCT remote) AS remote_addresses, sum(up) AS sent, sum(down) AS received FROM flows WHERE $__timeFilter(time) AND dir = 'out' AND device <> 'selftest' GROUP BY 1 ORDER BY sum(up)+sum(down) DESC LIMIT 30",
+     "format": "table"
+    }
+   ],
+   "options": {
+    "cellHeight": "sm",
+    "showHeader": true
+   },
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "align": "auto",
+      "filterable": true
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "sent"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "bytes"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "received"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "bytes"
+       }
+      ]
+     }
+    ]
+   },
+   "id": 12,
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb3-network"
+   }
+  },
+  {
+   "type": "table",
+   "title": "Largest uploaders",
+   "description": "Device and destination pairs by bytes sent out.",
+   "gridPos": {
+    "h": 10,
+    "w": 8,
+    "x": 8,
+    "y": 26
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb3-network"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT max(name) AS name, remote, proto || '/' || port AS service, sum(up) AS sent, sum(down) AS received FROM flows WHERE $__timeFilter(time) AND dir = 'out' AND device <> 'selftest' GROUP BY device, 2, 3 ORDER BY sum(up) DESC LIMIT 30",
+     "format": "table"
+    }
+   ],
+   "options": {
+    "cellHeight": "sm",
+    "showHeader": true
+   },
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "align": "auto",
+      "filterable": true
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "sent"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "bytes"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "received"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "bytes"
+       }
+      ]
+     }
+    ]
+   },
+   "id": 13,
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb3-network"
+   }
+  },
+  {
+   "type": "table",
+   "title": "Connections opened from the internet",
+   "description": "Inbound connections that reached a device (port forwards) or the router itself.",
+   "gridPos": {
+    "h": 10,
+    "w": 8,
+    "x": 16,
+    "y": 26
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb3-network"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT max(name) AS name, device, proto || '/' || port AS service, count(DISTINCT remote) AS remote_addresses, sum(up) AS sent, sum(down) AS received, max(time) AS last_seen FROM flows WHERE $__timeFilter(time) AND dir = 'in' GROUP BY device, 3 ORDER BY 4 DESC LIMIT 30",
+     "format": "table"
+    }
+   ],
+   "options": {
+    "cellHeight": "sm",
+    "showHeader": true
+   },
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "align": "auto",
+      "filterable": true
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "sent"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "bytes"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "received"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "bytes"
+       }
+      ]
+     }
+    ]
+   },
+   "id": 14,
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb3-network"
+   }
+  },
+  {
+   "type": "table",
+   "title": "Destinations first seen in the last hour of the range",
+   "description": "A device and destination pair that did not appear earlier in the range. Use a range of several hours or more; with a short range everything is new.",
+   "gridPos": {
+    "h": 10,
+    "w": 24,
+    "x": 0,
+    "y": 36
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb3-network"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT min(time) AS first_seen, max(name) AS name, remote, proto || '/' || port AS service, sum(up) AS sent, sum(down) AS received FROM flows WHERE $__timeFilter(time) AND dir = 'out' AND device <> 'selftest' GROUP BY device, remote, 4 HAVING min(time) > (SELECT max(time) - interval '1 hour' FROM flows WHERE $__timeFilter(time)) ORDER BY sum(up)+sum(down) DESC LIMIT 50",
+     "format": "table"
+    }
+   ],
+   "options": {
+    "cellHeight": "sm",
+    "showHeader": true
+   },
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "align": "auto",
+      "filterable": true
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "sent"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "bytes"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "received"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "bytes"
+       }
+      ]
+     }
+    ]
+   },
+   "id": 15,
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb3-network"
+   }
+  },
+  {
+   "id": 16,
+   "type": "row",
+   "title": "One device: $device",
+   "collapsed": false,
+   "gridPos": {
+    "h": 1,
+    "w": 24,
+    "x": 0,
+    "y": 46
+   },
+   "panels": []
+  },
+  {
+   "type": "timeseries",
+   "title": "Traffic of this device",
+   "description": "",
+   "gridPos": {
+    "h": 9,
+    "w": 10,
+    "x": 0,
+    "y": 47
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb3-network"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT date_bin(interval '1 minute', time) AS time, 'download' AS series, sum(down)*8.0/60 AS value FROM flows WHERE $__timeFilter(time) AND device = '${device}' AND dir <> 'local' GROUP BY 1 UNION ALL SELECT date_bin(interval '1 minute', time) AS time, 'upload' AS series, sum(up)*8.0/60 AS value FROM flows WHERE $__timeFilter(time) AND device = '${device}' AND dir <> 'local' GROUP BY 1 ORDER BY 1",
+     "format": "table"
+    }
+   ],
+   "transformations": [
+    {
+     "id": "prepareTimeSeries",
+     "options": {
+      "format": "multi"
+     }
+    }
+   ],
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "right",
+     "showLegend": true,
+     "calcs": [
+      "mean",
+      "max"
+     ],
+     "sortBy": "Mean",
+     "sortDesc": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "bps",
+     "custom": {
+      "lineWidth": 1,
+      "fillOpacity": 25,
+      "showPoints": "never",
+      "spanNulls": false,
+      "stacking": {
+       "mode": "normal"
+      }
+     },
+     "displayName": "${__field.labels.series}"
+    },
+    "overrides": []
+   },
+   "id": 17,
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb3-network"
+   }
+  },
+  {
+   "type": "table",
+   "title": "What this device talked to",
+   "description": "'local' is traffic to the router itself, such as DNS.",
+   "gridPos": {
+    "h": 9,
+    "w": 14,
+    "x": 10,
+    "y": 47
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb3-network"
+     },
+     "rawQuery": true,
+     "rawSql": "SELECT remote, proto || '/' || port AS service, dir AS direction, sum(up) AS sent, sum(down) AS received, sum(conns) AS records, min(time) AS first_seen, max(time) AS last_seen FROM flows WHERE $__timeFilter(time) AND device = '${device}' GROUP BY 1,2,3 ORDER BY sum(up)+sum(down) DESC LIMIT 100",
+     "format": "table"
+    }
+   ],
+   "options": {
+    "cellHeight": "sm",
+    "showHeader": true
+   },
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "align": "auto",
+      "filterable": true
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "sent"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "bytes"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "received"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "bytes"
+       }
+      ]
+     }
+    ]
+   },
+   "id": 18,
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb3-network"
+   }
+  }
+ ]
+}

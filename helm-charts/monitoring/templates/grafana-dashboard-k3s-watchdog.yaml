@@ -1,0 +1,15 @@
+{{- if index .Values "kube-prometheus-stack" "grafana" "enabled" }}
+# k3s watchdog (outside view): InfluxDB 3 Core on m920s, datasource uid influxdb3-k3s. COPY of
+# asustor-observability-stack grafana/provisioning/dashboards/k3s-watchdog.json (at e536585); that repo is the
+# source, the ASUSTOR Grafana keeps the watchdog ALERTS. Copy changes over from there. Added 2026-12-08.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboard-k3s-watchdog
+  namespace: {{ .Release.Namespace }}
+  labels:
+    grafana_dashboard: "1"
+data:
+  k3s-watchdog.json: |-
+{{ .Files.Get "dashboards/k3s-watchdog.json" | indent 4 }}
+{{- end }}
