@@ -1,0 +1,15 @@
+{{- if index .Values "kube-prometheus-stack" "grafana" "enabled" }}
+# AI gateway dashboard (2026-12-09): shared-ai-gateway's semantic answer cache (pg_semantic_cache on
+# pg-ha) and request traffic. Scraped by the ServiceMonitor in the shared-ai-gateway repo (k8s/monitoring.yaml).
+# Source JSON: ../dashboards/ai-gateway.json.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboard-ai-gateway
+  namespace: {{ .Release.Namespace }}
+  labels:
+    grafana_dashboard: "1"
+data:
+  ai-gateway.json: |-
+{{ .Files.Get "dashboards/ai-gateway.json" | indent 4 }}
+{{- end }}
