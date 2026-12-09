@@ -36,7 +36,7 @@ spec:
           protocol: TCP
         - port: 6334
           protocol: TCP
-    # cluster-index (k8s/cluster-index): its indexer and query service → REST
+    # cluster-index (k8s/cluster-index): its indexer, query service and memory export/restore → REST
     - from:
         - namespaceSelector:
             matchLabels:
@@ -45,7 +45,7 @@ spec:
             matchExpressions:
               - key: app
                 operator: In
-                values: [cluster-index-indexer, cluster-index-server]
+                values: [cluster-index-indexer, cluster-index-server, cluster-index-memory-export]
       ports:
         - port: 6333
           protocol: TCP
