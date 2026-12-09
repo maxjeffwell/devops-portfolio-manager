@@ -1,0 +1,17 @@
+{{- if index .Values "kube-prometheus-stack" "grafana" "enabled" }}
+# Qdrant Observatory (github.com/baselhusam/qdrant_exporter, dashboards/qdrant-overview.json at dad542c),
+# for the qdrant-exporter in k8s/qdrant/qdrant-exporter.yaml. Adapted 2026-12-09: datasource uid
+# prometheus, and queries rewritten for one exporter per Qdrant node (label qdrant_node): values from
+# /collections and /cluster repeat per node (max), telemetry values add up (sum). Source JSON:
+# ../dashboards/qdrant-overview.json.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboard-qdrant-overview
+  namespace: {{ .Release.Namespace }}
+  labels:
+    grafana_dashboard: "1"
+data:
+  qdrant-overview.json: |-
+{{ .Files.Get "dashboards/qdrant-overview.json" | indent 4 }}
+{{- end }}
