@@ -577,6 +577,39 @@ kube-prometheus-stack:
           connMaxLifetime: 14400
         secureJsonData:
           password: ${PGHA_GRAFANA_RO_PASSWORD}
+      # 2026-12-08: InfluxDB 3 Core on m920s (native, outside the cluster): the k3s watchdog fed by
+      # Telegraf (database k3s) and the BE88U flow records (database network). Same uids and settings
+      # as the ASUSTOR Grafana, which keeps the watchdog ALERTS; this Grafana only shows the data.
+      # SQL mode talks Flight SQL over the same port; the server has no TLS, hence insecureGrpc.
+      # Token: dedicated "grafana-main" (m920s /etc/influxdb3/token-grafana-main); every Core token is admin.
+      - name: InfluxDB3-k3s
+        type: influxdb
+        uid: influxdb3-k3s
+        access: proxy
+        url: http://192.168.50.155:8181
+        editable: false
+        isDefault: false
+        jsonData:
+          version: SQL
+          dbName: k3s
+          httpMode: POST
+          insecureGrpc: true
+        secureJsonData:
+          token: ${INFLUXDB3_GRAFANA_TOKEN}
+      - name: InfluxDB3-network
+        type: influxdb
+        uid: influxdb3-network
+        access: proxy
+        url: http://192.168.50.155:8181
+        editable: false
+        isDefault: false
+        jsonData:
+          version: SQL
+          dbName: network
+          httpMode: POST
+          insecureGrpc: true
+        secureJsonData:
+          token: ${INFLUXDB3_GRAFANA_TOKEN}
 
     # No local volume any more (2026-10-23), so rolling updates work and keep one replica serving.
     deploymentStrategy:
@@ -598,6 +631,10 @@ kube-prometheus-stack:
         secretKeyRef:
           name: grafana-pgha-ro
           key: password
+      INFLUXDB3_GRAFANA_TOKEN:
+        secretKeyRef:
+          name: grafana-influxdb3
+          key: token
       # random secret_key (Doppler GRAFANA_SECRET_KEY); never the built-in default now that the DB is shared infra
       GF_SECURITY_SECRET_KEY:
         secretKeyRef:
