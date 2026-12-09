@@ -59,6 +59,8 @@ by ArgoCD. The next indexer run picks it up.
 - **A full rewrite takes ~22 minutes against a 25-minute deadline** (measured 2026-12-09:
   1,773 points in 1,300 s). Adding a payload field or raising `CONFIG_HASH_VERSION` rewrites
   every point once; if it gets slower, raise `activeDeadlineSeconds` first.
+- Fingerprint v2 (2026-12-09): incoming links (another resource pointing AT this one: used by,
+  covered by policy, routed from, ...) do not count as a change; only what a resource declares itself.
 - A pod that is rescheduled keeps its workload's entry; individual pods are not indexed.
 
 ## Memory (2026-12-09)

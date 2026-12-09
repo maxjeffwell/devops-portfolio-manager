@@ -32,6 +32,18 @@ class ConfigHash(unittest.TestCase):
         b["links"].append({"rel": "mounts", "kind": "PersistentVolumeClaim", "namespace": "shop", "name": "other"})
         self.assertNotEqual(fingerprint.config_hash(b), h)
 
+    def test_incoming_link_keeps_hash(self):
+        # A new resource that points at this one does not change this one (owner, 2026-12-09).
+        b = node()
+        b["links"].append({"rel": "used by", "kind": "Deployment", "namespace": "shop", "name": "new-app"})
+        b["links"].append({"rel": "covered by policy", "kind": "NetworkPolicy", "namespace": "shop", "name": "new-np"})
+        self.assertEqual(fingerprint.config_hash(b), fingerprint.config_hash(node()))
+
+    def test_outgoing_link_changes_hash(self):
+        b = node()
+        b["links"].append({"rel": "uses secret", "kind": "Secret", "namespace": "shop", "name": "new-secret"})
+        self.assertNotEqual(fingerprint.config_hash(b), fingerprint.config_hash(node()))
+
     def test_text_ignored(self):
         b = node()
         b["text"] = "Reworded description."
@@ -44,7 +56,7 @@ class ConfigHash(unittest.TestCase):
 
     def test_version_in_hash(self):
         h = fingerprint.config_hash(node())
-        with mock.patch.object(fingerprint, "CONFIG_HASH_VERSION", 2):
+        with mock.patch.object(fingerprint, "CONFIG_HASH_VERSION", fingerprint.CONFIG_HASH_VERSION + 1):
             self.assertNotEqual(fingerprint.config_hash(node()), h)
 
     def test_input_not_mutated(self):

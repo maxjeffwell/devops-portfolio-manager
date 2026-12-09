@@ -11,15 +11,21 @@ version changed)" rather than "changed", and shows then and now for the reader t
 There is no automatic migration of stored fingerprints."""
 import hashlib, json
 
-CONFIG_HASH_VERSION = 1
+from .graph import INVERSE
+
+CONFIG_HASH_VERSION = 2       # 2 (2026-12-09): incoming links no longer count
 RUNTIME_FACTS = frozenset({"kubelet", "os", "phase", "sync", "health", "memory"})
 RUNTIME_RELS = frozenset({"runs on", "runs"})
+# Links other resources make TO this one (the inverse side of each relationship). A new resource
+# that points at this one does not change this one (owner, 2026-12-09); only what this resource
+# itself declares counts.
+INCOMING_RELS = frozenset(INVERSE.values())
 
 
 def config_hash(node):
     facts = {k: v for k, v in (node.get("facts") or {}).items() if k not in RUNTIME_FACTS}
     links = sorted((l["rel"], l["kind"], l["namespace"], l["name"])
-                   for l in node.get("links") or [] if l["rel"] not in RUNTIME_RELS)
+                   for l in node.get("links") or [] if l["rel"] not in RUNTIME_RELS | INCOMING_RELS)
     body = {"v": CONFIG_HASH_VERSION, "kind": node["kind"], "namespace": node["namespace"],
             "name": node["name"], "facts": facts, "links": links}
     return hashlib.sha256(json.dumps(body, sort_keys=True, default=str).encode()).hexdigest()
