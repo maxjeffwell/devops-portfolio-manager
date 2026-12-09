@@ -16,7 +16,7 @@ metadata:
 spec:
   podSelector:
     matchExpressions:
-      - { key: app, operator: In, values: [cluster-index-indexer, cluster-index-server] }
+      - { key: app, operator: In, values: [cluster-index-indexer, cluster-index-server, cluster-index-memory-export] }
   policyTypes: [Egress]
   egress:
     - to:
