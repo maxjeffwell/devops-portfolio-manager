@@ -221,10 +221,14 @@ spec:
             httpGet: { path: /health, port: 8096 }
             initialDelaySeconds: 30
             periodSeconds: 30
+            timeoutSeconds: 3
             failureThreshold: 5
           readinessProbe:
+            # 2026-12-09: 1 s default tripped once during a scheduled-task burst
+            # plus the Live TV refresh loop; 3 s tolerates a busy .NET moment.
             httpGet: { path: /health, port: 8096 }
             periodSeconds: 10
+            timeoutSeconds: 3
           startupProbe:
             # 10 min budget: first start on a copied 3.6 GB /config runs DB migrations.
             httpGet: { path: /health, port: 8096 }
