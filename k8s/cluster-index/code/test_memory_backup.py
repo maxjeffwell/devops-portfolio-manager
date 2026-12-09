@@ -66,6 +66,29 @@ class Backup(unittest.TestCase):
             self.assertTrue(all(c.args[1] == "scratch" for c in ups.call_args_list))
             self.assertEqual(embed.call_args_list[0].args[0], ["question 1\nanswer 1", "question 2\nanswer 2", "question 3\nanswer 3"])
 
+    def test_wait_ready_retries_until_qdrant_answers(self):
+        import urllib.error
+        calls = {"n": 0}
+        def flaky(path, body=None, method=None):
+            calls["n"] += 1
+            if calls["n"] < 3:
+                raise urllib.error.URLError("[Errno 111] Connection refused")
+            return {"result": {"collections": []}}
+        mock.patch.object(store, "q", flaky).start()
+        sleep = mock.patch.object(memory_backup.time, "sleep").start()
+        memory_backup.wait_ready(tries=5, delay=2)
+        self.assertEqual(calls["n"], 3)
+        self.assertEqual(sleep.call_count, 2)
+
+    def test_wait_ready_gives_up(self):
+        import urllib.error
+        def down(path, body=None, method=None):
+            raise urllib.error.URLError("[Errno 111] Connection refused")
+        mock.patch.object(store, "q", down).start()
+        mock.patch.object(memory_backup.time, "sleep").start()
+        with self.assertRaises(urllib.error.URLError):
+            memory_backup.wait_ready(tries=3, delay=2)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -7,11 +7,24 @@ restore: re-embeds each memory and writes it back under the same id, so running 
 
   python -m clusterindex.memory_backup export /backup
   python -m clusterindex.memory_backup restore /backup/cluster_memory-20261209.jsonl [--collection NAME]"""
-import json, os, sys, time
+import json, os, sys, time, urllib.error
 
 from . import memory, store
 
 PREFIX, BATCH = "cluster_memory-", int(os.environ.get("EMBED_BATCH", "8"))
+
+
+def wait_ready(tries=15, delay=2):
+    """A new pod's network-policy allowances take ~2 s to apply (k3s), and until then Qdrant
+    refuses the connection. Wait for it instead of failing on the first request."""
+    for i in range(tries):
+        try:
+            store.q("/collections")
+            return
+        except urllib.error.URLError:
+            if i == tries - 1:
+                raise
+            time.sleep(delay)
 
 
 def _scroll(collection):
@@ -59,6 +72,7 @@ def restore(path, collection=memory.MEMORY_COLLECTION):
 
 
 def main(argv):
+    wait_ready()
     if len(argv) >= 2 and argv[0] == "export":
         print("exported to", export(argv[1], time.time()), flush=True)
     elif len(argv) >= 2 and argv[0] == "restore":
