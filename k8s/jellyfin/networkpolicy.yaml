@@ -2,7 +2,7 @@
 # (ASUSTOR 192.168.50.142:8089 — Live TV M3U/XMLTV tuner + HLS pulls),
 # internet HTTPS for TMDB/plugin updates. Any NEW LAN media source needs an
 # explicit /32 rule here.
-# Ingress: Traefik (kube-system) → 8096, Prometheus (monitoring) → 8096.
+# Ingress: Traefik (kube-system) → 8096, Prometheus (monitoring) → 8096, Jellystat → 8096.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -31,6 +31,14 @@ spec:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: monitoring
+      ports:
+        - port: 8096
+          protocol: TCP
+    # Jellystat (same namespace, 2026-12-08) reads Jellyfin's API for its statistics.
+    - from:
+        - podSelector:
+            matchLabels:
+              app: jellystat
       ports:
         - port: 8096
           protocol: TCP

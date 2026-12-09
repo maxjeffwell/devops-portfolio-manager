@@ -1,0 +1,145 @@
+# Jellystat (2026-12-08): watch history and statistics for Jellyfin, read through Jellyfin's API.
+#
+# - Database: role + database `jellystat` on pg-ha, direct on the VIP :5000 (like Jellyfin), TLS
+#   verified against the pg-ha CA (secret pg-ha-ca in this namespace). Created with
+#   k3s-cluster-config nodes/common/patroni/app-db.sh. Jellystat's startup runs CREATE DATABASE
+#   on the database named after its user; with role and database both "jellystat" that hits
+#   "already exists", which it ignores, so the role needs no CREATEDB.
+# - Secrets (Doppler portfolio/prd): JELLYSTAT_DB_PASSWORD, JELLYSTAT_JWT_SECRET (it refuses to
+#   start without a JWT secret). The Jellyfin URL and API key are entered in Jellystat's own UI
+#   (stored in its database): use http://jellyfin.jellyfin.svc.cluster.local:8096.
+# - Node: neonmarmoset, next to Jellyfin. neon is a GPU node (taint gpu-priority=true:
+#   PreferNoSchedule); this is a deliberate opt-in by the user, like kubevuln.
+# - Access: LAN and Tailscale only, through HAProxy on the VIP: http://192.168.50.60:8014
+#   (k3s-cluster-config nodes/common/patroni/haproxy.cfg.tmpl, listen jellystat). The Service has
+#   a FIXED ClusterIP for that; never NodePort or Ingress.
+# - Backups: pg-ha's nightly dumps and PITR. Jellystat's own backup feature needs a pg_dump
+#   matching the server and is not relied on.
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: jellystat-secrets
+  namespace: jellyfin
+spec:
+  refreshInterval: 24h
+  secretStoreRef:
+    name: doppler-secret-store
+    kind: ClusterSecretStore
+  target:
+    name: jellystat-secrets
+    creationPolicy: Owner
+  data:
+    - secretKey: db-password
+      remoteRef: { key: JELLYSTAT_DB_PASSWORD }
+    - secretKey: jwt-secret
+      remoteRef: { key: JELLYSTAT_JWT_SECRET }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: jellystat
+  namespace: jellyfin
+  labels: { app: jellystat }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: jellystat }
+  template:
+    metadata:
+      labels: { app: jellystat }
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: neonmarmoset
+      tolerations:
+        - { key: gpu-priority, operator: Equal, value: "true", effect: PreferNoSchedule }
+      containers:
+        - name: jellystat
+          image: cyfershepard/jellystat:1.1.12
+          ports:
+            - { name: http, containerPort: 3000 }
+          env:
+            - { name: POSTGRES_IP, value: "192.168.50.60" }
+            - { name: POSTGRES_PORT, value: "5000" }
+            - { name: POSTGRES_USER, value: jellystat }
+            - { name: POSTGRES_DB, value: jellystat }
+            - name: POSTGRES_PASSWORD
+              valueFrom: { secretKeyRef: { name: jellystat-secrets, key: db-password } }
+            - name: JWT_SECRET
+              valueFrom: { secretKeyRef: { name: jellystat-secrets, key: jwt-secret } }
+            - { name: POSTGRES_SSL_ENABLED, value: "true" }
+            - { name: POSTGRES_SSL_REJECT_UNAUTHORIZED, value: "true" }
+            # node trusts the pg-ha CA in addition to its built-in roots
+            - { name: NODE_EXTRA_CA_CERTS, value: /etc/pg-ha/ca.crt }
+            - { name: TZ, value: America/New_York }
+          volumeMounts:
+            - { name: pg-ha-ca, mountPath: /etc/pg-ha, readOnly: true }
+            - { name: backup-data, mountPath: /app/backend/backup-data }
+          resources:
+            requests: { cpu: 50m, memory: 256Mi }
+            limits: { memory: 512Mi }
+          readinessProbe:
+            tcpSocket: { port: 3000 }
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket: { port: 3000 }
+            initialDelaySeconds: 60
+            periodSeconds: 30
+          securityContext:
+            allowPrivilegeEscalation: false
+      volumes:
+        - name: pg-ha-ca
+          secret: { secretName: pg-ha-ca, items: [{ key: ca.crt, path: ca.crt }] }
+        # Jellystat's own backup files; not relied on (see header), so not persistent.
+        - name: backup-data
+          emptyDir: { sizeLimit: 1Gi }
+---
+# FIXED ClusterIP: HAProxy on the VIP forwards :8014 to exactly this address.
+apiVersion: v1
+kind: Service
+metadata:
+  name: jellystat
+  namespace: jellyfin
+spec:
+  type: ClusterIP
+  clusterIP: 10.43.80.113
+  selector: { app: jellystat }
+  ports: [{ name: http, port: 3000, targetPort: 3000 }]
+---
+# In: only HAProxy on the three servers (their pod-network gateway addresses, as for Paperless).
+# Out: DNS, pg-ha on the VIP, and Jellyfin's API.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: jellystat
+  namespace: jellyfin
+spec:
+  podSelector:
+    matchLabels: { app: jellystat }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - ipBlock: { cidr: 10.42.2.0/32 }
+        - ipBlock: { cidr: 10.42.2.1/32 }
+        - ipBlock: { cidr: 10.42.4.0/32 }
+        - ipBlock: { cidr: 10.42.4.1/32 }
+        - ipBlock: { cidr: 10.42.5.0/32 }
+        - ipBlock: { cidr: 10.42.5.1/32 }
+      ports:
+        - { port: 3000, protocol: TCP }
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: kube-system }
+      ports:
+        - { port: 53, protocol: UDP }
+        - { port: 53, protocol: TCP }
+    - to:
+        - ipBlock: { cidr: 192.168.50.60/32 }
+      ports:
+        - { port: 5000, protocol: TCP }
+    - to:
+        - podSelector:
+            matchLabels: { app: jellyfin }
+      ports:
+        - { port: 8096, protocol: TCP }

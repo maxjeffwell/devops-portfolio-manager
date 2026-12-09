@@ -18,3 +18,4 @@ resources:
   - servicemonitor.yaml
   - prometheusrule.yaml
   - gpu-failback.yaml
+  - jellystat.yaml
