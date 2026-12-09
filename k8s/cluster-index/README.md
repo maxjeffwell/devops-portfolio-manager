@@ -54,9 +54,31 @@ by ArgoCD. The next indexer run picks it up.
   about 15 minutes instead of 6. The job's deadline is 25 minutes.
 - The index describes **configuration**, not live health, and is up to 15 minutes old.
 - Qdrant here has no authentication; who may connect is decided by
-  `k8s/qdrant/networkpolicy.yaml`. The index is derived data and can be rebuilt by deleting
-  the collection and running the indexer.
+  `k8s/qdrant/networkpolicy.yaml`. `k8s_resources` is derived data and can be rebuilt by deleting
+  that collection and running the indexer. **Never delete `cluster_memory`** (see Memory).
+- **A full rewrite takes ~22 minutes against a 25-minute deadline** (measured 2026-12-09:
+  1,773 points in 1,300 s). Adding a payload field or raising `CONFIG_HASH_VERSION` rewrites
+  every point once; if it gets slower, raise `activeDeadlineSeconds` first.
 - A pod that is rescheduled keeps its workload's entry; individual pods are not indexed.
+
+## Memory (2026-12-09)
+
+`recall`, `remember` and `forget` keep the assistant's earlier findings in the Qdrant collection
+`cluster_memory` (design: `docs/superpowers/specs/2026-12-09-cluster-memory-design.md`).
+
+- A memory stores the question, the answer, and the resources it relied on with their
+  **configuration fingerprint** (`config_hash`, `code/fingerprint.py`) and description at that
+  moment. `recall` shows THEN next to NOW and marks each resource unchanged, changed or gone.
+  Runtime state (the node a pod runs on, ArgoCD sync/health, PVC phase, versions) does not
+  count as a change. Nothing is hidden or deleted because the cluster changed.
+- Search: one embedding, three ways (meaning, exact words, memories about the same resources as
+  the live top hits), fused by rank. Memories are quoted as data in the output.
+- **`cluster_memory` is original data.** CronJob `memory-export` writes it to PVC
+  `cluster-memory-export` every night at 01:30 UTC (14 files kept), before Velero's 02:00
+  backup. To restore: `ops/memory-restore.yaml` (instructions inside; test into a scratch
+  collection first).
+- Every memory has `visibility: private`. A future public caller must only ever see a filtered
+  view: these memories describe the homelab's internals.
 
 ## Working on it
 

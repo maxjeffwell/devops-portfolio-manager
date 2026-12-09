@@ -7,6 +7,7 @@ resources:
 - networkpolicy.yaml
 - indexer-cronjob.yaml
 - server.yaml
+- memory-export.yaml
 # The Python package is shipped as a ConfigMap and run on a stock Python image: standard
 # library only, nothing to build (same pattern as k8s/healthchecks).
 configMapGenerator:
@@ -16,6 +17,7 @@ configMapGenerator:
   - graph.py=code/graph.py
   - fingerprint.py=code/fingerprint.py
   - memory.py=code/memory.py
+  - memory_backup.py=code/memory_backup.py
   - kube.py=code/kube.py
   - store.py=code/store.py
   - search.py=code/search.py
