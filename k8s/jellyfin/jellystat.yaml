@@ -59,7 +59,11 @@ spec:
           ports:
             - { name: http, containerPort: 3000 }
           env:
-            - { name: POSTGRES_IP, value: "192.168.50.60" }
+            # A NAME, not the VIP address: node-postgres does not pass an IP host to the TLS check,
+            # so Node verifies the certificate against "localhost" and fails
+            # (ERR_TLS_CERT_ALTNAME_INVALID). pg-ha.home.arpa resolves to the VIP 192.168.50.60
+            # inside the cluster and is in the server certificate.
+            - { name: POSTGRES_IP, value: pg-ha.home.arpa }
             - { name: POSTGRES_PORT, value: "5000" }
             - { name: POSTGRES_USER, value: jellystat }
             - { name: POSTGRES_DB, value: jellystat }
