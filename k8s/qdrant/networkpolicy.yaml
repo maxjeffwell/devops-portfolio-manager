@@ -69,6 +69,14 @@ spec:
       ports:
         - port: 6333
           protocol: TCP
+    # qdrant-exporter (qdrant-exporter.yaml) → /telemetry, /cluster, /collections (read-only GETs)
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: qdrant-exporter
+      ports:
+        - port: 6333
+          protocol: TCP
     # KubeBlocks operator (kb-system) → kbagent sidecar
     - from:
         - namespaceSelector:

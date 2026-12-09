@@ -8,3 +8,4 @@ resources:
   - servicemonitor.yaml
   - networkpolicy.yaml
   - metrics-proxy.yaml
+  - qdrant-exporter.yaml

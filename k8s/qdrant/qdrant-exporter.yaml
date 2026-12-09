@@ -1,0 +1,151 @@
+# qdrant-exporter (github.com/baselhusam/qdrant_exporter), 2026-12-09.
+# Turns Qdrant's /telemetry, /cluster and /collections JSON into Prometheus
+# metrics (qdrant_exporter_*): per-collection vectors, indexing ratio, RAM and
+# disk, search latency by type, optimizer runs, shard and Raft state. Native
+# /metrics stays scraped by servicemonitor.yaml (job "qdrant").
+#
+# The exporter queries only ONE node (cfg.qdrant.nodes[0]), and /telemetry and
+# /cluster are per-node, so there is one container per Qdrant pod, each on its
+# own port; the ServiceMonitor adds a qdrant_node label per port. /collections
+# data is cluster-wide and therefore appears three times: aggregate with
+# max by (collection), never sum.
+#
+# It queries Qdrant on every scrape (no internal timer); 60 s like job qdrant.
+# Image pinned by digest (upstream publishes only latest + sha-* tags).
+# The image runs as root by default: forced non-root, read-only root fs.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: qdrant-exporter
+  namespace: qdrant
+  labels: {app.kubernetes.io/name: qdrant-exporter}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: qdrant-exporter}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: qdrant-exporter}
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {runAsNonRoot: true, runAsUser: 65534, runAsGroup: 65534, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - &exporter
+          name: qdrant-0
+          image: ghcr.io/baselhusam/qdrant-exporter:sha-dad542c@sha256:5ca05d1889a97a91ec2343329c67b3b318642b40cde2321a4ff6eb162cce7f3e
+          env:
+            - {name: QDRANT_EXPORTER_QDRANT__NODES, value: '[{"url":"http://qdrant-ha-qdrant-0.qdrant-ha-qdrant-headless.qdrant.svc.cluster.local:6333"}]'}
+            - {name: QDRANT_EXPORTER_EXPORTER__PORT, value: "9153"}
+            - {name: QDRANT_EXPORTER_EXPORTER__LOG_LEVEL, value: warning}
+            - {name: HOME, value: /tmp}
+            - {name: PYTHONDONTWRITEBYTECODE, value: "1"}
+          ports:
+            - {name: qdrant-0, containerPort: 9153}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          resources:
+            requests: {cpu: 5m, memory: 48Mi}
+            limits: {memory: 128Mi}
+          readinessProbe: {tcpSocket: {port: qdrant-0}, periodSeconds: 15}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+        - <<: *exporter
+          name: qdrant-1
+          env:
+            - {name: QDRANT_EXPORTER_QDRANT__NODES, value: '[{"url":"http://qdrant-ha-qdrant-1.qdrant-ha-qdrant-headless.qdrant.svc.cluster.local:6333"}]'}
+            - {name: QDRANT_EXPORTER_EXPORTER__PORT, value: "9154"}
+            - {name: QDRANT_EXPORTER_EXPORTER__LOG_LEVEL, value: warning}
+            - {name: HOME, value: /tmp}
+            - {name: PYTHONDONTWRITEBYTECODE, value: "1"}
+          ports:
+            - {name: qdrant-1, containerPort: 9154}
+          readinessProbe: {tcpSocket: {port: qdrant-1}, periodSeconds: 15}
+        - <<: *exporter
+          name: qdrant-2
+          env:
+            - {name: QDRANT_EXPORTER_QDRANT__NODES, value: '[{"url":"http://qdrant-ha-qdrant-2.qdrant-ha-qdrant-headless.qdrant.svc.cluster.local:6333"}]'}
+            - {name: QDRANT_EXPORTER_EXPORTER__PORT, value: "9155"}
+            - {name: QDRANT_EXPORTER_EXPORTER__LOG_LEVEL, value: warning}
+            - {name: HOME, value: /tmp}
+            - {name: PYTHONDONTWRITEBYTECODE, value: "1"}
+          ports:
+            - {name: qdrant-2, containerPort: 9155}
+          readinessProbe: {tcpSocket: {port: qdrant-2}, periodSeconds: 15}
+      volumes:
+        - name: tmp
+          emptyDir: {sizeLimit: 16Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: qdrant-exporter
+  namespace: qdrant
+  labels: {app.kubernetes.io/name: qdrant-exporter}
+spec:
+  selector: {app.kubernetes.io/name: qdrant-exporter}
+  ports:
+    - {name: qdrant-0, port: 9153, targetPort: qdrant-0}
+    - {name: qdrant-1, port: 9154, targetPort: qdrant-1}
+    - {name: qdrant-2, port: 9155, targetPort: qdrant-2}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: qdrant-exporter
+  namespace: qdrant
+  labels:
+    portfolio: "true"
+spec:
+  selector:
+    matchLabels: {app.kubernetes.io/name: qdrant-exporter}
+  endpoints:
+    - &ep
+      port: qdrant-0
+      path: /metrics
+      interval: 60s
+      scrapeTimeout: 30s
+      relabelings:
+        - {targetLabel: qdrant_node, replacement: qdrant-ha-qdrant-0}
+    - <<: *ep
+      port: qdrant-1
+      relabelings:
+        - {targetLabel: qdrant_node, replacement: qdrant-ha-qdrant-1}
+    - <<: *ep
+      port: qdrant-2
+      relabelings:
+        - {targetLabel: qdrant_node, replacement: qdrant-ha-qdrant-2}
+---
+# Exporter: Prometheus in, Qdrant REST (6333) + DNS out. The matching ingress
+# rule on the Qdrant pods is in networkpolicy.yaml.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: qdrant-exporter
+  namespace: qdrant
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: qdrant-exporter}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: monitoring}
+          podSelector:
+            matchLabels: {app.kubernetes.io/name: prometheus}
+      ports:
+        - {port: 9153, protocol: TCP}
+        - {port: 9154, protocol: TCP}
+        - {port: 9155, protocol: TCP}
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/instance: qdrant-ha
+              apps.kubeblocks.io/component-name: qdrant
+      ports:
+        - {port: 6333, protocol: TCP}
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: kube-system}
+      ports:
+        - {port: 53, protocol: UDP}
+        - {port: 53, protocol: TCP}
