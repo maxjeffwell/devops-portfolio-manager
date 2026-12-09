@@ -5,8 +5,9 @@
 # probe and the bouncers. This file adds:
 #   - job crowdsec-lapi: the cluster LAPI's own metrics (:6060): active decisions by origin and
 #     reason, alerts, requests per route and per bouncer, request latency, machine heartbeats.
-#   - job crowdsec-asustor: the ASUSTOR's separate CrowdSec (Docker, agent + LAPI that the VPS
-#     bouncer uses), on its eth2 address .149 (the LAN address to use for the ASUSTOR).
+#   - job crowdsec-asustor: the ASUSTOR's CrowdSec (Docker, AGENT ONLY: its local API is disabled;
+#     machine "asustor-agent" reports to this cluster LAPI via the crowdsec-lapi-lan NodePort),
+#     on its eth2 address .149 (the LAN address to use for the ASUSTOR).
 #   - alerts on the work itself: logs read, lines parsed, CAPI pulls, the community blocklist,
 #     machine heartbeats, API latency, and a burst of triggered scenarios.
 # Dashboard: "CrowdSec" (helm-charts/monitoring/dashboards/crowdsec.json).
