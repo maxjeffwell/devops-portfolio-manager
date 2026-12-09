@@ -1,0 +1,15 @@
+{{- if index .Values "kube-prometheus-stack" "grafana" "enabled" }}
+# PostgreSQL Patroni dashboard (PMM-style; datasource uid prometheus). Created in the UI on 2026-12-08
+# and exported here so git owns it like the other dashboards: same uid rLzu8z_Vk, so provisioning
+# takes over the database copy instead of adding a second one. Source JSON: ../dashboards/postgresql-patroni.json.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboard-postgresql-patroni
+  namespace: {{ .Release.Namespace }}
+  labels:
+    grafana_dashboard: "1"
+data:
+  postgresql-patroni.json: |-
+{{ .Files.Get "dashboards/postgresql-patroni.json" | indent 4 }}
+{{- end }}

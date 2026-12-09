@@ -1,0 +1,3388 @@
+{
+  "id": null,
+  "uid": "rLzu8z_Vk",
+  "tags": [],
+  "time": {
+    "to": "now",
+    "from": "now-1h"
+  },
+  "links": [
+    {
+      "url": "/graph/d/pmm-home/home-dashboard",
+      "icon": "doc",
+      "tags": [
+        "Home"
+      ],
+      "type": "link",
+      "title": "Home",
+      "keepTime": true,
+      "includeVars": true,
+      "targetBlank": false
+    },
+    {
+      "url": "/graph/d/pmm-qan/pmm-query-analytics",
+      "icon": "dashboard",
+      "tags": [
+        "Query Analytics"
+      ],
+      "type": "link",
+      "title": "Query Analytics",
+      "keepTime": true,
+      "includeVars": true,
+      "targetBlank": false
+    },
+    {
+      "url": "/graph/d/postgresql-instance-compare/postgresql-instances-compare",
+      "icon": "bolt",
+      "tags": [
+        "Compare"
+      ],
+      "type": "link",
+      "title": "Compare",
+      "keepTime": true,
+      "includeVars": true,
+      "targetBlank": false
+    },
+    {
+      "tags": [
+        "PostgreSQL"
+      ],
+      "type": "dashboards",
+      "title": "PostgreSQL",
+      "keepTime": true,
+      "asDropdown": true,
+      "includeVars": true,
+      "targetBlank": false
+    },
+    {
+      "tags": [
+        "Services"
+      ],
+      "type": "dashboards",
+      "title": "Services",
+      "keepTime": true,
+      "asDropdown": true,
+      "includeVars": false,
+      "targetBlank": false
+    },
+    {
+      "tags": [
+        "PMM"
+      ],
+      "type": "dashboards",
+      "title": "PMM",
+      "keepTime": true,
+      "asDropdown": true,
+      "includeVars": false,
+      "targetBlank": false
+    }
+  ],
+  "title": "PostgreSQL Patroni",
+  "gnetId": 18870,
+  "panels": [
+    {
+      "id": 30,
+      "type": "text",
+      "gridPos": {
+        "h": 3,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "options": {
+        "code": {
+          "language": "plaintext",
+          "showMiniMap": false,
+          "showLineNumbers": false
+        },
+        "mode": "html",
+        "content": "<h1 style='color:#5991A7;font-weight:bold;text-align:center;font-style:italic'>Data for <span style='color:#e68a00'>$service_name</span> with <span style='color:#e68a00'>$interval</span> resolution</h1>"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "uid": "prometheus",
+            "type": "prometheus"
+          }
+        }
+      ],
+      "datasource": {
+        "uid": "prometheus",
+        "type": "prometheus"
+      },
+      "pluginVersion": "9.2.13"
+    },
+    {
+      "id": 63,
+      "type": "stat",
+      "title": "Patroni Version",
+      "gridPos": {
+        "h": 3,
+        "w": 4,
+        "x": 0,
+        "y": 3
+      },
+      "options": {
+        "text": {
+          "valueSize": 20
+        },
+        "textMode": "auto",
+        "colorMode": "none",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "horizontal",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "expr": "patroni_version{service_name=~\"$service_name\",scope=~\"$scope_name\"}",
+          "range": true,
+          "refId": "A",
+          "format": "time_series",
+          "interval": "$interval",
+          "datasource": {
+            "uid": "prometheus",
+            "type": "prometheus"
+          },
+          "editorMode": "code",
+          "legendFormat": "{{service_name}}",
+          "intervalFactor": 1
+        }
+      ],
+      "datasource": {
+        "uid": "prometheus",
+        "type": "prometheus"
+      },
+      "description": "Reports Patroni version number.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "NO"
+                },
+                "1": {
+                  "text": "YES"
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "N/A"
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#d44a3a"
+              },
+              {
+                "color": "rgba(237, 129, 40, 0.89)",
+                "value": 0
+              },
+              {
+                "color": "#299c46",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "maxDataPoints": 100,
+      "pluginVersion": "9.2.13"
+    },
+    {
+      "id": 1012,
+      "type": "stat",
+      "title": "Patroni DCS Last Seen",
+      "gridPos": {
+        "h": 3,
+        "w": 4,
+        "x": 4,
+        "y": 3
+      },
+      "options": {
+        "text": {
+          "valueSize": 20
+        },
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "orientation": "horizontal",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "expr": "patroni_dcs_last_seen{service_name=~\"$service_name\",scope=~\"$scope_name\"}*1000",
+          "refId": "A",
+          "format": "time_series",
+          "instant": true,
+          "exemplar": false,
+          "interval": "$interval",
+          "datasource": {
+            "uid": "prometheus",
+            "type": "prometheus"
+          },
+          "editorMode": "code",
+          "legendFormat": "",
+          "intervalFactor": 1
+        }
+      ],
+      "datasource": {
+        "uid": "prometheus",
+        "type": "prometheus"
+      },
+      "description": "",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "dateTimeFromNow",
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 0,
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "N/A",
+                  "index": 0
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "maxDataPoints": 100,
+      "pluginVersion": "9.2.13"
+    },
+    {
+      "id": 1005,
+      "type": "stat",
+      "title": "Patroni Leader",
+      "gridPos": {
+        "h": 3,
+        "w": 4,
+        "x": 8,
+        "y": 3
+      },
+      "options": {
+        "text": {
+          "valueSize": 20
+        },
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "orientation": "horizontal",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "expr": "patroni_primary{service_name=~\"$service_name\",scope=~\"$scope_name\"}",
+          "refId": "A",
+          "format": "time_series",
+          "instant": true,
+          "exemplar": false,
+          "interval": "$interval",
+          "datasource": {
+            "uid": "prometheus",
+            "type": "prometheus"
+          },
+          "editorMode": "code",
+          "legendFormat": "",
+          "intervalFactor": 1
+        }
+      ],
+      "datasource": {
+        "uid": "prometheus",
+        "type": "prometheus"
+      },
+      "description": "",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 0,
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "No",
+                  "color": "text",
+                  "index": 1
+                },
+                "1": {
+                  "text": "Yes",
+                  "color": "text",
+                  "index": 2
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "N/A",
+                  "index": 0
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#d44a3a"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "maxDataPoints": 100,
+      "pluginVersion": "9.2.13"
+    },
+    {
+      "id": 1007,
+      "type": "stat",
+      "title": "Patroni Replica",
+      "gridPos": {
+        "h": 3,
+        "w": 4,
+        "x": 12,
+        "y": 3
+      },
+      "options": {
+        "text": {
+          "valueSize": 20
+        },
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "orientation": "horizontal",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "expr": "patroni_replica{service_name=~\"$service_name\",scope=~\"$scope_name\"}",
+          "refId": "A",
+          "format": "time_series",
+          "instant": true,
+          "exemplar": false,
+          "interval": "$interval",
+          "datasource": {
+            "uid": "prometheus",
+            "type": "prometheus"
+          },
+          "editorMode": "code",
+          "legendFormat": "",
+          "intervalFactor": 1
+        }
+      ],
+      "datasource": {
+        "uid": "prometheus",
+        "type": "prometheus"
+      },
+      "description": "",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 0,
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "No",
+                  "color": "text",
+                  "index": 1
+                },
+                "1": {
+                  "text": "Yes",
+                  "color": "text",
+                  "index": 2
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "N/A",
+                  "index": 0
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#d44a3a"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "maxDataPoints": 100,
+      "pluginVersion": "9.2.13"
+    },
+    {
+      "id": 1006,
+      "type": "stat",
+      "title": "Patroni Standby Leader",
+      "gridPos": {
+        "h": 3,
+        "w": 4,
+        "x": 16,
+        "y": 3
+      },
+      "options": {
+        "text": {
+          "valueSize": 20
+        },
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "orientation": "horizontal",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "expr": "patroni_standby_leader{service_name=~\"$service_name\",scope=~\"$scope_name\"}",
+          "refId": "A",
+          "format": "time_series",
+          "instant": true,
+          "exemplar": false,
+          "interval": "$interval",
+          "datasource": {
+            "uid": "prometheus",
+            "type": "prometheus"
+          },
+          "editorMode": "code",
+          "legendFormat": "",
+          "intervalFactor": 1
+        }
+      ],
+      "datasource": {
+        "uid": "prometheus",
+        "type": "prometheus"
+      },
+      "description": "",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 0,
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "No",
+                  "color": "text",
+                  "index": 1
+                },
+                "1": {
+                  "text": "Yes",
+                  "color": "text",
+                  "index": 2
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "N/A",
+                  "index": 0
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#d44a3a"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "maxDataPoints": 100,
+      "pluginVersion": "9.2.13"
+    },
+    {
+      "id": 1014,
+      "type": "stat",
+      "title": "Patroni Autofailover",
+      "gridPos": {
+        "h": 3,
+        "w": 4,
+        "x": 20,
+        "y": 3
+      },
+      "options": {
+        "text": {
+          "valueSize": 20
+        },
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "orientation": "horizontal",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "expr": "patroni_is_paused{service_name=~\"$service_name\",scope=~\"$scope_name\"}",
+          "refId": "A",
+          "format": "time_series",
+          "instant": true,
+          "exemplar": false,
+          "interval": "$interval",
+          "datasource": {
+            "uid": "prometheus",
+            "type": "prometheus"
+          },
+          "editorMode": "code",
+          "legendFormat": "",
+          "intervalFactor": 1
+        }
+      ],
+      "datasource": {
+        "uid": "prometheus",
+        "type": "prometheus"
+      },
+      "description": "",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 0,
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Enabled",
+                  "color": "text",
+                  "index": 1
+                },
+                "1": {
+                  "text": "Disabled",
+                  "color": "text",
+                  "index": 2
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "N/A",
+                  "index": 0
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#d44a3a"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "maxDataPoints": 100,
+      "pluginVersion": "9.2.13"
+    },
+    {
+      "id": 1010,
+      "type": "stat",
+      "title": "PostgreSQL Version",
+      "gridPos": {
+        "h": 3,
+        "w": 4,
+        "x": 0,
+        "y": 6
+      },
+      "options": {
+        "text": {
+          "valueSize": 20
+        },
+        "textMode": "auto",
+        "colorMode": "none",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "horizontal",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "expr": "patroni_postgres_server_version{service_name=~\"$service_name\",scope=~\"$scope_name\"}",
+          "range": true,
+          "refId": "A",
+          "format": "time_series",
+          "interval": "$interval",
+          "datasource": {
+            "uid": "prometheus",
+            "type": "prometheus"
+          },
+          "editorMode": "code",
+          "legendFormat": "{{service_name}}",
+          "intervalFactor": 1
+        }
+      ],
+      "datasource": {
+        "uid": "prometheus",
+        "type": "prometheus"
+      },
+      "description": "Reports Patroni version number.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "NO"
+                },
+                "1": {
+                  "text": "YES"
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "N/A"
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#d44a3a"
+              },
+              {
+                "color": "rgba(237, 129, 40, 0.89)",
+                "value": 0
+              },
+              {
+                "color": "#299c46",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "maxDataPoints": 100,
+      "pluginVersion": "9.2.13"
+    },
+    {
+      "id": 1009,
+      "type": "stat",
+      "title": "PostgreSQL Uptime",
+      "gridPos": {
+        "h": 3,
+        "w": 4,
+        "x": 4,
+        "y": 6
+      },
+      "options": {
+        "text": {
+          "valueSize": 20
+        },
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "orientation": "horizontal",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "expr": "patroni_postmaster_start_time{service_name=~\"$service_name\",scope=~\"$scope_name\"}*1000",
+          "refId": "A",
+          "format": "time_series",
+          "instant": true,
+          "exemplar": false,
+          "interval": "$interval",
+          "datasource": {
+            "uid": "prometheus",
+            "type": "prometheus"
+          },
+          "editorMode": "code",
+          "legendFormat": "",
+          "intervalFactor": 1
+        }
+      ],
+      "datasource": {
+        "uid": "prometheus",
+        "type": "prometheus"
+      },
+      "description": "",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "dateTimeFromNow",
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 0,
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "N/A",
+                  "index": 0
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "maxDataPoints": 100,
+      "pluginVersion": "9.2.13"
+    },
+    {
+      "id": 86,
+      "type": "stat",
+      "title": "PostgreSQL Running (Timeline)",
+      "gridPos": {
+        "h": 3,
+        "w": 4,
+        "x": 8,
+        "y": 6
+      },
+      "options": {
+        "text": {
+          "valueSize": 20
+        },
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "orientation": "horizontal",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "expr": "patroni_postgres_running{service_name=~\"$service_name\",scope=~\"$scope_name\"}",
+          "refId": "A",
+          "format": "time_series",
+          "instant": true,
+          "exemplar": false,
+          "interval": "$interval",
+          "datasource": {
+            "uid": "prometheus",
+            "type": "prometheus"
+          },
+          "editorMode": "code",
+          "legendFormat": "",
+          "intervalFactor": 1
+        },
+        {
+          "expr": "patroni_postgres_timeline{service_name=~\"$service_name\",scope=~\"$scope_name\"}",
+          "hide": false,
+          "range": false,
+          "refId": "B",
+          "instant": true,
+          "exemplar": false,
+          "interval": "$interval",
+          "datasource": {
+            "uid": "prometheus",
+            "type": "prometheus"
+          },
+          "editorMode": "code",
+          "legendFormat": ""
+        }
+      ],
+      "datasource": {
+        "uid": "prometheus",
+        "type": "prometheus"
+      },
+      "description": "",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 0,
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "N/A",
+                  "index": 0
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text"
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "patroni_postgres_running.*"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "0": {
+                        "text": "No",
+                        "color": "dark-red",
+                        "index": 0
+                      },
+                      "1": {
+                        "text": "Yes",
+                        "color": "dark-green",
+                        "index": 1
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "maxDataPoints": 100,
+      "pluginVersion": "9.2.13"
+    },
+    {
+      "id": 1013,
+      "type": "stat",
+      "title": "PostgreSQL Pending Restart",
+      "gridPos": {
+        "h": 3,
+        "w": 4,
+        "x": 12,
+        "y": 6
+      },
+      "options": {
+        "text": {
+          "valueSize": 20
+        },
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "orientation": "horizontal",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "expr": "patroni_pending_restart{service_name=~\"$service_name\",scope=~\"$scope_name\"}",
+          "refId": "A",
+          "format": "time_series",
+          "instant": true,
+          "exemplar": false,
+          "interval": "$interval",
+          "datasource": {
+            "uid": "prometheus",
+            "type": "prometheus"
+          },
+          "editorMode": "code",
+          "legendFormat": "",
+          "intervalFactor": 1
+        }
+      ],
+      "datasource": {
+        "uid": "prometheus",
+        "type": "prometheus"
+      },
+      "description": "",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 0,
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "No",
+                  "color": "dark-green",
+                  "index": 1
+                },
+                "1": {
+                  "text": "Yes",
+                  "color": "dark-orange",
+                  "index": 2
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "N/A",
+                  "index": 0
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#d44a3a"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "maxDataPoints": 100,
+      "pluginVersion": "9.2.13"
+    },
+    {
+      "id": 1016,
+      "type": "stat",
+      "title": "PostgreSQL WAL Replay",
+      "gridPos": {
+        "h": 3,
+        "w": 4,
+        "x": 16,
+        "y": 6
+      },
+      "options": {
+        "text": {
+          "valueSize": 20
+        },
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "orientation": "horizontal",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "expr": "patroni_xlog_paused{service_name=~\"$service_name\",scope=~\"$scope_name\"}",
+          "refId": "A",
+          "format": "time_series",
+          "instant": true,
+          "exemplar": false,
+          "interval": "$interval",
+          "datasource": {
+            "uid": "prometheus",
+            "type": "prometheus"
+          },
+          "editorMode": "code",
+          "legendFormat": "",
+          "intervalFactor": 1
+        }
+      ],
+      "datasource": {
+        "uid": "prometheus",
+        "type": "prometheus"
+      },
+      "description": "",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 0,
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Enabled",
+                  "color": "dark-green",
+                  "index": 1
+                },
+                "1": {
+                  "text": "Paused",
+                  "color": "dark-red",
+                  "index": 2
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "N/A",
+                  "index": 0
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#d44a3a"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "maxDataPoints": 100,
+      "pluginVersion": "9.2.13"
+    },
+    {
+      "id": 1008,
+      "type": "stat",
+      "title": "Sync Standby",
+      "gridPos": {
+        "h": 3,
+        "w": 4,
+        "x": 20,
+        "y": 6
+      },
+      "options": {
+        "text": {
+          "valueSize": 20
+        },
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "orientation": "horizontal",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "expr": "patroni_sync_standby{service_name=~\"$service_name\",scope=~\"$scope_name\"}",
+          "refId": "A",
+          "format": "time_series",
+          "instant": true,
+          "exemplar": false,
+          "interval": "$interval",
+          "datasource": {
+            "uid": "prometheus",
+            "type": "prometheus"
+          },
+          "editorMode": "code",
+          "legendFormat": "",
+          "intervalFactor": 1
+        }
+      ],
+      "datasource": {
+        "uid": "prometheus",
+        "type": "prometheus"
+      },
+      "description": "",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 0,
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "No",
+                  "color": "text",
+                  "index": 1
+                },
+                "1": {
+                  "text": "Yes",
+                  "color": "text",
+                  "index": 2
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "N/A",
+                  "index": 0
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#d44a3a"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "maxDataPoints": 100,
+      "pluginVersion": "9.2.13"
+    },
+    {
+      "id": 74,
+      "type": "row",
+      "title": "Patroni",
+      "panels": [],
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "uid": "PA58DA793C7250F1B",
+            "type": "prometheus"
+          }
+        }
+      ],
+      "collapsed": false,
+      "datasource": {
+        "uid": "PA58DA793C7250F1B",
+        "type": "prometheus"
+      }
+    },
+    {
+      "id": 23,
+      "bars": false,
+      "fill": 0,
+      "type": "timeseries",
+      "lines": true,
+      "stack": false,
+      "title": "Patroni Primary Node",
+      "xaxis": {
+        "mode": "time",
+        "show": true,
+        "values": []
+      },
+      "yaxes": [
+        {
+          "min": "0",
+          "show": true,
+          "format": "none",
+          "logBase": 1,
+          "decimals": 0,
+          "$$hashKey": "object:143"
+        },
+        {
+          "show": false,
+          "format": "short",
+          "logBase": 1,
+          "$$hashKey": "object:144"
+        }
+      ],
+      "yaxis": {
+        "align": false
+      },
+      "dashes": false,
+      "legend": {
+        "avg": false,
+        "max": true,
+        "min": true,
+        "show": true,
+        "sort": "avg",
+        "total": false,
+        "values": true,
+        "current": true,
+        "hideZero": true,
+        "sortDesc": true,
+        "hideEmpty": true,
+        "alignAsTable": true
+      },
+      "points": false,
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 10
+      },
+      "options": {
+        "alertThreshold": true
+      },
+      "targets": [
+        {
+          "expr": "patroni_primary{scope=~\"$scope_name\"}",
+          "hide": false,
+          "range": true,
+          "refId": "A",
+          "format": "time_series",
+          "interval": "$interval",
+          "datasource": {
+            "uid": "prometheus",
+            "type": "prometheus"
+          },
+          "editorMode": "code",
+          "legendFormat": "{{service_name}}",
+          "intervalFactor": 1
+        }
+      ],
+      "tooltip": {
+        "sort": 5,
+        "shared": true,
+        "value_type": "individual"
+      },
+      "decimals": 0,
+      "renderer": "flot",
+      "linewidth": 2,
+      "dashLength": 10,
+      "datasource": {
+        "uid": "prometheus",
+        "type": "prometheus"
+      },
+      "percentage": false,
+      "thresholds": [],
+      "aliasColors": {
+        "Total ": "#bf1b00"
+      },
+      "description": "",
+      "fieldConfig": {
+        "defaults": {
+          "links": []
+        },
+        "overrides": []
+      },
+      "pointradius": 5,
+      "spaceLength": 10,
+      "steppedLine": false,
+      "timeRegions": [],
+      "fillGradient": 0,
+      "hiddenSeries": false,
+      "nullPointMode": "null",
+      "pluginVersion": "9.2.13",
+      "autoMigrateFrom": "graph",
+      "seriesOverrides": []
+    },
+    {
+      "id": 1015,
+      "bars": false,
+      "fill": 0,
+      "type": "timeseries",
+      "lines": true,
+      "stack": false,
+      "title": "Patroni Secondary Nodes",
+      "xaxis": {
+        "mode": "time",
+        "show": true,
+        "values": []
+      },
+      "yaxes": [
+        {
+          "min": "0",
+          "show": true,
+          "format": "none",
+          "logBase": 1,
+          "decimals": 0,
+          "$$hashKey": "object:143"
+        },
+        {
+          "show": false,
+          "format": "short",
+          "logBase": 1,
+          "$$hashKey": "object:144"
+        }
+      ],
+      "yaxis": {
+        "align": false
+      },
+      "dashes": false,
+      "legend": {
+        "avg": false,
+        "max": true,
+        "min": true,
+        "show": true,
+        "sort": "avg",
+        "total": false,
+        "values": true,
+        "current": true,
+        "hideZero": true,
+        "sortDesc": true,
+        "hideEmpty": true,
+        "alignAsTable": true
+      },
+      "points": false,
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 10
+      },
+      "options": {
+        "alertThreshold": true
+      },
+      "targets": [
+        {
+          "expr": "patroni_replica{scope=~\"$scope_name\"}",
+          "hide": false,
+          "range": true,
+          "refId": "A",
+          "format": "time_series",
+          "interval": "$interval",
+          "datasource": {
+            "uid": "prometheus",
+            "type": "prometheus"
+          },
+          "editorMode": "code",
+          "legendFormat": "{{service_name}}",
+          "intervalFactor": 1
+        }
+      ],
+      "tooltip": {
+        "sort": 5,
+        "shared": true,
+        "value_type": "individual"
+      },
+      "decimals": 0,
+      "renderer": "flot",
+      "linewidth": 2,
+      "dashLength": 10,
+      "datasource": {
+        "uid": "prometheus",
+        "type": "prometheus"
+      },
+      "percentage": false,
+      "thresholds": [],
+      "aliasColors": {
+        "Total ": "#bf1b00"
+      },
+      "description": "",
+      "fieldConfig": {
+        "defaults": {
+          "links": []
+        },
+        "overrides": []
+      },
+      "pointradius": 5,
+      "spaceLength": 10,
+      "steppedLine": false,
+      "timeRegions": [],
+      "fillGradient": 0,
+      "hiddenSeries": false,
+      "nullPointMode": "null",
+      "pluginVersion": "9.2.13",
+      "autoMigrateFrom": "graph",
+      "seriesOverrides": []
+    },
+    {
+      "id": 76,
+      "type": "row",
+      "title": "PostgreSQL",
+      "panels": [],
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 18
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "uid": "PA58DA793C7250F1B",
+            "type": "prometheus"
+          }
+        }
+      ],
+      "collapsed": false,
+      "datasource": {
+        "uid": "PA58DA793C7250F1B",
+        "type": "prometheus"
+      }
+    },
+    {
+      "id": 36,
+      "bars": false,
+      "fill": 2,
+      "type": "timeseries",
+      "lines": true,
+      "stack": false,
+      "title": "WAL Replay Paused",
+      "xaxis": {
+        "mode": "time",
+        "show": true,
+        "values": []
+      },
+      "yaxes": [
+        {
+          "min": "0",
+          "show": true,
+          "format": "short",
+          "logBase": 1,
+          "decimals": 2,
+          "$$hashKey": "object:637"
+        },
+        {
+          "show": false,
+          "format": "short",
+          "logBase": 1,
+          "$$hashKey": "object:638"
+        }
+      ],
+      "yaxis": {
+        "align": false
+      },
+      "dashes": false,
+      "legend": {
+        "avg": false,
+        "max": true,
+        "min": true,
+        "show": true,
+        "sort": "avg",
+        "total": false,
+        "values": true,
+        "current": false,
+        "sortDesc": true,
+        "alignAsTable": true
+      },
+      "points": false,
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 19
+      },
+      "options": {
+        "alertThreshold": true
+      },
+      "targets": [
+        {
+          "expr": "patroni_xlog_paused{scope=~\"$scope_name\"}",
+          "range": true,
+          "refId": "A",
+          "format": "time_series",
+          "interval": "$interval",
+          "datasource": {
+            "uid": "prometheus",
+            "type": "prometheus"
+          },
+          "editorMode": "code",
+          "legendFormat": "{{service_name}}",
+          "intervalFactor": 1
+        }
+      ],
+      "tooltip": {
+        "sort": 5,
+        "shared": true,
+        "value_type": "individual"
+      },
+      "decimals": 2,
+      "renderer": "flot",
+      "linewidth": 2,
+      "dashLength": 10,
+      "datasource": {
+        "uid": "prometheus",
+        "type": "prometheus"
+      },
+      "percentage": false,
+      "thresholds": [],
+      "aliasColors": {},
+      "description": "",
+      "fieldConfig": {
+        "defaults": {
+          "links": []
+        },
+        "overrides": []
+      },
+      "pointradius": 5,
+      "spaceLength": 10,
+      "steppedLine": false,
+      "timeRegions": [],
+      "fillGradient": 0,
+      "hiddenSeries": false,
+      "nullPointMode": "null",
+      "pluginVersion": "9.2.5",
+      "autoMigrateFrom": "graph",
+      "seriesOverrides": []
+    },
+    {
+      "id": 1017,
+      "bars": false,
+      "fill": 0,
+      "type": "timeseries",
+      "lines": true,
+      "stack": false,
+      "title": "Primary WAL Location",
+      "xaxis": {
+        "mode": "time",
+        "show": true,
+        "values": []
+      },
+      "yaxes": [
+        {
+          "min": "0",
+          "show": true,
+          "format": "bytes",
+          "logBase": 1,
+          "decimals": 2,
+          "$$hashKey": "object:637"
+        },
+        {
+          "show": false,
+          "format": "short",
+          "logBase": 1,
+          "$$hashKey": "object:638"
+        }
+      ],
+      "yaxis": {
+        "align": false
+      },
+      "dashes": false,
+      "legend": {
+        "avg": true,
+        "max": true,
+        "min": true,
+        "show": true,
+        "sort": "avg",
+        "total": false,
+        "values": true,
+        "current": false,
+        "hideZero": true,
+        "sortDesc": true,
+        "hideEmpty": true,
+        "alignAsTable": true
+      },
+      "points": false,
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 19
+      },
+      "options": {
+        "alertThreshold": true
+      },
+      "targets": [
+        {
+          "expr": "patroni_xlog_location{scope=~\"$scope_name\"}",
+          "range": true,
+          "refId": "A",
+          "format": "time_series",
+          "instant": false,
+          "exemplar": false,
+          "interval": "$interval",
+          "datasource": {
+            "uid": "prometheus",
+            "type": "prometheus"
+          },
+          "editorMode": "code",
+          "legendFormat": "{{service_name}}",
+          "intervalFactor": 1
+        }
+      ],
+      "tooltip": {
+        "sort": 5,
+        "shared": true,
+        "value_type": "individual"
+      },
+      "decimals": 2,
+      "renderer": "flot",
+      "linewidth": 2,
+      "dashLength": 10,
+      "datasource": {
+        "uid": "prometheus",
+        "type": "prometheus"
+      },
+      "percentage": false,
+      "thresholds": [],
+      "aliasColors": {},
+      "description": "",
+      "fieldConfig": {
+        "defaults": {
+          "links": []
+        },
+        "overrides": []
+      },
+      "pointradius": 5,
+      "spaceLength": 10,
+      "steppedLine": false,
+      "timeRegions": [],
+      "fillGradient": 0,
+      "hiddenSeries": false,
+      "nullPointMode": "null",
+      "pluginVersion": "9.2.5",
+      "autoMigrateFrom": "graph",
+      "seriesOverrides": []
+    },
+    {
+      "id": 1018,
+      "bars": false,
+      "fill": 0,
+      "type": "timeseries",
+      "lines": true,
+      "stack": false,
+      "title": "Replicas Received WAL Location",
+      "xaxis": {
+        "mode": "time",
+        "show": true,
+        "values": []
+      },
+      "yaxes": [
+        {
+          "min": "0",
+          "show": true,
+          "format": "bytes",
+          "logBase": 1,
+          "decimals": 2,
+          "$$hashKey": "object:637"
+        },
+        {
+          "show": false,
+          "format": "short",
+          "logBase": 1,
+          "$$hashKey": "object:638"
+        }
+      ],
+      "yaxis": {
+        "align": false
+      },
+      "dashes": false,
+      "legend": {
+        "avg": true,
+        "max": true,
+        "min": true,
+        "show": true,
+        "sort": "avg",
+        "total": false,
+        "values": true,
+        "current": false,
+        "hideZero": true,
+        "sortDesc": true,
+        "hideEmpty": true,
+        "alignAsTable": true
+      },
+      "points": false,
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 27
+      },
+      "options": {
+        "alertThreshold": true
+      },
+      "targets": [
+        {
+          "expr": "patroni_xlog_received_location{scope=~\"$scope_name\"}",
+          "range": true,
+          "refId": "A",
+          "format": "time_series",
+          "instant": false,
+          "exemplar": false,
+          "interval": "$interval",
+          "datasource": {
+            "uid": "prometheus",
+            "type": "prometheus"
+          },
+          "editorMode": "code",
+          "legendFormat": "{{service_name}}",
+          "intervalFactor": 1
+        }
+      ],
+      "tooltip": {
+        "sort": 5,
+        "shared": true,
+        "value_type": "individual"
+      },
+      "decimals": 2,
+      "renderer": "flot",
+      "linewidth": 2,
+      "dashLength": 10,
+      "datasource": {
+        "uid": "prometheus",
+        "type": "prometheus"
+      },
+      "percentage": false,
+      "thresholds": [],
+      "aliasColors": {},
+      "description": "",
+      "fieldConfig": {
+        "defaults": {
+          "links": []
+        },
+        "overrides": []
+      },
+      "pointradius": 5,
+      "spaceLength": 10,
+      "steppedLine": false,
+      "timeRegions": [],
+      "fillGradient": 0,
+      "hiddenSeries": false,
+      "nullPointMode": "null",
+      "pluginVersion": "9.2.5",
+      "autoMigrateFrom": "graph",
+      "seriesOverrides": []
+    },
+    {
+      "id": 1019,
+      "bars": false,
+      "fill": 0,
+      "type": "timeseries",
+      "lines": true,
+      "stack": false,
+      "title": "Replicas Replayed WAL Location",
+      "xaxis": {
+        "mode": "time",
+        "show": true,
+        "values": []
+      },
+      "yaxes": [
+        {
+          "min": "0",
+          "show": true,
+          "format": "bytes",
+          "logBase": 1,
+          "decimals": 2,
+          "$$hashKey": "object:637"
+        },
+        {
+          "show": false,
+          "format": "short",
+          "logBase": 1,
+          "$$hashKey": "object:638"
+        }
+      ],
+      "yaxis": {
+        "align": false
+      },
+      "dashes": false,
+      "legend": {
+        "avg": true,
+        "max": true,
+        "min": true,
+        "show": true,
+        "sort": "avg",
+        "total": false,
+        "values": true,
+        "current": false,
+        "hideZero": true,
+        "sortDesc": true,
+        "hideEmpty": true,
+        "alignAsTable": true
+      },
+      "points": false,
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 27
+      },
+      "options": {
+        "alertThreshold": true
+      },
+      "targets": [
+        {
+          "expr": "patroni_xlog_replayed_location{scope=~\"$scope_name\"}",
+          "range": true,
+          "refId": "A",
+          "format": "time_series",
+          "instant": false,
+          "exemplar": false,
+          "interval": "$interval",
+          "datasource": {
+            "uid": "prometheus",
+            "type": "prometheus"
+          },
+          "editorMode": "code",
+          "legendFormat": "{{service_name}}",
+          "intervalFactor": 1
+        }
+      ],
+      "tooltip": {
+        "sort": 5,
+        "shared": true,
+        "value_type": "individual"
+      },
+      "decimals": 2,
+      "renderer": "flot",
+      "linewidth": 2,
+      "dashLength": 10,
+      "datasource": {
+        "uid": "prometheus",
+        "type": "prometheus"
+      },
+      "percentage": false,
+      "thresholds": [],
+      "aliasColors": {},
+      "description": "",
+      "fieldConfig": {
+        "defaults": {
+          "links": []
+        },
+        "overrides": []
+      },
+      "pointradius": 5,
+      "spaceLength": 10,
+      "steppedLine": false,
+      "timeRegions": [],
+      "fillGradient": 0,
+      "hiddenSeries": false,
+      "nullPointMode": "null",
+      "pluginVersion": "9.2.5",
+      "autoMigrateFrom": "graph",
+      "seriesOverrides": []
+    }
+  ],
+  "liveNow": false,
+  "refresh": "1m",
+  "editable": true,
+  "timezone": "",
+  "weekStart": "",
+  "templating": {
+    "list": [
+      {
+        "auto": true,
+        "hide": 0,
+        "name": "interval",
+        "type": "interval",
+        "label": "Interval",
+        "query": "1s,5s,1m,5m,1h,6h,1d",
+        "current": {
+          "text": "auto",
+          "value": "$__auto_interval_interval",
+          "selected": false
+        },
+        "options": [
+          {
+            "text": "auto",
+            "value": "$__auto_interval_interval",
+            "selected": true
+          },
+          {
+            "text": "1s",
+            "value": "1s",
+            "selected": false
+          },
+          {
+            "text": "5s",
+            "value": "5s",
+            "selected": false
+          },
+          {
+            "text": "1m",
+            "value": "1m",
+            "selected": false
+          },
+          {
+            "text": "5m",
+            "value": "5m",
+            "selected": false
+          },
+          {
+            "text": "1h",
+            "value": "1h",
+            "selected": false
+          },
+          {
+            "text": "6h",
+            "value": "6h",
+            "selected": false
+          },
+          {
+            "text": "1d",
+            "value": "1d",
+            "selected": false
+          }
+        ],
+        "refresh": 2,
+        "auto_min": "1s",
+        "auto_count": 200,
+        "skipUrlSync": false
+      },
+      {
+        "hide": 2,
+        "name": "work_mem",
+        "sort": 5,
+        "type": "query",
+        "multi": false,
+        "query": {
+          "query": "query_result(pg_settings_work_mem_bytes{service_name=~\"$service_name\"})",
+          "refId": "Metrics-work_mem-Variable-Query"
+        },
+        "regex": "/ ([0-9\\.]+)/",
+        "current": {},
+        "options": [],
+        "refresh": 2,
+        "useTags": false,
+        "tagsQuery": "",
+        "datasource": {
+          "uid": "prometheus",
+          "type": "prometheus"
+        },
+        "definition": "",
+        "includeAll": false,
+        "skipUrlSync": false,
+        "tagValuesQuery": ""
+      },
+      {
+        "hide": 2,
+        "name": "node_name",
+        "sort": 5,
+        "type": "query",
+        "label": "Node Name",
+        "multi": false,
+        "query": {
+          "query": "label_values(pg_up{service_name=~\"$service_name\"},node_name)",
+          "refId": "Metrics-node_name-Variable-Query"
+        },
+        "regex": "",
+        "current": {},
+        "options": [],
+        "refresh": 2,
+        "useTags": false,
+        "tagsQuery": "",
+        "datasource": {
+          "uid": "prometheus",
+          "type": "prometheus"
+        },
+        "definition": "label_values(pg_up{service_name=~\"$service_name\"},node_name)",
+        "includeAll": false,
+        "skipUrlSync": false,
+        "tagValuesQuery": ""
+      },
+      {
+        "hide": 0,
+        "name": "service_name",
+        "sort": 5,
+        "type": "query",
+        "label": "Service Name",
+        "multi": false,
+        "query": {
+          "query": "label_values(patroni_version, service_name)",
+          "refId": "StandardVariableQuery"
+        },
+        "regex": "",
+        "current": {},
+        "options": [],
+        "refresh": 2,
+        "useTags": false,
+        "tagsQuery": "",
+        "datasource": {
+          "uid": "prometheus",
+          "type": "prometheus"
+        },
+        "definition": "label_values(patroni_version, service_name)",
+        "includeAll": false,
+        "skipUrlSync": false,
+        "tagValuesQuery": ""
+      },
+      {
+        "hide": 2,
+        "name": "version",
+        "sort": 2,
+        "type": "query",
+        "multi": false,
+        "query": {
+          "query": "label_values(pg_static{service_name=~\"$service_name\"},version)",
+          "refId": "Metrics-version-Variable-Query"
+        },
+        "regex": "/ ([0-9\\.]+)/",
+        "current": {},
+        "options": [],
+        "refresh": 2,
+        "useTags": false,
+        "tagsQuery": "",
+        "datasource": {
+          "uid": "prometheus",
+          "type": "prometheus"
+        },
+        "definition": "",
+        "includeAll": false,
+        "skipUrlSync": false,
+        "tagValuesQuery": ""
+      },
+      {
+        "hide": 2,
+        "name": "max_connections",
+        "sort": 5,
+        "type": "query",
+        "multi": false,
+        "query": {
+          "query": "query_result(pg_settings_max_connections{service_name=~\"$service_name\"})",
+          "refId": "Metrics-max_connections-Variable-Query"
+        },
+        "regex": "/ ([0-9\\.]+)/",
+        "current": {},
+        "options": [],
+        "refresh": 2,
+        "useTags": false,
+        "tagsQuery": "",
+        "datasource": {
+          "uid": "prometheus",
+          "type": "prometheus"
+        },
+        "definition": "",
+        "includeAll": false,
+        "skipUrlSync": false,
+        "tagValuesQuery": ""
+      },
+      {
+        "hide": 2,
+        "name": "shared_buffers",
+        "sort": 5,
+        "type": "query",
+        "multi": false,
+        "query": {
+          "query": "query_result(pg_settings_shared_buffers_bytes{service_name=~\"$service_name\"})",
+          "refId": "Metrics-shared_buffers-Variable-Query"
+        },
+        "regex": "/ ([0-9\\.]+)/",
+        "current": {},
+        "options": [],
+        "refresh": 2,
+        "useTags": false,
+        "tagsQuery": "",
+        "datasource": {
+          "uid": "prometheus",
+          "type": "prometheus"
+        },
+        "definition": "",
+        "includeAll": false,
+        "skipUrlSync": false,
+        "tagValuesQuery": ""
+      },
+      {
+        "hide": 2,
+        "name": "wal_buffers",
+        "sort": 5,
+        "type": "query",
+        "multi": false,
+        "query": {
+          "query": "query_result(pg_settings_wal_buffers_bytes{service_name=~\"$service_name\"})",
+          "refId": "Metrics-wal_buffers-Variable-Query"
+        },
+        "regex": "/ ([0-9\\.]+)/",
+        "current": {},
+        "options": [],
+        "refresh": 2,
+        "useTags": false,
+        "tagsQuery": "",
+        "datasource": {
+          "uid": "prometheus",
+          "type": "prometheus"
+        },
+        "definition": "",
+        "includeAll": false,
+        "skipUrlSync": false,
+        "tagValuesQuery": ""
+      },
+      {
+        "hide": 2,
+        "name": "wal_segment_size",
+        "sort": 5,
+        "type": "query",
+        "multi": false,
+        "query": {
+          "query": "query_result(pg_settings_wal_segment_size_bytes{service_name=~\"$service_name\"})",
+          "refId": "Metrics-wal_segment_size-Variable-Query"
+        },
+        "regex": "/ ([0-9\\.]+)/",
+        "current": {},
+        "options": [],
+        "refresh": 2,
+        "useTags": false,
+        "tagsQuery": "",
+        "datasource": {
+          "uid": "prometheus",
+          "type": "prometheus"
+        },
+        "definition": "",
+        "includeAll": false,
+        "skipUrlSync": false,
+        "tagValuesQuery": ""
+      },
+      {
+        "hide": 2,
+        "name": "maintenance_work_mem",
+        "sort": 5,
+        "type": "query",
+        "multi": false,
+        "query": {
+          "query": "query_result(pg_settings_maintenance_work_mem_bytes{service_name=~\"$service_name\"})",
+          "refId": "Metrics-maintenance_work_mem-Variable-Query"
+        },
+        "regex": "/ ([0-9\\.]+)/",
+        "current": {},
+        "options": [],
+        "refresh": 2,
+        "useTags": false,
+        "tagsQuery": "",
+        "datasource": {
+          "uid": "prometheus",
+          "type": "prometheus"
+        },
+        "definition": "",
+        "includeAll": false,
+        "skipUrlSync": false,
+        "tagValuesQuery": ""
+      },
+      {
+        "hide": 2,
+        "name": "block_size",
+        "sort": 5,
+        "type": "query",
+        "multi": false,
+        "query": {
+          "query": "query_result(pg_settings_block_size{service_name=~\"$service_name\"})",
+          "refId": "Metrics-block_size-Variable-Query"
+        },
+        "regex": "/ ([0-9\\.]+)/",
+        "current": {},
+        "options": [],
+        "refresh": 2,
+        "useTags": false,
+        "tagsQuery": "",
+        "datasource": {
+          "uid": "prometheus",
+          "type": "prometheus"
+        },
+        "definition": "",
+        "includeAll": false,
+        "skipUrlSync": false,
+        "tagValuesQuery": ""
+      },
+      {
+        "hide": 2,
+        "name": "checkpoint_segments",
+        "sort": 5,
+        "type": "query",
+        "multi": false,
+        "query": {
+          "query": "query_result(pg_settings_checkpoint_segments{service_name=~\"$service_name\"})",
+          "refId": "Metrics-checkpoint_segments-Variable-Query"
+        },
+        "regex": "/ ([0-9\\.]+)/",
+        "current": {},
+        "options": [],
+        "refresh": 2,
+        "useTags": false,
+        "tagsQuery": "",
+        "datasource": {
+          "uid": "prometheus",
+          "type": "prometheus"
+        },
+        "definition": "",
+        "includeAll": false,
+        "skipUrlSync": false,
+        "tagValuesQuery": ""
+      },
+      {
+        "hide": 2,
+        "name": "checkpoint_timeout",
+        "sort": 5,
+        "type": "query",
+        "multi": false,
+        "query": {
+          "query": "query_result(pg_settings_checkpoint_timeout_seconds{service_name=~\"$service_name\"})",
+          "refId": "Metrics-checkpoint_timeout-Variable-Query"
+        },
+        "regex": "/ ([0-9\\.]+)/",
+        "current": {},
+        "options": [],
+        "refresh": 2,
+        "useTags": false,
+        "tagsQuery": "",
+        "datasource": {
+          "uid": "prometheus",
+          "type": "prometheus"
+        },
+        "definition": "",
+        "includeAll": false,
+        "skipUrlSync": false,
+        "tagValuesQuery": ""
+      },
+      {
+        "hide": 2,
+        "name": "fsync",
+        "sort": 5,
+        "type": "query",
+        "multi": false,
+        "query": {
+          "query": "query_result(pg_settings_fsync{service_name=~\"$service_name\"})",
+          "refId": "Metrics-fsync-Variable-Query"
+        },
+        "regex": "/ ([0-9\\.]+)/",
+        "current": {},
+        "options": [],
+        "refresh": 2,
+        "useTags": false,
+        "tagsQuery": "",
+        "datasource": {
+          "uid": "prometheus",
+          "type": "prometheus"
+        },
+        "definition": "",
+        "includeAll": false,
+        "skipUrlSync": false,
+        "tagValuesQuery": ""
+      },
+      {
+        "hide": 2,
+        "name": "default_statistics_target",
+        "sort": 5,
+        "type": "query",
+        "multi": false,
+        "query": {
+          "query": "query_result(pg_settings_default_statistics_target{service_name=~\"$service_name\"})",
+          "refId": "Metrics-default_statistics_target-Variable-Query"
+        },
+        "regex": "/ ([0-9\\.]+)/",
+        "current": {},
+        "options": [],
+        "refresh": 2,
+        "useTags": false,
+        "tagsQuery": "",
+        "datasource": {
+          "uid": "prometheus",
+          "type": "prometheus"
+        },
+        "definition": "",
+        "includeAll": false,
+        "skipUrlSync": false,
+        "tagValuesQuery": ""
+      },
+      {
+        "hide": 2,
+        "name": "seq_page_cost",
+        "sort": 5,
+        "type": "query",
+        "multi": false,
+        "query": {
+          "query": "query_result(pg_settings_seq_page_cost{service_name=~\"$service_name\"})",
+          "refId": "Metrics-seq_page_cost-Variable-Query"
+        },
+        "regex": "/ ([0-9\\.]+)/",
+        "current": {},
+        "options": [],
+        "refresh": 2,
+        "useTags": false,
+        "tagsQuery": "",
+        "datasource": {
+          "uid": "prometheus",
+          "type": "prometheus"
+        },
+        "definition": "",
+        "includeAll": false,
+        "skipUrlSync": false,
+        "tagValuesQuery": ""
+      },
+      {
+        "hide": 2,
+        "name": "random_page_cost",
+        "sort": 5,
+        "type": "query",
+        "multi": false,
+        "query": {
+          "query": "query_result(pg_settings_random_page_cost{service_name=~\"$service_name\"})",
+          "refId": "Metrics-random_page_cost-Variable-Query"
+        },
+        "regex": "/ ([0-9\\.]+)/",
+        "current": {},
+        "options": [],
+        "refresh": 2,
+        "useTags": false,
+        "tagsQuery": "",
+        "datasource": {
+          "uid": "prometheus",
+          "type": "prometheus"
+        },
+        "definition": "",
+        "includeAll": false,
+        "skipUrlSync": false,
+        "tagValuesQuery": ""
+      },
+      {
+        "hide": 2,
+        "name": "effective_cache_size",
+        "sort": 5,
+        "type": "query",
+        "multi": false,
+        "query": {
+          "query": "query_result(pg_settings_effective_cache_size_bytes{service_name=~\"$service_name\"})",
+          "refId": "Metrics-effective_cache_size-Variable-Query"
+        },
+        "regex": "/ ([0-9\\.]+)/",
+        "current": {},
+        "options": [],
+        "refresh": 2,
+        "useTags": false,
+        "tagsQuery": "",
+        "datasource": {
+          "uid": "prometheus",
+          "type": "prometheus"
+        },
+        "definition": "",
+        "includeAll": false,
+        "skipUrlSync": false,
+        "tagValuesQuery": ""
+      },
+      {
+        "hide": 2,
+        "name": "effective_io_concurrency",
+        "sort": 5,
+        "type": "query",
+        "multi": false,
+        "query": {
+          "query": "query_result(pg_settings_effective_io_concurrency{service_name=~\"$service_name\"})",
+          "refId": "Metrics-effective_io_concurrency-Variable-Query"
+        },
+        "regex": "/ ([0-9\\.]+)/",
+        "current": {},
+        "options": [],
+        "refresh": 2,
+        "useTags": false,
+        "tagsQuery": "",
+        "datasource": {
+          "uid": "prometheus",
+          "type": "prometheus"
+        },
+        "definition": "",
+        "includeAll": false,
+        "skipUrlSync": false,
+        "tagValuesQuery": ""
+      },
+      {
+        "hide": 2,
+        "name": "autovacuum",
+        "sort": 5,
+        "type": "query",
+        "multi": false,
+        "query": {
+          "query": "query_result(pg_settings_autovacuum{service_name=~\"$service_name\"})",
+          "refId": "Metrics-autovacuum-Variable-Query"
+        },
+        "regex": "/ ([0-9\\.]+)/",
+        "current": {},
+        "options": [],
+        "refresh": 2,
+        "useTags": false,
+        "tagsQuery": "",
+        "datasource": {
+          "uid": "prometheus",
+          "type": "prometheus"
+        },
+        "definition": "",
+        "includeAll": false,
+        "skipUrlSync": false,
+        "tagValuesQuery": ""
+      },
+      {
+        "hide": 2,
+        "name": "autovacuum_analyze_scale_factor",
+        "sort": 5,
+        "type": "query",
+        "multi": false,
+        "query": {
+          "query": "query_result(pg_settings_autovacuum_analyze_scale_factor{service_name=~\"$service_name\"})",
+          "refId": "Metrics-autovacuum_analyze_scale_factor-Variable-Query"
+        },
+        "regex": "/ ([0-9\\.]+)/",
+        "current": {},
+        "options": [],
+        "refresh": 2,
+        "useTags": false,
+        "tagsQuery": "",
+        "datasource": {
+          "uid": "prometheus",
+          "type": "prometheus"
+        },
+        "definition": "",
+        "includeAll": false,
+        "skipUrlSync": false,
+        "tagValuesQuery": ""
+      },
+      {
+        "hide": 2,
+        "name": "autovacuum_analyze_threshold",
+        "sort": 5,
+        "type": "query",
+        "multi": false,
+        "query": {
+          "query": "query_result(pg_settings_autovacuum_analyze_threshold{service_name=~\"$service_name\"})",
+          "refId": "Metrics-autovacuum_analyze_threshold-Variable-Query"
+        },
+        "regex": "/ ([0-9\\.]+)/",
+        "current": {},
+        "options": [],
+        "refresh": 2,
+        "useTags": false,
+        "tagsQuery": "",
+        "datasource": {
+          "uid": "prometheus",
+          "type": "prometheus"
+        },
+        "definition": "",
+        "includeAll": false,
+        "skipUrlSync": false,
+        "tagValuesQuery": ""
+      },
+      {
+        "hide": 2,
+        "name": "autovacuum_vacuum_scale_factor",
+        "sort": 5,
+        "type": "query",
+        "multi": false,
+        "query": {
+          "query": "query_result(pg_settings_autovacuum_vacuum_scale_factor{service_name=~\"$service_name\"})",
+          "refId": "Metrics-autovacuum_vacuum_scale_factor-Variable-Query"
+        },
+        "regex": "/ ([0-9\\.]+)/",
+        "current": {},
+        "options": [],
+        "refresh": 2,
+        "useTags": false,
+        "tagsQuery": "",
+        "datasource": {
+          "uid": "prometheus",
+          "type": "prometheus"
+        },
+        "definition": "",
+        "includeAll": false,
+        "skipUrlSync": false,
+        "tagValuesQuery": ""
+      },
+      {
+        "hide": 2,
+        "name": "autovacuum_vacuum_threshold",
+        "sort": 5,
+        "type": "query",
+        "multi": false,
+        "query": {
+          "query": "query_result(pg_settings_autovacuum_vacuum_threshold{service_name=~\"$service_name\"})",
+          "refId": "Metrics-autovacuum_vacuum_threshold-Variable-Query"
+        },
+        "regex": "/ ([0-9\\.]+)/",
+        "current": {},
+        "options": [],
+        "refresh": 2,
+        "useTags": false,
+        "tagsQuery": "",
+        "datasource": {
+          "uid": "prometheus",
+          "type": "prometheus"
+        },
+        "definition": "",
+        "includeAll": false,
+        "skipUrlSync": false,
+        "tagValuesQuery": ""
+      },
+      {
+        "hide": 2,
+        "name": "autovacuum_vacuum_cost_limit",
+        "sort": 5,
+        "type": "query",
+        "multi": false,
+        "query": {
+          "query": "query_result(pg_settings_autovacuum_vacuum_cost_limit{service_name=~\"$service_name\"})",
+          "refId": "Metrics-autovacuum_vacuum_cost_limit-Variable-Query"
+        },
+        "regex": "/ ([0-9\\.]+)/",
+        "current": {},
+        "options": [],
+        "refresh": 2,
+        "useTags": false,
+        "tagsQuery": "",
+        "datasource": {
+          "uid": "prometheus",
+          "type": "prometheus"
+        },
+        "definition": "",
+        "includeAll": false,
+        "skipUrlSync": false,
+        "tagValuesQuery": ""
+      },
+      {
+        "hide": 2,
+        "name": "autovacuum_vacuum_cost_delay",
+        "sort": 5,
+        "type": "query",
+        "multi": false,
+        "query": {
+          "query": "query_result(pg_settings_autovacuum_vacuum_cost_delay_seconds{service_name=~\"$service_name\"})",
+          "refId": "Metrics-autovacuum_vacuum_cost_delay-Variable-Query"
+        },
+        "regex": "/ ([0-9\\.]+)/",
+        "current": {},
+        "options": [],
+        "refresh": 2,
+        "useTags": false,
+        "tagsQuery": "",
+        "datasource": {
+          "uid": "prometheus",
+          "type": "prometheus"
+        },
+        "definition": "",
+        "includeAll": false,
+        "skipUrlSync": false,
+        "tagValuesQuery": ""
+      },
+      {
+        "hide": 2,
+        "name": "autovacuum_max_workers",
+        "sort": 5,
+        "type": "query",
+        "multi": false,
+        "query": {
+          "query": "query_result(pg_settings_autovacuum_max_workers{service_name=~\"$service_name\"})",
+          "refId": "Metrics-autovacuum_max_workers-Variable-Query"
+        },
+        "regex": "/ ([0-9\\.]+)/",
+        "current": {},
+        "options": [],
+        "refresh": 2,
+        "useTags": false,
+        "tagsQuery": "",
+        "datasource": {
+          "uid": "prometheus",
+          "type": "prometheus"
+        },
+        "definition": "",
+        "includeAll": false,
+        "skipUrlSync": false,
+        "tagValuesQuery": ""
+      },
+      {
+        "hide": 2,
+        "name": "autovacuum_naptime",
+        "sort": 5,
+        "type": "query",
+        "multi": false,
+        "query": {
+          "query": "query_result(pg_settings_autovacuum_naptime_seconds{service_name=~\"$service_name\"})",
+          "refId": "Metrics-autovacuum_naptime-Variable-Query"
+        },
+        "regex": "/ ([0-9\\.]+)/",
+        "current": {},
+        "options": [],
+        "refresh": 2,
+        "useTags": false,
+        "tagsQuery": "",
+        "datasource": {
+          "uid": "prometheus",
+          "type": "prometheus"
+        },
+        "definition": "",
+        "includeAll": false,
+        "skipUrlSync": false,
+        "tagValuesQuery": ""
+      },
+      {
+        "hide": 2,
+        "name": "autovacuum_freeze_max_age",
+        "sort": 5,
+        "type": "query",
+        "multi": false,
+        "query": {
+          "query": "query_result(pg_settings_autovacuum_freeze_max_age{service_name=~\"$service_name\"})",
+          "refId": "Metrics-autovacuum_freeze_max_age-Variable-Query"
+        },
+        "regex": "/ ([0-9\\.]+)/",
+        "current": {},
+        "options": [],
+        "refresh": 2,
+        "useTags": false,
+        "tagsQuery": "",
+        "datasource": {
+          "uid": "prometheus",
+          "type": "prometheus"
+        },
+        "definition": "",
+        "includeAll": false,
+        "skipUrlSync": false,
+        "tagValuesQuery": ""
+      },
+      {
+        "hide": 2,
+        "name": "logging_collector",
+        "sort": 5,
+        "type": "query",
+        "multi": false,
+        "query": {
+          "query": "query_result(pg_settings_logging_collector{service_name=~\"$service_name\"})",
+          "refId": "Metrics-logging_collector-Variable-Query"
+        },
+        "regex": "/ ([0-9\\.]+)/",
+        "current": {},
+        "options": [],
+        "refresh": 2,
+        "useTags": false,
+        "tagsQuery": "",
+        "datasource": {
+          "uid": "prometheus",
+          "type": "prometheus"
+        },
+        "definition": "",
+        "includeAll": false,
+        "skipUrlSync": false,
+        "tagValuesQuery": ""
+      },
+      {
+        "hide": 2,
+        "name": "log_min_duration_statement",
+        "sort": 5,
+        "type": "query",
+        "multi": false,
+        "query": {
+          "query": "query_result(pg_settings_log_min_duration_statement_seconds{service_name=~\"$service_name\"})",
+          "refId": "Metrics-log_min_duration_statement-Variable-Query"
+        },
+        "regex": "/ ([0-9\\.]+)/",
+        "current": {},
+        "options": [],
+        "refresh": 2,
+        "useTags": false,
+        "tagsQuery": "",
+        "datasource": {
+          "uid": "prometheus",
+          "type": "prometheus"
+        },
+        "definition": "",
+        "includeAll": false,
+        "skipUrlSync": false,
+        "tagValuesQuery": ""
+      },
+      {
+        "hide": 2,
+        "name": "log_duration",
+        "sort": 5,
+        "type": "query",
+        "multi": false,
+        "query": {
+          "query": "query_result(pg_settings_log_duration{service_name=~\"$service_name\"})",
+          "refId": "Metrics-log_duration-Variable-Query"
+        },
+        "regex": "/ ([0-9\\.]+)/",
+        "current": {},
+        "options": [],
+        "refresh": 2,
+        "useTags": false,
+        "tagsQuery": "",
+        "datasource": {
+          "uid": "prometheus",
+          "type": "prometheus"
+        },
+        "definition": "",
+        "includeAll": false,
+        "skipUrlSync": false,
+        "tagValuesQuery": ""
+      },
+      {
+        "hide": 2,
+        "name": "log_lock_waits",
+        "sort": 5,
+        "type": "query",
+        "multi": false,
+        "query": {
+          "query": "query_result(pg_settings_log_lock_waits{service_name=~\"$service_name\"})",
+          "refId": "Metrics-log_lock_waits-Variable-Query"
+        },
+        "regex": "/ ([0-9\\.]+)/",
+        "current": {},
+        "options": [],
+        "refresh": 2,
+        "useTags": false,
+        "tagsQuery": "",
+        "datasource": {
+          "uid": "prometheus",
+          "type": "prometheus"
+        },
+        "definition": "",
+        "includeAll": false,
+        "skipUrlSync": false,
+        "tagValuesQuery": ""
+      },
+      {
+        "hide": 2,
+        "name": "max_wal_senders",
+        "sort": 5,
+        "type": "query",
+        "multi": false,
+        "query": {
+          "query": "query_result(pg_settings_max_wal_senders{service_name=~\"$service_name\"})",
+          "refId": "Metrics-max_wal_senders-Variable-Query"
+        },
+        "regex": "/ ([0-9\\.]+)/",
+        "current": {},
+        "options": [],
+        "refresh": 2,
+        "useTags": false,
+        "tagsQuery": "",
+        "datasource": {
+          "uid": "prometheus",
+          "type": "prometheus"
+        },
+        "definition": "",
+        "includeAll": false,
+        "skipUrlSync": false,
+        "tagValuesQuery": ""
+      },
+      {
+        "hide": 2,
+        "name": "max_wal_size",
+        "sort": 5,
+        "type": "query",
+        "multi": false,
+        "query": {
+          "query": "query_result(pg_settings_max_wal_size_bytes{service_name=~\"$service_name\"})",
+          "refId": "Metrics-max_wal_size-Variable-Query"
+        },
+        "regex": "/ ([0-9\\.]+)/",
+        "current": {},
+        "options": [],
+        "refresh": 2,
+        "useTags": false,
+        "tagsQuery": "",
+        "datasource": {
+          "uid": "prometheus",
+          "type": "prometheus"
+        },
+        "definition": "",
+        "includeAll": false,
+        "skipUrlSync": false,
+        "tagValuesQuery": ""
+      },
+      {
+        "hide": 2,
+        "name": "min_wal_size",
+        "sort": 5,
+        "type": "query",
+        "multi": false,
+        "query": {
+          "query": "query_result(pg_settings_min_wal_size_bytes{service_name=~\"$service_name\"})",
+          "refId": "Metrics-min_wal_size-Variable-Query"
+        },
+        "regex": "/ ([0-9\\.]+)/",
+        "current": {},
+        "options": [],
+        "refresh": 2,
+        "useTags": false,
+        "tagsQuery": "",
+        "datasource": {
+          "uid": "prometheus",
+          "type": "prometheus"
+        },
+        "definition": "",
+        "includeAll": false,
+        "skipUrlSync": false,
+        "tagValuesQuery": ""
+      },
+      {
+        "hide": 2,
+        "name": "wal_compression",
+        "sort": 5,
+        "type": "query",
+        "multi": false,
+        "query": {
+          "query": "query_result(pg_settings_wal_compression{service_name=~\"$service_name\"})",
+          "refId": "Metrics-wal_compression-Variable-Query"
+        },
+        "regex": "/ ([0-9\\.]+)/",
+        "current": {},
+        "options": [],
+        "refresh": 2,
+        "useTags": false,
+        "tagsQuery": "",
+        "datasource": {
+          "uid": "prometheus",
+          "type": "prometheus"
+        },
+        "definition": "",
+        "includeAll": false,
+        "skipUrlSync": false,
+        "tagValuesQuery": ""
+      },
+      {
+        "hide": 2,
+        "name": "max_worker_processes",
+        "sort": 5,
+        "type": "query",
+        "multi": false,
+        "query": {
+          "query": "query_result(pg_settings_max_worker_processes{service_name=~\"$service_name\"})",
+          "refId": "Metrics-max_worker_processes-Variable-Query"
+        },
+        "regex": "/ ([0-9\\.]+)/",
+        "current": {},
+        "options": [],
+        "refresh": 2,
+        "useTags": false,
+        "tagsQuery": "",
+        "datasource": {
+          "uid": "prometheus",
+          "type": "prometheus"
+        },
+        "definition": "",
+        "includeAll": false,
+        "skipUrlSync": false,
+        "tagValuesQuery": ""
+      },
+      {
+        "hide": 2,
+        "name": "max_parallel_workers_per_gather",
+        "sort": 5,
+        "type": "query",
+        "multi": false,
+        "query": {
+          "query": "query_result(pg_settings_max_parallel_workers_per_gather{service_name=~\"$service_name\"})",
+          "refId": "Metrics-max_parallel_workers_per_gather-Variable-Query"
+        },
+        "regex": "/ ([0-9\\.]+)/",
+        "current": {},
+        "options": [],
+        "refresh": 2,
+        "useTags": false,
+        "tagsQuery": "",
+        "datasource": {
+          "uid": "prometheus",
+          "type": "prometheus"
+        },
+        "definition": "",
+        "includeAll": false,
+        "skipUrlSync": false,
+        "tagValuesQuery": ""
+      },
+      {
+        "hide": 2,
+        "name": "max_parallel_workers",
+        "sort": 5,
+        "type": "query",
+        "multi": false,
+        "query": {
+          "query": "query_result(pg_settings_max_parallel_workers_per_gather{service_name=~\"$service_name\"})",
+          "refId": "Metrics-max_parallel_workers-Variable-Query"
+        },
+        "regex": "/ ([0-9\\.]+)/",
+        "current": {},
+        "options": [],
+        "refresh": 2,
+        "useTags": false,
+        "tagsQuery": "",
+        "datasource": {
+          "uid": "prometheus",
+          "type": "prometheus"
+        },
+        "definition": "",
+        "includeAll": false,
+        "skipUrlSync": false,
+        "tagValuesQuery": ""
+      },
+      {
+        "hide": 2,
+        "name": "autovacuum_work_mem",
+        "sort": 5,
+        "type": "query",
+        "multi": false,
+        "query": {
+          "query": "query_result(pg_settings_autovacuum_work_mem_bytes{service_name=~\"$service_name\"})",
+          "refId": "Metrics-autovacuum_work_mem-Variable-Query"
+        },
+        "regex": "/ ([0-9\\.]+)/",
+        "current": {},
+        "options": [],
+        "refresh": 2,
+        "useTags": false,
+        "tagsQuery": "",
+        "datasource": {
+          "uid": "prometheus",
+          "type": "prometheus"
+        },
+        "definition": "",
+        "includeAll": false,
+        "skipUrlSync": false,
+        "tagValuesQuery": ""
+      },
+      {
+        "hide": 2,
+        "name": "autovacuum_multixact_freeze_max_age",
+        "sort": 5,
+        "type": "query",
+        "multi": false,
+        "query": {
+          "query": "query_result(pg_settings_autovacuum_multixact_freeze_max_age{service_name=~\"$service_name\"})",
+          "refId": "Metrics-autovacuum_multixact_freeze_max_age-Variable-Query"
+        },
+        "regex": "/ ([0-9\\.]+)/",
+        "current": {},
+        "options": [],
+        "refresh": 2,
+        "useTags": false,
+        "tagsQuery": "",
+        "datasource": {
+          "uid": "prometheus",
+          "type": "prometheus"
+        },
+        "definition": "",
+        "includeAll": false,
+        "skipUrlSync": false,
+        "tagValuesQuery": ""
+      },
+      {
+        "hide": 2,
+        "name": "environment",
+        "sort": 5,
+        "type": "query",
+        "label": "Environment",
+        "multi": true,
+        "query": {
+          "query": "label_values({__name__=~\"pg_up|mysql_up|mongodb_up|proxysql_mysql_status_active_transactions\"}, environment)",
+          "refId": "Metrics-environment-Variable-Query"
+        },
+        "regex": "",
+        "current": {},
+        "options": [],
+        "refresh": 2,
+        "useTags": false,
+        "allValue": ".*",
+        "tagsQuery": "",
+        "datasource": {
+          "uid": "prometheus",
+          "type": "prometheus"
+        },
+        "definition": "label_values({__name__=~\"pg_up|mysql_up|mongodb_up|proxysql_mysql_status_active_transactions\"}, environment)",
+        "includeAll": true,
+        "skipUrlSync": false,
+        "tagValuesQuery": ""
+      },
+      {
+        "hide": 2,
+        "name": "cluster",
+        "sort": 5,
+        "type": "query",
+        "label": "Cluster",
+        "multi": true,
+        "query": {
+          "query": "label_values({__name__=~\"pg_up|mysql_up|mongodb_up|proxysql_mysql_status_active_transactions\"}, cluster)",
+          "refId": "Metrics-cluster-Variable-Query"
+        },
+        "regex": "",
+        "current": {},
+        "options": [],
+        "refresh": 2,
+        "useTags": false,
+        "tagsQuery": "",
+        "datasource": {
+          "uid": "prometheus",
+          "type": "prometheus"
+        },
+        "definition": "label_values({__name__=~\"pg_up|mysql_up|mongodb_up|proxysql_mysql_status_active_transactions\"}, cluster)",
+        "includeAll": true,
+        "skipUrlSync": false,
+        "tagValuesQuery": ""
+      },
+      {
+        "hide": 2,
+        "name": "replication_set",
+        "sort": 5,
+        "type": "query",
+        "label": "Replication Set",
+        "multi": true,
+        "query": {
+          "query": "label_values({__name__=~\"pg_up|mysql_up|mongodb_up|proxysql_mysql_status_active_transactions\"}, replication_set)",
+          "refId": "Metrics-replication_set-Variable-Query"
+        },
+        "regex": "",
+        "current": {},
+        "options": [],
+        "refresh": 2,
+        "useTags": false,
+        "tagsQuery": "",
+        "datasource": {
+          "uid": "prometheus",
+          "type": "prometheus"
+        },
+        "definition": "label_values({__name__=~\"pg_up|mysql_up|mongodb_up|proxysql_mysql_status_active_transactions\"}, replication_set)",
+        "includeAll": true,
+        "skipUrlSync": false,
+        "tagValuesQuery": ""
+      },
+      {
+        "hide": 2,
+        "name": "node_type",
+        "sort": 5,
+        "type": "query",
+        "label": "Type",
+        "multi": true,
+        "query": {
+          "query": "label_values({__name__=~\"pg_up|mysql_up|mongodb_up|proxysql_mysql_status_active_transactions\"}, node_type)",
+          "refId": "Metrics-node_type-Variable-Query"
+        },
+        "regex": "",
+        "current": {},
+        "options": [],
+        "refresh": 1,
+        "useTags": false,
+        "tagsQuery": "",
+        "datasource": {
+          "uid": "prometheus",
+          "type": "prometheus"
+        },
+        "definition": "label_values({__name__=~\"pg_up|mysql_up|mongodb_up|proxysql_mysql_status_active_transactions\"}, node_type)",
+        "includeAll": true,
+        "skipUrlSync": false,
+        "tagValuesQuery": ""
+      },
+      {
+        "hide": 2,
+        "name": "service_type",
+        "sort": 5,
+        "type": "query",
+        "label": "Type",
+        "multi": true,
+        "query": {
+          "query": "label_values({__name__=~\"pg_up|mysql_up|mongodb_up|proxysql_mysql_status_active_transactions\"}, service_type)",
+          "refId": "Metrics-service_type-Variable-Query"
+        },
+        "regex": "",
+        "current": {},
+        "options": [],
+        "refresh": 1,
+        "useTags": false,
+        "tagsQuery": "",
+        "datasource": {
+          "uid": "prometheus",
+          "type": "prometheus"
+        },
+        "definition": "label_values({__name__=~\"pg_up|mysql_up|mongodb_up|proxysql_mysql_status_active_transactions\"}, service_type)",
+        "includeAll": true,
+        "skipUrlSync": false,
+        "tagValuesQuery": ""
+      },
+      {
+        "hide": 2,
+        "name": "username",
+        "sort": 5,
+        "type": "query",
+        "label": "Username",
+        "multi": true,
+        "query": {
+          "query": "label_values(mysql_info_schema_user_statistics_connected_time_seconds_total{service_name=\"$service_name\"},user)",
+          "refId": "Metrics-username-Variable-Query"
+        },
+        "regex": "",
+        "current": {},
+        "options": [],
+        "refresh": 1,
+        "useTags": false,
+        "tagsQuery": "",
+        "datasource": {
+          "uid": "prometheus",
+          "type": "prometheus"
+        },
+        "definition": "label_values(mysql_info_schema_user_statistics_connected_time_seconds_total{service_name=\"$service_name\"},user)",
+        "includeAll": true,
+        "skipUrlSync": false,
+        "tagValuesQuery": ""
+      },
+      {
+        "hide": 2,
+        "name": "schema",
+        "sort": 5,
+        "type": "query",
+        "label": "Schema",
+        "multi": true,
+        "query": {
+          "query": "label_values({__name__=~\"pg_up|mysql_up|mongodb_up|proxysql_mysql_status_active_transactions\"}, schema)",
+          "refId": "Metrics-schema-Variable-Query"
+        },
+        "regex": "",
+        "current": {},
+        "options": [],
+        "refresh": 1,
+        "useTags": false,
+        "tagsQuery": "",
+        "datasource": {
+          "uid": "prometheus",
+          "type": "prometheus"
+        },
+        "definition": "label_values({__name__=~\"pg_up|mysql_up|mongodb_up|proxysql_mysql_status_active_transactions\"}, schema)",
+        "includeAll": true,
+        "skipUrlSync": false,
+        "tagValuesQuery": ""
+      },
+      {
+        "hide": 2,
+        "name": "service_id",
+        "sort": 5,
+        "type": "query",
+        "label": "Service ID",
+        "multi": false,
+        "query": {
+          "query": "label_values(pg_up{service_name=\"$service_name\"}, service_id)",
+          "refId": "Metrics-service_id-Variable-Query"
+        },
+        "regex": "",
+        "current": {},
+        "options": [],
+        "refresh": 2,
+        "useTags": false,
+        "tagsQuery": "",
+        "datasource": {
+          "uid": "prometheus",
+          "type": "prometheus"
+        },
+        "definition": "label_values(pg_up{service_name=\"$service_name\"}, service_id)",
+        "includeAll": false,
+        "skipUrlSync": false,
+        "tagValuesQuery": ""
+      },
+      {
+        "hide": 0,
+        "name": "scope_name",
+        "sort": 5,
+        "type": "query",
+        "label": "Scope Name",
+        "multi": false,
+        "query": {
+          "query": "label_values(patroni_version, scope)",
+          "refId": "StandardVariableQuery"
+        },
+        "regex": "",
+        "current": {},
+        "options": [],
+        "refresh": 2,
+        "useTags": false,
+        "tagsQuery": "",
+        "datasource": {
+          "uid": "prometheus",
+          "type": "prometheus"
+        },
+        "definition": "label_values(patroni_version, scope)",
+        "includeAll": false,
+        "skipUrlSync": false,
+        "tagValuesQuery": ""
+      }
+    ]
+  },
+  "timepicker": {
+    "hidden": false,
+    "refresh_intervals": [
+      "5s",
+      "10s",
+      "30s",
+      "1m",
+      "5m",
+      "15m",
+      "30m",
+      "1h",
+      "2h",
+      "1d"
+    ]
+  },
+  "annotations": {
+    "list": [
+      {
+        "hide": false,
+        "name": "PMM Annotations",
+        "tags": [
+          "pmm_annotation",
+          "$service_name"
+        ],
+        "type": "tags",
+        "limit": 100,
+        "enable": true,
+        "showIn": 0,
+        "target": {
+          "tags": [
+            "pmm_annotation",
+            "$service_name"
+          ],
+          "type": "tags",
+          "limit": 100,
+          "matchAny": true
+        },
+        "builtIn": 1,
+        "matchAny": true,
+        "iconColor": "#e0752d",
+        "datasource": {
+          "uid": "grafana",
+          "type": "datasource"
+        }
+      },
+      {
+        "hide": true,
+        "name": "Annotations & Alerts",
+        "tags": [],
+        "type": "dashboard",
+        "limit": 100,
+        "enable": true,
+        "showIn": 0,
+        "target": {
+          "tags": [],
+          "type": "dashboard",
+          "limit": 100,
+          "matchAny": false
+        },
+        "builtIn": 1,
+        "iconColor": "#6ed0e0",
+        "datasource": {
+          "uid": "grafana",
+          "type": "datasource"
+        }
+      }
+    ]
+  },
+  "description": "Patroni dashboard for use with Percona Monitoring and Management version 2.",
+  "graphTooltip": 1,
+  "schemaVersion": 42,
+  "fiscalYearStartMonth": 0
+}
