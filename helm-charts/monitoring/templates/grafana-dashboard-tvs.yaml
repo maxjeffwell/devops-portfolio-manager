@@ -1,0 +1,15 @@
+{{- if index .Values "kube-prometheus-stack" "grafana" "enabled" }}
+# TVs (InfluxDB 3 table network.tv_status from the m920s Telegraf collector, plus the BE88U flows).
+# COPY of asustor-observability-stack grafana/provisioning/dashboards/tvs.json (at 5a7585f); that repo is
+# the source. Added 2026-12-09.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboard-tvs
+  namespace: {{ .Release.Namespace }}
+  labels:
+    grafana_dashboard: "1"
+data:
+  tvs.json: |-
+{{ .Files.Get "dashboards/tvs.json" | indent 4 }}
+{{- end }}
