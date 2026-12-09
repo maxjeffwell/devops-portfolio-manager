@@ -14,6 +14,7 @@ configMapGenerator:
   files:
   - __init__.py=code/__init__.py
   - graph.py=code/graph.py
+  - fingerprint.py=code/fingerprint.py
   - kube.py=code/kube.py
   - store.py=code/store.py
   - search.py=code/search.py

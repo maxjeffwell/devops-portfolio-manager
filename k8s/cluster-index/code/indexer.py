@@ -5,7 +5,7 @@ Run: python -m clusterindex.indexer   (INDEX_DRY=1 reads and reports, writes not
 """
 import hashlib, json, os, socket, sys, time
 
-from . import graph, kube, store
+from . import graph, kube, store, fingerprint
 
 # Small batches on purpose: the embedding service shares one integrated GPU with other models.
 BATCH = int(os.environ.get("EMBED_BATCH", "8"))
@@ -51,7 +51,8 @@ def main():
     want = {}
     for (kind, ns, name), n in nodes.items():
         links = [dict(l, id=store.point_id(l["kind"], l["namespace"], l["name"])) for l in n["links"]]
-        payload = {"kind": kind, "namespace": ns, "name": name, "text": n["text"], "facts": n["facts"], "links": links}
+        payload = {"kind": kind, "namespace": ns, "name": name, "text": n["text"], "facts": n["facts"], "links": links,
+                   "config_hash": fingerprint.config_hash(n), "config_hash_version": fingerprint.CONFIG_HASH_VERSION}
         payload["hash"] = hashlib.sha256(json.dumps(payload, sort_keys=True, default=str).encode()).hexdigest()
         want[store.point_id(kind, ns, name)] = payload
     if os.environ.get("INDEX_DRY"):

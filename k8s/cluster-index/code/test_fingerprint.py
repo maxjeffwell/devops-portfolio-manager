@@ -1,0 +1,58 @@
+"""Tests for the configuration fingerprint. Run: python3 -m unittest discover -s k8s/cluster-index/code -p 'test_*.py'"""
+import copy, os, sys, unittest
+from unittest import mock
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".dev"))
+from clusterindex import fingerprint
+
+
+def node(**facts):
+    base = {"kind": "Deployment", "namespace": "shop", "name": "web", "text": "Deployment shop/web.",
+            "facts": {"image": "example/web:1.2", "sync": "Synced", "phase": "Bound", "health": "Healthy"},
+            "links": [{"rel": "mounts", "kind": "PersistentVolumeClaim", "namespace": "shop", "name": "web-data"},
+                      {"rel": "runs on", "kind": "Node", "namespace": "", "name": "node-a"}]}
+    base["facts"].update(facts)
+    return base
+
+
+class ConfigHash(unittest.TestCase):
+    def test_runtime_fact_change_keeps_hash(self):
+        h = fingerprint.config_hash(node())
+        for k, v in (("sync", "OutOfSync"), ("phase", "Pending"), ("health", "Degraded")):
+            self.assertEqual(fingerprint.config_hash(node(**{k: v})), h, k)
+
+    def test_runs_on_link_change_keeps_hash(self):
+        a, b = node(), node()
+        b["links"][1]["name"] = "node-b"
+        self.assertEqual(fingerprint.config_hash(a), fingerprint.config_hash(b))
+
+    def test_config_change_changes_hash(self):
+        h = fingerprint.config_hash(node())
+        self.assertNotEqual(fingerprint.config_hash(node(image="example/web:1.3")), h)
+        b = node()
+        b["links"].append({"rel": "mounts", "kind": "PersistentVolumeClaim", "namespace": "shop", "name": "other"})
+        self.assertNotEqual(fingerprint.config_hash(b), h)
+
+    def test_text_ignored(self):
+        b = node()
+        b["text"] = "Reworded description."
+        self.assertEqual(fingerprint.config_hash(b), fingerprint.config_hash(node()))
+
+    def test_link_order_ignored(self):
+        b = node()
+        b["links"] = list(reversed(b["links"]))
+        self.assertEqual(fingerprint.config_hash(b), fingerprint.config_hash(node()))
+
+    def test_version_in_hash(self):
+        h = fingerprint.config_hash(node())
+        with mock.patch.object(fingerprint, "CONFIG_HASH_VERSION", 2):
+            self.assertNotEqual(fingerprint.config_hash(node()), h)
+
+    def test_input_not_mutated(self):
+        n = node()
+        before = copy.deepcopy(n)
+        fingerprint.config_hash(n)
+        self.assertEqual(n, before)
+
+
+if __name__ == "__main__":
+    unittest.main()
