@@ -1,0 +1,151 @@
+# CrowdSec itself: metrics and alerts on what it does (added 2026-12-08).
+#
+# Before this, Prometheus scraped only the cluster agent (ServiceMonitor crowdsec-log-processor,
+# Helm chart) and no rule used its series; the other CrowdSec rules watch the deployment, a LAN
+# probe and the bouncers. This file adds:
+#   - job crowdsec-lapi: the cluster LAPI's own metrics (:6060): active decisions by origin and
+#     reason, alerts, requests per route and per bouncer, request latency, machine heartbeats.
+#   - job crowdsec-asustor: the ASUSTOR's separate CrowdSec (Docker, agent + LAPI that the VPS
+#     bouncer uses), on its eth2 address .149 (the LAN address to use for the ASUSTOR).
+#   - alerts on the work itself: logs read, lines parsed, CAPI pulls, the community blocklist,
+#     machine heartbeats, API latency, and a burst of triggered scenarios.
+# Dashboard: "CrowdSec" (helm-charts/monitoring/dashboards/crowdsec.json).
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: crowdsec-lapi
+  namespace: monitoring
+  labels:
+    app: crowdsec-lapi
+spec:
+  selector:
+    matchLabels:
+      app: crowdsec-lapi
+  endpoints:
+    - port: metrics
+      path: /metrics
+      interval: 30s
+---
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: ScrapeConfig
+metadata:
+  name: crowdsec-asustor
+  namespace: monitoring
+  labels:
+    release: prometheus
+spec:
+  jobName: crowdsec-asustor
+  scheme: HTTP
+  metricsPath: /metrics
+  scrapeInterval: 30s
+  scrapeTimeout: 15s
+  staticConfigs:
+    - targets: ["192.168.50.149:6060"]
+      labels: {instance: asustor}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: crowdsec-activity
+  namespace: monitoring
+  labels:
+    app: crowdsec-activity
+    release: prometheus
+    role: alert-rules
+spec:
+  groups:
+    - name: crowdsec-activity
+      rules:
+        - alert: CrowdsecMetricsDown
+          expr: up{job=~"crowdsec-lapi|crowdsec-log-processor|crowdsec-asustor"} == 0
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "CrowdSec metrics endpoint {{ $labels.job }} ({{ $labels.instance }}) is down"
+            description: >-
+              Prometheus cannot scrape {{ $labels.job }} on :6060 for 10 minutes. Cluster: check the
+              pod in namespace monitoring; ASUSTOR: `docker ps` / `docker logs crowdsec`.
+        - alert: CrowdsecMetricsMissing
+          expr: |
+            absent(up{job="crowdsec-lapi"}) or absent(up{job="crowdsec-log-processor"}) or absent(up{job="crowdsec-asustor"})
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "A CrowdSec scrape job has disappeared from Prometheus"
+            description: "One of crowdsec-lapi, crowdsec-log-processor, crowdsec-asustor has no target any more (ServiceMonitor or ScrapeConfig removed or not selected)."
+        - alert: CrowdsecAgentReadsNoLogs
+          # The cluster agent reads both Traefik pods' access logs, the ASUSTOR agent reads kernel
+          # and syslog from its local Loki. Nothing read for an hour = acquisition is broken
+          # (log path changed, Loki down), and no attack can be detected from that source.
+          expr: |
+            sum by (job, instance) (rate({__name__=~"cs_(file|loki|journalctl|docker|syslog)source_hits_total"}[1h])) == 0
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "CrowdSec agent {{ $labels.job }} has read no log lines for an hour"
+            description: >-
+              No acquisition source of {{ $labels.job }} delivered a line in the last hour, so it
+              cannot detect anything. Check its acquis.yaml sources (Traefik log files on the node,
+              or Loki on the ASUSTOR) and the agent's own log.
+        - alert: CrowdsecParsingStopped
+          # Lines arrive but none parse: a log format change (e.g. Traefik upgrade) or a broken parser.
+          expr: |
+            sum by (job, instance) (rate(cs_parser_hits_total[30m])) > 0
+            and
+            sum by (job, instance) (rate(cs_parser_hits_ok_total[30m])) == 0
+          for: 30m
+          labels:
+            severity: warning
+          annotations:
+            summary: "CrowdSec {{ $labels.job }} reads log lines but parses none"
+            description: "Lines are read but no parser accepts them, so scenarios never see events. Check `cscli metrics show parsers` and recent log format changes."
+        - alert: CrowdsecCapiPullStale
+          # LAPIs pull the community blocklist about every 2 hours.
+          expr: |
+            (time() - cs_capi_last_pull_timestamp > 4 * 3600) and cs_capi_last_pull_timestamp > 0
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "CrowdSec {{ $labels.job }} has not pulled the community blocklist for 4 hours"
+            description: "The CAPI pull is failing: check `cscli capi status` and outbound access to api.crowdsec.net. Existing bans stay until they expire, new community bans stop arriving."
+        - alert: CrowdsecCommunityBlocklistSmall
+          # Normally ~15,000 CAPI decisions. Far fewer = the list expired without being refreshed.
+          expr: sum by (job, instance) (cs_active_decisions{origin="CAPI"}) < 1000
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            summary: "CrowdSec {{ $labels.job }} holds only {{ $value }} community bans"
+            description: "The community blocklist has shrunk far below its usual ~15,000 entries, so the bouncers enforce much less. See CrowdsecCapiPullStale and `cscli capi status`."
+        - alert: CrowdsecMachineHeartbeatStale
+          # Agents registered with the cluster LAPI (asustor-agent, vps-cp-processor) heartbeat every few seconds.
+          expr: time() - cs_machines_last_heartbeat_timestamp > 900
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "CrowdSec agent {{ $labels.machine }} has not checked in with the LAPI for 15 minutes"
+            description: "The agent is down or cannot reach the LAPI, so its detections no longer become decisions."
+        - alert: CrowdsecLapiSlow
+          expr: |
+            histogram_quantile(0.95, sum by (job, le) (rate(cs_lapi_request_duration_seconds_bucket[10m]))) > 1
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "CrowdSec {{ $labels.job }} API p95 latency is {{ $value | humanizeDuration }}"
+            description: "Bouncers and agents wait on a slow LAPI; usually its database (pg-ha for the cluster LAPI) or CPU. Check the LAPI pod and pg-ha."
+        - alert: CrowdsecScenarioBurst
+          # Many scenario overflows (each one becomes a ban) in a short time: an attack or scan wave,
+          # or a false positive banning legitimate clients (twice it banned our own WAN address).
+          expr: sum by (job) (increase(cs_bucket_overflowed_total[15m])) > 50
+          for: 5m
+          labels:
+            severity: info
+          annotations:
+            summary: "CrowdSec {{ $labels.job }} triggered {{ $value | printf \"%.0f\" }} scenarios in 15 minutes"
+            description: "Check which scenarios and sources in the CrowdSec dashboard (`cscli alerts list`), and that none of them is our own address (homelab-wan allowlist)."
