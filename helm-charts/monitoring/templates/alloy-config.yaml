@@ -721,8 +721,42 @@ data:
       send_batch_size     = 1024
       send_batch_max_size = 0
       output {
-        traces = [otelcol.exporter.otlp.tempo.input]
+        traces = [otelcol.exporter.otlp.tempo.input, otelcol.connector.spanlogs.auto.input]
       }
+    }
+
+    // --- Automatic logging (2026-12-10) ---
+    // One Loki line per ROOT span (= per request a trace starts with) for every trace
+    // this pipeline sends to Tempo. The line carries the trace id (tid), service (svc),
+    // duration and the HTTP/DB attributes below; Grafana's Loki datasource turns tid
+    // into a link to the trace in Tempo. Roots only: spans/events/processes would
+    // multiply the volume (~10 roots/s cluster-wide on 12/10). Lands in Loki on the
+    // ASUSTOR (30-day retention, chunks in its Garage) via loki.write "default".
+    otelcol.connector.spanlogs "auto" {
+      roots           = true
+      span_attributes = [
+        "http.request.method",
+        "http.route",
+        "url.path",
+        "http.response.status_code",
+        "server.address",
+        "db.system.name",
+        "db.operation.name",
+      ]
+      output {
+        logs = [otelcol.exporter.loki.auto.input]
+      }
+    }
+
+    otelcol.exporter.loki "auto" {
+      forward_to = [loki.process.autolog.receiver]
+    }
+
+    loki.process "autolog" {
+      stage.static_labels {
+        values = { job = "automatic-logging" }
+      }
+      forward_to = [loki.write.default.receiver]
     }
 
     // --- Export to Tempo ---
