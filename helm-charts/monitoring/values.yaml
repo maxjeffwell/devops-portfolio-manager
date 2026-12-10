@@ -486,7 +486,8 @@ kube-prometheus-stack:
         access: proxy
         url: http://mimir-monolithic.monitoring.svc.cluster.local:8080/prometheus
         editable: true
-        isDefault: true
+        # 2026-12-10: no longer the default (see the Prometheus entry below).
+        isDefault: false
         jsonData:
           exemplarTraceIdDestinations:
             - datasourceUid: tempo
@@ -528,14 +529,18 @@ kube-prometheus-stack:
       # kube-prometheus's own Prometheus (15d, 50Gi). Mimir holds ONLY what Alloy
       # scrapes; everything collected via ServiceMonitor/PodMonitor (goldpinger,
       # kube-state-metrics, operator targets...) is only here. Added 2026-10-06 for
-      # the Goldpinger dashboard; Mimir stays the default datasource.
+      # the Goldpinger dashboard.
+      # DEFAULT datasource since 2026-12-10 (was Mimir): the kube-prometheus-stack
+      # dashboards (CoreDNS, etcd, Node Exporter, USE Method...) store no datasource
+      # and open on the default; their data exists only here, so on Mimir they were
+      # empty. A sweep of every dashboard query showed no dashboard losing data.
       - name: Prometheus
         type: prometheus
         uid: prometheus
         access: proxy
         url: http://prometheus-kube-prometheus-prometheus.monitoring.svc.cluster.local:9090
         editable: true
-        isDefault: false
+        isDefault: true
         jsonData:
           httpMethod: POST
           timeInterval: 30s
