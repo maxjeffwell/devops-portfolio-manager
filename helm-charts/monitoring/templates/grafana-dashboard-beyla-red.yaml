@@ -1,0 +1,17 @@
+{{- if index .Values "kube-prometheus-stack" "grafana" "enabled" }}
+# Beyla RED Metrics: rate, errors and duration per service (HTTP + gRPC, inbound and
+# outbound) from the beyla.ebpf component in the Alloy DaemonSet (namespace default).
+# Grafana's dashboard 19923 rev 3, adapted 2026-12-09: datasource default uid prometheus,
+# variable lists limited to the RED metrics instead of every series. Source JSON:
+# ../dashboards/beyla-red.json
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboard-beyla-red
+  namespace: {{ .Release.Namespace }}
+  labels:
+    grafana_dashboard: "1"
+data:
+  beyla-red.json: |-
+{{ .Files.Get "dashboards/beyla-red.json" | indent 4 }}
+{{- end }}
