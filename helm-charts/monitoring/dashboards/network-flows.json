@@ -1623,6 +1623,424 @@
       }
     },
     {
+      "type": "row",
+      "title": "Cloud storage: Backblaze B2 and Cloudflare R2",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 67
+      },
+      "id": 31,
+      "panels": []
+    },
+    {
+      "type": "stat",
+      "title": "B2 upload in range",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb3-network"
+      },
+      "id": 32,
+      "description": "Traffic between LAN devices and Backblaze B2 (Backblaze's own blocks 149.137.128.0/17 and 104.153.232.0/21) or Cloudflare R2 (only the two addresses of the account's r2.cloudflarestorage.com endpoint; the rest of Cloudflare's shared ranges is ordinary web traffic). Sent = upload to the bucket, received = download from it (B2 downloads are the part Backblaze can bill). The VPS reaches B2 directly, not through this router, so it is not included. Re-check the R2 addresses with `dig <account>.r2.cloudflarestorage.com` if R2 shows zero.",
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 0,
+        "y": 68
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "decimals": 1,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb3-network"
+          },
+          "rawQuery": true,
+          "rawSql": "SELECT coalesce(sum(up),0) AS v FROM flows WHERE $__timeFilter(time) AND dir IN ('out','in') AND device <> 'selftest' AND (CASE WHEN remote ~ '^149\\.137\\.(12[89]|1[3-9][0-9]|2[0-5][0-9])\\.' OR remote ~ '^104\\.153\\.23[2-9]\\.' THEN 'B2' WHEN remote IN ('172.64.66.1','172.64.190.1') THEN 'R2' END) = 'B2'",
+          "format": "table"
+        }
+      ]
+    },
+    {
+      "type": "stat",
+      "title": "B2 download in range (billable egress)",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb3-network"
+      },
+      "id": 33,
+      "description": "Traffic between LAN devices and Backblaze B2 (Backblaze's own blocks 149.137.128.0/17 and 104.153.232.0/21) or Cloudflare R2 (only the two addresses of the account's r2.cloudflarestorage.com endpoint; the rest of Cloudflare's shared ranges is ordinary web traffic). Sent = upload to the bucket, received = download from it (B2 downloads are the part Backblaze can bill). The VPS reaches B2 directly, not through this router, so it is not included. Re-check the R2 addresses with `dig <account>.r2.cloudflarestorage.com` if R2 shows zero.",
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 6,
+        "y": 68
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "decimals": 1,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "orange"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb3-network"
+          },
+          "rawQuery": true,
+          "rawSql": "SELECT coalesce(sum(down),0) AS v FROM flows WHERE $__timeFilter(time) AND dir IN ('out','in') AND device <> 'selftest' AND (CASE WHEN remote ~ '^149\\.137\\.(12[89]|1[3-9][0-9]|2[0-5][0-9])\\.' OR remote ~ '^104\\.153\\.23[2-9]\\.' THEN 'B2' WHEN remote IN ('172.64.66.1','172.64.190.1') THEN 'R2' END) = 'B2'",
+          "format": "table"
+        }
+      ]
+    },
+    {
+      "type": "stat",
+      "title": "R2 upload in range",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb3-network"
+      },
+      "id": 34,
+      "description": "Traffic between LAN devices and Backblaze B2 (Backblaze's own blocks 149.137.128.0/17 and 104.153.232.0/21) or Cloudflare R2 (only the two addresses of the account's r2.cloudflarestorage.com endpoint; the rest of Cloudflare's shared ranges is ordinary web traffic). Sent = upload to the bucket, received = download from it (B2 downloads are the part Backblaze can bill). The VPS reaches B2 directly, not through this router, so it is not included. Re-check the R2 addresses with `dig <account>.r2.cloudflarestorage.com` if R2 shows zero.",
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 12,
+        "y": 68
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "decimals": 1,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb3-network"
+          },
+          "rawQuery": true,
+          "rawSql": "SELECT coalesce(sum(up),0) AS v FROM flows WHERE $__timeFilter(time) AND dir IN ('out','in') AND device <> 'selftest' AND (CASE WHEN remote ~ '^149\\.137\\.(12[89]|1[3-9][0-9]|2[0-5][0-9])\\.' OR remote ~ '^104\\.153\\.23[2-9]\\.' THEN 'B2' WHEN remote IN ('172.64.66.1','172.64.190.1') THEN 'R2' END) = 'R2'",
+          "format": "table"
+        }
+      ]
+    },
+    {
+      "type": "stat",
+      "title": "R2 download in range",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb3-network"
+      },
+      "id": 35,
+      "description": "Traffic between LAN devices and Backblaze B2 (Backblaze's own blocks 149.137.128.0/17 and 104.153.232.0/21) or Cloudflare R2 (only the two addresses of the account's r2.cloudflarestorage.com endpoint; the rest of Cloudflare's shared ranges is ordinary web traffic). Sent = upload to the bucket, received = download from it (B2 downloads are the part Backblaze can bill). The VPS reaches B2 directly, not through this router, so it is not included. Re-check the R2 addresses with `dig <account>.r2.cloudflarestorage.com` if R2 shows zero.",
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 18,
+        "y": 68
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "decimals": 1,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "orange"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb3-network"
+          },
+          "rawQuery": true,
+          "rawSql": "SELECT coalesce(sum(down),0) AS v FROM flows WHERE $__timeFilter(time) AND dir IN ('out','in') AND device <> 'selftest' AND (CASE WHEN remote ~ '^149\\.137\\.(12[89]|1[3-9][0-9]|2[0-5][0-9])\\.' OR remote ~ '^104\\.153\\.23[2-9]\\.' THEN 'B2' WHEN remote IN ('172.64.66.1','172.64.190.1') THEN 'R2' END) = 'R2'",
+          "format": "table"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "B2 / R2 traffic (5-minute average)",
+      "description": "Traffic between LAN devices and Backblaze B2 (Backblaze's own blocks 149.137.128.0/17 and 104.153.232.0/21) or Cloudflare R2 (only the two addresses of the account's r2.cloudflarestorage.com endpoint; the rest of Cloudflare's shared ranges is ordinary web traffic). Sent = upload to the bucket, received = download from it (B2 downloads are the part Backblaze can bill). The VPS reaches B2 directly, not through this router, so it is not included. Re-check the R2 addresses with `dig <account>.r2.cloudflarestorage.com` if R2 shows zero.",
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 72
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb3-network"
+          },
+          "rawQuery": true,
+          "rawSql": "SELECT date_bin(interval '5 minutes', time) AS time, (CASE WHEN remote ~ '^149\\.137\\.(12[89]|1[3-9][0-9]|2[0-5][0-9])\\.' OR remote ~ '^104\\.153\\.23[2-9]\\.' THEN 'B2' WHEN remote IN ('172.64.66.1','172.64.190.1') THEN 'R2' END) || CASE WHEN g.d = 'up' THEN ' upload' ELSE ' download' END AS series, sum(CASE WHEN g.d = 'up' THEN up ELSE down END)*8.0/300 AS value FROM flows CROSS JOIN (VALUES ('up'), ('down')) AS g(d) WHERE $__timeFilter(time) AND dir IN ('out','in') AND device <> 'selftest' AND (CASE WHEN remote ~ '^149\\.137\\.(12[89]|1[3-9][0-9]|2[0-5][0-9])\\.' OR remote ~ '^104\\.153\\.23[2-9]\\.' THEN 'B2' WHEN remote IN ('172.64.66.1','172.64.190.1') THEN 'R2' END) IS NOT NULL GROUP BY 1, 2 ORDER BY 1",
+          "format": "table"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "prepareTimeSeries",
+          "options": {
+            "format": "multi"
+          }
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "showLegend": true,
+          "calcs": [
+            "mean",
+            "max"
+          ],
+          "sortBy": "Mean",
+          "sortDesc": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bps",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 25,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none"
+            }
+          },
+          "displayName": "${__field.labels.series}"
+        },
+        "overrides": []
+      },
+      "id": 36,
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb3-network"
+      }
+    },
+    {
+      "type": "table",
+      "title": "B2 / R2 by device",
+      "description": "Traffic between LAN devices and Backblaze B2 (Backblaze's own blocks 149.137.128.0/17 and 104.153.232.0/21) or Cloudflare R2 (only the two addresses of the account's r2.cloudflarestorage.com endpoint; the rest of Cloudflare's shared ranges is ordinary web traffic). Sent = upload to the bucket, received = download from it (B2 downloads are the part Backblaze can bill). The VPS reaches B2 directly, not through this router, so it is not included. Re-check the R2 addresses with `dig <account>.r2.cloudflarestorage.com` if R2 shows zero.",
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 72
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb3-network"
+          },
+          "rawQuery": true,
+          "rawSql": "SELECT (CASE WHEN remote ~ '^149\\.137\\.(12[89]|1[3-9][0-9]|2[0-5][0-9])\\.' OR remote ~ '^104\\.153\\.23[2-9]\\.' THEN 'B2' WHEN remote IN ('172.64.66.1','172.64.190.1') THEN 'R2' END) AS cloud, max(name) AS name, device, sum(up) AS sent, sum(down) AS received, count(DISTINCT remote) AS addresses, max(time) AS last_seen FROM flows WHERE $__timeFilter(time) AND dir IN ('out','in') AND device <> 'selftest' AND (CASE WHEN remote ~ '^149\\.137\\.(12[89]|1[3-9][0-9]|2[0-5][0-9])\\.' OR remote ~ '^104\\.153\\.23[2-9]\\.' THEN 'B2' WHEN remote IN ('172.64.66.1','172.64.190.1') THEN 'R2' END) IS NOT NULL GROUP BY 1, device ORDER BY sum(up)+sum(down) DESC",
+          "format": "table"
+        }
+      ],
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": true
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "filterable": true
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "sent"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "bytes"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "received"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "bytes"
+              }
+            ]
+          }
+        ]
+      },
+      "id": 37,
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb3-network"
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "B2 / R2 per day",
+      "description": "Traffic between LAN devices and Backblaze B2 (Backblaze's own blocks 149.137.128.0/17 and 104.153.232.0/21) or Cloudflare R2 (only the two addresses of the account's r2.cloudflarestorage.com endpoint; the rest of Cloudflare's shared ranges is ordinary web traffic). Sent = upload to the bucket, received = download from it (B2 downloads are the part Backblaze can bill). The VPS reaches B2 directly, not through this router, so it is not included. Re-check the R2 addresses with `dig <account>.r2.cloudflarestorage.com` if R2 shows zero.",
+      "gridPos": {
+        "h": 9,
+        "w": 24,
+        "x": 0,
+        "y": 81
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb3-network"
+          },
+          "rawQuery": true,
+          "rawSql": "SELECT date_bin(interval '1 day', time) AS time, (CASE WHEN remote ~ '^149\\.137\\.(12[89]|1[3-9][0-9]|2[0-5][0-9])\\.' OR remote ~ '^104\\.153\\.23[2-9]\\.' THEN 'B2' WHEN remote IN ('172.64.66.1','172.64.190.1') THEN 'R2' END) || CASE WHEN g.d = 'up' THEN ' upload' ELSE ' download' END AS series, sum(CASE WHEN g.d = 'up' THEN up ELSE down END) AS value FROM flows CROSS JOIN (VALUES ('up'), ('down')) AS g(d) WHERE $__timeFilter(time) AND dir IN ('out','in') AND device <> 'selftest' AND (CASE WHEN remote ~ '^149\\.137\\.(12[89]|1[3-9][0-9]|2[0-5][0-9])\\.' OR remote ~ '^104\\.153\\.23[2-9]\\.' THEN 'B2' WHEN remote IN ('172.64.66.1','172.64.190.1') THEN 'R2' END) IS NOT NULL GROUP BY 1, 2 ORDER BY 1",
+          "format": "table"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "prepareTimeSeries",
+          "options": {
+            "format": "multi"
+          }
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "showLegend": true,
+          "calcs": [
+            "mean",
+            "max"
+          ],
+          "sortBy": "Mean",
+          "sortDesc": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 80,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none"
+            },
+            "drawStyle": "bars"
+          },
+          "displayName": "${__field.labels.series}"
+        },
+        "overrides": []
+      },
+      "id": 38,
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb3-network"
+      }
+    },
+    {
       "id": 16,
       "type": "row",
       "title": "One device: $device",
@@ -1631,7 +2049,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 67
+        "y": 91
       },
       "panels": []
     },
@@ -1643,7 +2061,7 @@
         "h": 9,
         "w": 10,
         "x": 0,
-        "y": 68
+        "y": 92
       },
       "targets": [
         {
@@ -1712,7 +2130,7 @@
         "h": 9,
         "w": 14,
         "x": 10,
-        "y": 68
+        "y": 92
       },
       "targets": [
         {
