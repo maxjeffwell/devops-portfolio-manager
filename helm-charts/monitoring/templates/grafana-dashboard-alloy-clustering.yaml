@@ -1,0 +1,16 @@
+{{- if index .Values "kube-prometheus-stack" "grafana" "enabled" }}
+# Alloy Clustering: membership, split detection, targets per member and scrape
+# component, gossip transport. Covers both Alloy clusters: the DaemonSet
+# (job monitoring/alloy, includes the VPS) and the alloy-scrapers Deployment
+# (job alloy-scrapers). Added 2026-12-09. Source JSON: ../dashboards/alloy-clustering.json
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboard-alloy-clustering
+  namespace: {{ .Release.Namespace }}
+  labels:
+    grafana_dashboard: "1"
+data:
+  alloy-clustering.json: |-
+{{ .Files.Get "dashboards/alloy-clustering.json" | indent 4 }}
+{{- end }}

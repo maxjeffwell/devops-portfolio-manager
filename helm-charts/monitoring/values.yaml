@@ -2169,6 +2169,16 @@ alloy-scrapers:
         memory: 64Mi
       limits:
         memory: 128Mi
+  # Alloy's own metrics (cluster_*, targets per scrape component) for the Alloy
+  # Clustering dashboard; job="alloy-scrapers". Same node label as the DaemonSet's
+  # PodMonitor (templates/alloy-podmonitor.yaml, job="monitoring/alloy").
+  serviceMonitor:
+    enabled: true
+    interval: 30s
+    relabelings:
+      - action: replace
+        sourceLabels: [__meta_kubernetes_pod_node_name]
+        targetLabel: node
   controller:
     type: deployment
     replicas: 2
