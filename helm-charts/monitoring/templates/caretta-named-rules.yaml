@@ -31,9 +31,29 @@ spec:
             {{- $cOnly := printf "%s{client_namespace=~\"%s\",server_namespace!~\"%s\"}" $raw $hostNs $hostNs }}
             {{- $sOnly := printf "%s{client_namespace!~\"%s\",server_namespace=~\"%s\"}" $raw $hostNs $hostNs }}
             {{- $none := printf "%s{client_namespace!~\"%s\",server_namespace!~\"%s\"}" $raw $hostNs $hostNs }}
-            {{- $p1 := include "monitoring.carettaSide" (dict "side" "server" "expr" (include "monitoring.carettaSide" (dict "side" "client" "expr" $both "naming" $naming)) "naming" $naming) }}
-            {{- $p2 := include "monitoring.carettaSide" (dict "side" "client" "expr" $cOnly "naming" $naming) }}
+            {{- /* 2026-12-10: internet clients (public IPv4 in the external namespace, not in
+                 the address map) are merged into ONE client "internet" per server and port.
+                 Every visitor IP was its own series (6,347 of 12,716 on 12/10, all Traefik
+                 clients) and the count grew ~3,300/day. Raw per-IP series stay in Mimir.
+                 Safe to sum: Caretta keeps a link's counter until its agent restarts, so
+                 the sum only resets when the raw counters do. */}}
+            {{- $privRe := "10\\..*|192\\.168\\..*|172\\.(1[6-9]|2[0-9]|3[01])\\..*|100\\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\\..*|127\\..*|169\\.254\\..*|0\\.0\\.0\\.0" }}
+            {{- $mapped := list }}
+            {{- range $addr, $host := $naming.addresses }}{{- if regexMatch "^[0-9.]+$" $addr }}{{- $mapped = append $mapped (replace "." "\\." $addr) }}{{- end }}{{- end }}
+            {{- $exclRe := printf "%s|%s" $privRe (join "|" $mapped) }}
+            {{- $pubSel := printf "client_namespace=\"external\",client_name=~`[0-9]+\\.[0-9]+\\.[0-9]+\\.[0-9]+`,client_name!~`%s`" $exclRe }}
+            {{- $pub := printf "%s{%s}" $raw $pubSel }}
+            {{- $pubH := printf "%s{%s,server_namespace=~\"%s\"}" $raw $pubSel $hostNs }}
+            {{- $pubW := printf "%s{%s,server_namespace!~\"%s\"}" $raw $pubSel $hostNs }}
+            {{- $inetIn := printf "(%s) or %s" (include "monitoring.carettaSide" (dict "side" "server" "expr" $pubH "naming" $naming)) $pubW }}
+            {{- $inet := printf "sum without (client_addr, client_id, client_name, client_namespace, client_kind, link_id) (%s)" $inetIn }}
+            {{- range $l := list "client_name" "client_namespace" "client_kind" "client_id" "client_addr" }}
+            {{- $inet = printf "label_replace(%s, \"%s\", \"internet\", \"\", \"\")" $inet $l }}
+            {{- end }}
+            {{- $inet = printf "label_join(%s, \"link_id\", \":\", \"client_id\", \"server_id\", \"server_port\")" $inet }}
+            {{- $p1 := include "monitoring.carettaSide" (dict "side" "server" "expr" (include "monitoring.carettaSide" (dict "side" "client" "expr" (printf "(%s unless %s)" $both $pub) "naming" $naming)) "naming" $naming) }}
+            {{- $p2 := include "monitoring.carettaSide" (dict "side" "client" "expr" (printf "(%s unless %s)" $cOnly $pub) "naming" $naming) }}
             {{- $p3 := include "monitoring.carettaSide" (dict "side" "server" "expr" $sOnly "naming" $naming) }}
-            {{- $u := printf "((%s) or (%s) or (%s) or %s)" $p1 $p2 $p3 $none }}
+            {{- $u := printf "((%s) or (%s) or (%s) or %s or (%s))" $p1 $p2 $p3 $none $inet }}
             {{ include "monitoring.carettaPorts" (dict "expr" $u "naming" $naming) }}
 {{- end }}

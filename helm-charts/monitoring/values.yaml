@@ -2067,6 +2067,24 @@ caretta:
       "100.64.0.1": ipad
       "tablo-lite.home.arpa.": tablo
       "192.168.50.60": pg-ha-vip
+      # 2026-12-10: pod-network addresses of each node (spec.podCIDR 10.42.N.0/24):
+      # .0 = flannel.1 (VXLAN tunnel), .1 = cni0 (pod bridge gateway). Traffic a node
+      # sends into the pod network (kubelet probes, API server to webhooks/aggregated
+      # APIs such as kubescape storage) shows these as the client.
+      "10.42.0.0": neonmarmoset
+      "10.42.0.1": neonmarmoset
+      "10.42.1.0": marmoset
+      "10.42.1.1": marmoset
+      "10.42.2.0": m920s
+      "10.42.2.1": m920s
+      "10.42.3.0": debian-marmoset
+      "10.42.3.1": debian-marmoset
+      "10.42.4.0": elitedesk
+      "10.42.4.1": elitedesk
+      "10.42.5.0": m720q
+      "10.42.5.1": m720q
+      "10.42.6.0": vmi3610371
+      "10.42.6.1": vmi3610371
     # host name -> graph namespace + kind. `node` merges with Caretta's own
     # node rows; `lan` keeps kind=external so workload-only panels still skip it.
     groups:
