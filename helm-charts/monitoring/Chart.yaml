@@ -29,6 +29,14 @@ dependencies:
     version: 1.13.0
     repository: https://grafana.github.io/helm-charts
     condition: alloy.enabled
+  # 2026-12-09: second instance of the same chart: a 2-replica clustered Deployment
+  # for cluster-wide LAN scrapes that must run once (not once per node) and never
+  # on the VPS. See values `alloy-scrapers` and templates/alloy-scrapers-config.yaml.
+  - name: alloy
+    alias: alloy-scrapers
+    version: 1.13.0
+    repository: https://grafana.github.io/helm-charts
+    condition: alloy-scrapers.enabled
   - name: mimir-distributed
     version: 6.0.5
     repository: https://grafana.github.io/helm-charts

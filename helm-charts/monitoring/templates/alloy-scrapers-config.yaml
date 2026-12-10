@@ -1,0 +1,33 @@
+{{- if index .Values "alloy-scrapers" "enabled" }}
+# Config for the clustered alloy-scrapers Deployment (values `alloy-scrapers`).
+# Every prometheus.scrape here MUST have `clustering { enabled = true }`, or both
+# replicas scrape it and Mimir gets every sample twice.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: alloy-scrapers-config
+  namespace: {{ .Release.Namespace }}
+data:
+  config.alloy: |
+    prometheus.remote_write "mimir" {
+      endpoint {
+        url = "http://mimir-monolithic.monitoring.svc.cluster.local:8080/api/v1/push"
+      }
+    }
+
+    // --- BE88U router node_exporter (Entware, LAN-only) ---
+    // Moved here from the DaemonSet 2026-12-09, where 6 home-side pods scraped it
+    // (6x samples). The router has no return route for 10.0.0.0/24 and TCP over
+    // Tailscale to it is broken by VPN Director policy routing, so it is only
+    // reachable from home nodes (this Deployment never runs on the VPS).
+    prometheus.scrape "router_node" {
+      targets         = [{ "__address__" = "192.168.50.1:9100", "instance" = "be88u" }]
+      forward_to      = [prometheus.remote_write.mimir.receiver]
+      scrape_interval = "30s"
+      job_name        = "router-node"
+
+      clustering {
+        enabled = true
+      }
+    }
+{{- end }}

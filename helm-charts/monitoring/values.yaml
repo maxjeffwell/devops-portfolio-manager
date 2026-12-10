@@ -2112,3 +2112,88 @@ caretta:
       "27017": mongodb
       "41641": tailscale
       "51820": wireguard
+
+# --- Alloy scrapers (2026-12-09) ---
+# A clustered 2-replica Deployment of the same alloy chart for scrapes that must
+# run ONCE in the cluster and only from home nodes (LAN-only targets such as the
+# BE88U node_exporter). Clustering gives each target to one replica and moves it
+# to the other if that one stops. The DaemonSet cannot do this: its cluster
+# includes the VPS, which cannot reach the LAN. Unprivileged, no API token.
+# Config: templates/alloy-scrapers-config.yaml.
+alloy-scrapers:
+  enabled: true
+  fullnameOverride: alloy-scrapers
+  image:
+    tag: v1.22.0
+  crds:
+    create: false
+  rbac:
+    create: false
+  serviceAccount:
+    create: true
+    automountServiceAccountToken: false
+  global:
+    podSecurityContext:
+      runAsNonRoot: true
+      runAsUser: 473
+      runAsGroup: 473
+      fsGroup: 473
+      seccompProfile:
+        type: RuntimeDefault
+  alloy:
+    clustering:
+      enabled: true
+    enableReporting: false
+    configMap:
+      create: false
+      name: alloy-scrapers-config
+      key: config.alloy
+    securityContext:
+      allowPrivilegeEscalation: false
+      readOnlyRootFilesystem: true
+      capabilities:
+        drop: ["ALL"]
+    mounts:
+      extra:
+        - name: tmp
+          mountPath: /tmp
+    resources:
+      requests: {cpu: 20m, memory: 96Mi}
+      limits: {memory: 256Mi}
+  # Same sidecar sizing as the DaemonSet (its 50Mi default limit ran at 96%), and the
+  # monitoring-quota rejects any container without limits.memory.
+  configReloader:
+    resources:
+      requests:
+        cpu: 10m
+        memory: 64Mi
+      limits:
+        memory: 128Mi
+  controller:
+    type: deployment
+    replicas: 2
+    podDisruptionBudget:
+      enabled: true
+      minAvailable: 1
+    volumes:
+      extra:
+        - name: tmp
+          emptyDir: {}
+    affinity:
+      nodeAffinity:
+        # LAN targets: never the VPS (its PreferNoSchedule taint alone is not enough).
+        requiredDuringSchedulingIgnoredDuringExecution:
+          nodeSelectorTerms:
+            - matchExpressions:
+                - key: role
+                  operator: NotIn
+                  values: ["edge"]
+      podAntiAffinity:
+        preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 100
+            podAffinityTerm:
+              topologyKey: kubernetes.io/hostname
+              labelSelector:
+                matchLabels:
+                  app.kubernetes.io/instance: prometheus
+                  app.kubernetes.io/name: alloy-scrapers
