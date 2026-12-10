@@ -125,7 +125,7 @@ spec:
           labels: {severity: warning}
           annotations:
             summary: pg-ha off-site mirror to B2 older than 3 h
-            description: No successful hourly mirror of pg-ha-backups to B2 garage-offsite. Check `journalctl -u pg-ha-offsite` on the current primary; a run refused by the empty-source guard or stopped by --max-delete 400 also lands here.
+            description: No successful hourly mirror of pg-ha-backups to B2 garage-offsite. Check `journalctl -u pg-ha-offsite` on the current primary; a run refused by the empty-source guard or stopped by --max-delete 1500 also lands here.
         - alert: PgHaDumpStale
           # pg-ha-dump.timer (04:00, primary only): pg_dumpall --globals-only + pg_dump -Fc per DB,
           # independent of barman/Garage. Two targets, one series each, max() across hosts for failovers.
