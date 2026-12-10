@@ -339,6 +339,14 @@ data:
       scrape_interval = "30s"
       job_name        = "garage"
       metrics_path    = "/metrics"
+
+      // 2026-12-09: without this every DaemonSet pod scraped all 10 targets (7x the
+      // samples in Mimir: 140 per target per 10 min instead of 20). Clustering
+      // gives each target to exactly one member. Safe because every member,
+      // the VPS included, reaches all 10 (checked per pod before enabling).
+      clustering {
+        enabled = true
+      }
     }
 
     // --- BE88U router node_exporter (Entware, LAN-only) ---
