@@ -20,6 +20,9 @@ spec:
         app.kubernetes.io/component: monolithic
       annotations:
         checksum/config: {{ include (print $.Template.BasePath "/tempo-monolithic-configmap.yaml") . | sha256sum }}
+        # Continuous profiling: the Alloy DaemonSet scrapes /debug/pprof on this port.
+        profiles.grafana.com/scrape: "true"
+        profiles.grafana.com/port: "3200"
         # The volume holds only write-ahead logs (blocks live in the tempo-traces bucket).
         # Tempo removes WAL blocks while Velero walks them, which cancels the volume backup.
         backup.velero.io/backup-volumes-excludes: data

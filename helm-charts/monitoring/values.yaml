@@ -224,6 +224,9 @@ kube-prometheus-stack:
       podMetadata:
         annotations:
           backup.velero.io/backup-volumes-excludes: prometheus-prometheus-kube-prometheus-prometheus-db
+          # Continuous profiling: the Alloy DaemonSet scrapes /debug/pprof on this port.
+          profiles.grafana.com/scrape: "true"
+          profiles.grafana.com/port: "9090"
       # Number of replicas
       replicas: 1
       # Retention period for metrics
@@ -1555,6 +1558,10 @@ alloy:
   controller:
     type: daemonset
     hostPID: true
+    podAnnotations:
+      # Continuous profiling: the Alloy DaemonSet scrapes /debug/pprof on this port.
+      profiles.grafana.com/scrape: "true"
+      profiles.grafana.com/port: "12345"
     priorityClassName: monitoring
     tolerations:
       # marmoset (daily-driver laptop) carries workload=laptop:NoSchedule (renamed
@@ -2210,6 +2217,10 @@ alloy-scrapers:
   controller:
     type: deployment
     replicas: 2
+    podAnnotations:
+      # Continuous profiling: the Alloy DaemonSet scrapes /debug/pprof on this port.
+      profiles.grafana.com/scrape: "true"
+      profiles.grafana.com/port: "12345"
     podDisruptionBudget:
       enabled: true
       minAvailable: 1

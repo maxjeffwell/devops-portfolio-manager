@@ -507,6 +507,67 @@ data:
     }
 
 
+    // --- pprof scrape, opt-in by pod annotation (added 2026-12-10) ---
+    // A pod opts in with:
+    //   profiles.grafana.com/scrape: "true"
+    //   profiles.grafana.com/port:   "<port serving /debug/pprof>"
+    // Each Alloy pod scrapes only the opted-in pods on its OWN node (local_pods), so
+    // every target has exactly one scraper without clustering and no profile crosses
+    // the WAN to the VPS. CPU is left to pyroscope.ebpf (all processes already);
+    // this adds what eBPF cannot see: heap allocations, goroutines, mutex and block
+    // contention. service_name = <namespace>/<container> (eBPF uses ebpf/<ns>/<c>).
+    discovery.relabel "local_pods_pprof" {
+      targets = discovery.kubernetes.local_pods.targets
+      rule {
+        source_labels = ["__meta_kubernetes_pod_annotation_profiles_grafana_com_scrape"]
+        regex         = "true"
+        action        = "keep"
+      }
+      rule {
+        source_labels = ["__meta_kubernetes_pod_phase"]
+        regex         = "Pending|Succeeded|Failed|Unknown"
+        action        = "drop"
+      }
+      // Pod discovery yields one target per container port; keep only the port equal
+      // to the annotation (keepequal compares two labels, which RE2 regexes cannot).
+      rule {
+        source_labels = ["__meta_kubernetes_pod_container_port_number"]
+        target_label  = "__meta_kubernetes_pod_annotation_profiles_grafana_com_port"
+        action        = "keepequal"
+      }
+      rule {
+        source_labels = ["__meta_kubernetes_namespace", "__meta_kubernetes_pod_container_name"]
+        separator     = "/"
+        target_label  = "service_name"
+      }
+      rule {
+        source_labels = ["__meta_kubernetes_namespace"]
+        target_label  = "namespace"
+      }
+      rule {
+        source_labels = ["__meta_kubernetes_pod_name"]
+        target_label  = "pod"
+      }
+      rule {
+        source_labels = ["__meta_kubernetes_pod_node_name"]
+        target_label  = "node"
+      }
+    }
+
+    pyroscope.scrape "pprof_annotated" {
+      targets         = discovery.relabel.local_pods_pprof.output
+      forward_to      = [pyroscope.write.endpoint.receiver]
+      scrape_interval = "60s"
+      scrape_timeout  = "30s"
+      profiling_config {
+        profile.process_cpu { enabled = false }
+        profile.memory      { enabled = true }
+        profile.goroutine   { enabled = true }
+        profile.mutex       { enabled = true }
+        profile.block       { enabled = true }
+      }
+    }
+
     // --- Pyroscope Self-Profiling (pprof scrape) ---
     pyroscope.scrape "pyroscope_self" {
       targets = [

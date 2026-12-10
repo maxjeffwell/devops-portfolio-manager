@@ -20,6 +20,9 @@ spec:
         app.kubernetes.io/component: monolithic
       annotations:
         checksum/config: {{ include (print $.Template.BasePath "/mimir-monolithic-configmap.yaml") . | sha256sum }}
+        # Continuous profiling: the Alloy DaemonSet scrapes /debug/pprof on this port.
+        profiles.grafana.com/scrape: "true"
+        profiles.grafana.com/port: "8080"
     spec:
       {{- with .Values.mimirMonolithic.priorityClassName }}
       priorityClassName: {{ . }}
