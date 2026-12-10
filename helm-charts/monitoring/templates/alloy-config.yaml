@@ -587,11 +587,46 @@ data:
     // --- Beyla eBPF Auto-Instrumentation ---
     beyla.ebpf "auto" {
       discovery {
+        // 2026-12-10: redis-ha's own chatter (Sentinel PING/PUBLISH/SENTINEL, exporter
+        // scrapes) was ~80% of all Beyla traces in Tempo. Keep 2% of the traces that
+        // START there; parent-based, so a Redis span inside an already-sampled request
+        // trace is kept. Sampling is traces-only: Beyla's Redis RED metrics still count
+        // every command. These come BEFORE the namespace-wide entry so they match first.
+        instrument {
+          kubernetes {
+            namespace  = "default"
+            pod_labels = { "app.kubernetes.io/instance" = "redis-ha" }
+          }
+          sampler {
+            name = "parentbased_traceidratio"
+            arg  = "0.02"
+          }
+        }
+        instrument {
+          kubernetes {
+            namespace       = "default"
+            deployment_name = "redis-ha-exporter"
+          }
+          sampler {
+            name = "parentbased_traceidratio"
+            arg  = "0.02"
+          }
+        }
         instrument {
           kubernetes {
             namespace = "default"
           }
         }
+      }
+      // 2026-12-10: connect hops into one trace. "headers" = Beyla injects a W3C
+      // traceparent into outgoing plain-HTTP requests of instrumented apps and reads it
+      // on the receiving side (track_request_headers), so e.g. dashboard -> portfolio-api
+      // -> ai-gateway is ONE trace in Tempo. HTTPS to outside APIs is untouched; the
+      // TCP-level mode ("all"/"tcp", traffic-control programs on every node) was
+      // deliberately NOT chosen.
+      ebpf {
+        context_propagation   = "headers"
+        track_request_headers = true
       }
       metrics {
         // "network" adds beyla_network_flow_bytes (L4 flows), which is what
