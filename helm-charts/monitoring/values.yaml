@@ -86,9 +86,11 @@ tempoMonolithic:
       cpu: 100m
       # Sized to measured peak: 14-day peak 1572Mi, p95 1033Mi (2026-09-26),
       # up from a 2-day peak of 1317Mi on 2026-09-07. Limit stays 2Gi.
-      memory: 1664Mi
-    limits:
+      # 2026-12-09: 1664Mi -> 2Gi, limit 2Gi -> 3Gi: 7-day peak 2038Mi was 99.5% of
+      # the old limit (one burst from an OOM kill).
       memory: 2Gi
+    limits:
+      memory: 3Gi
   # WAL + metrics-generator WAL only (about 160 MB in use 2026-11-26); trace
   # blocks live in Garage. Two thin copies on different nodes so losing one
   # node does not stop tracing. volumeClaimTemplates are immutable: changing
@@ -266,13 +268,15 @@ kube-prometheus-stack:
           # 2026-09-30: cpu 200m -> 300m. 7d p95 239m, 30d peak 420m: it ran above
           # its request most of the time, first to be throttled on m720q.
           cpu: 300m
-          memory: 3584Mi
+          # 2026-12-09: 3584Mi -> 5Gi: 7-day peak 4951Mi ran 1.4Gi above the request
+          # (first in line for eviction on m720q) and at 97% of the 5Gi limit.
+          memory: 5Gi
         limits:
           # 2026-09-30: cpu limit 1000m -> 2000m. Only ever reached during WAL
           # replay after a restart (49 s at the old limit, ~21% of CFS periods
           # throttled) and head compaction; a limit reserves nothing at idle.
           cpu: 2000m
-          memory: 5Gi
+          memory: 6Gi
       # Config-reloader sidecar and init container resources (required by monitoring-quota)
       containers:
         - name: config-reloader
@@ -1693,7 +1697,8 @@ mimirMonolithic:
   resources:
     requests:
       cpu: 200m
-      memory: 2Gi
+      # 2026-12-09: 2Gi -> 3Gi: 7-day peak 3108Mi ran 1Gi above the request.
+      memory: 3Gi
     limits:
       # 2026-10-21: 3Gi -> 4Gi. 7-day peak 2.6Gi was 87% of the old limit
       # (p95 1.75Gi, so the 2Gi request stands).
