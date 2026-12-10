@@ -1,0 +1,68 @@
+{{- if .Values.alloy.enabled }}
+# Alloy clustering alerts (2026-12-09). Two Alloy clusters: the DaemonSet
+# (job monitoring/alloy, 7 members incl. the VPS) and the alloy-scrapers
+# Deployment (job alloy-scrapers). In a split cluster every part hashes the
+# targets over its own smaller member list, so clustered scrapes (garage,
+# router_node, kubernetes_events) run more than once, or a part that cannot
+# reach a target owns it. Dashboard: /d/alloy-clustering.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: alloy-cluster-alerts
+  namespace: {{ .Release.Namespace }}
+  labels:
+    release: prometheus        # matches kube-prometheus-stack ruleSelector (matchLabels.release)
+    app.kubernetes.io/part-of: kube-prometheus-stack
+spec:
+  groups:
+    - name: alloy-clustering
+      rules:
+        # A member whose participant count differs from the number of members
+        # Prometheus scrapes for that job. Simultaneous starts split a cluster
+        # for up to 60 s (first --cluster.rejoin-interval), and a rolling
+        # restart leaves a departed peer visible for seconds, so 5 min only
+        # catches a split that did not heal on its own.
+        - alert: AlloyClusterSplitBrain
+          expr: |
+            sum by (job, node) (cluster_node_peers{state="participant"})
+              != on (job) group_left ()
+            count by (job) (cluster_node_info)
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Alloy cluster {{ "{{" }} $labels.job {{ "}}" }} is split: {{ "{{" }} $labels.node {{ "}}" }} sees {{ "{{" }} $value {{ "}}" }} participants"
+            description: >-
+              The member on {{ "{{" }} $labels.node {{ "}}" }} sees {{ "{{" }} $value {{ "}}" }} participants,
+              which is not the number of {{ "{{" }} $labels.job {{ "}}" }} members Prometheus scrapes.
+              Either the cluster has split (clustered targets are scraped more than once, or
+              by a member that cannot reach them) or Prometheus is not scraping one member.
+              Check /d/alloy-clustering ("Participants seen by each member"). A split that
+              outlives the 60 s rejoin usually means members cannot reach each other on
+              :12345; restarting the odd member makes it rejoin.
+        - alert: AlloyClusterNotReady
+          expr: min by (job, node) (cluster_ready_for_traffic) == 0
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Alloy member {{ "{{" }} $labels.node {{ "}}" }} ({{ "{{" }} $labels.job {{ "}}" }}) is not ready for traffic"
+            description: >-
+              cluster_ready_for_traffic has been 0 for 10 min: its clustered components are
+              not processing (waiting for --cluster.wait-for-size). Its share of the targets
+              is not being scraped.
+        - alert: AlloyClusterGossipFailing
+          expr: |
+            sum by (job, node) (
+              rate(cluster_transport_tx_packets_failed_total[5m])
+              + rate(cluster_transport_stream_tx_packets_failed_total[5m])
+            ) > 0
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Alloy member {{ "{{" }} $labels.node {{ "}}" }} ({{ "{{" }} $labels.job {{ "}}" }}) cannot deliver gossip"
+            description: >-
+              {{ "{{" }} $value | printf "%.2f" {{ "}}" }} gossip packets/s failing for 15 min. A peer is
+              unreachable on :12345; if it lasts, the cluster is likely to split.
+{{- end }}
