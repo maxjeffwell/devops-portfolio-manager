@@ -483,6 +483,18 @@ kube-prometheus-stack:
         access: proxy
         url: http://10.0.0.4:3100
         editable: true
+        # 2026-12-10: logs -> traces. Automatic-logging lines ({job="automatic-logging"},
+        # written by otelcol.connector.spanlogs in Alloy) carry tid=<trace id>; this turns
+        # it into a "View trace" link to Tempo. $$ = literal $ (provisioning would
+        # otherwise expand ${...} as an environment variable).
+        jsonData:
+          derivedFields:
+            - name: TraceID
+              matcherType: regex
+              matcherRegex: 'tid=(\w+)'
+              datasourceUid: tempo
+              url: '$${__value.raw}'
+              urlDisplayLabel: View trace
       - name: Mimir
         type: prometheus
         uid: mimir
@@ -507,10 +519,15 @@ kube-prometheus-stack:
         jsonData:
           streamingEnabled:
             search: false
-          tracesToLogs:
+          # 2026-12-10: V2 with an explicit query (the old tracesToLogs had no tags, so
+          # it could not build a stream selector). Opens the automatic-logging line(s)
+          # of this trace; spanlogs writes the trace id as tid=<id>.
+          tracesToLogsV2:
             datasourceUid: loki
-            filterByTraceID: true
-            filterBySpanID: true
+            spanStartTimeShift: '-5m'
+            spanEndTimeShift: '5m'
+            customQuery: true
+            query: '{job="automatic-logging"} |= "tid=$${__trace.traceId}"'
           tracesToMetrics:
             datasourceUid: mimir
           nodeGraph:

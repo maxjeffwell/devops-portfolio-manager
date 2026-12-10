@@ -50,6 +50,14 @@
       stage.static_labels {
         values = { job = "automatic-logging" }
       }
+      // Only `job` may become a Loki label. The receivers also take Faro traces from
+      // public browsers; otelcol.exporter.loki would promote any attribute named in a
+      // loki.resource.labels / loki.attribute.labels hint to a label, so a crafted
+      // trace could otherwise create unbounded label values in Loki. svc/tid/etc.
+      // stay in the line: query with {job="automatic-logging"} | logfmt | svc="...".
+      stage.label_keep {
+        values = ["job"]
+      }
       forward_to = [loki.write.default.receiver]
     }
 
