@@ -7,6 +7,11 @@
 # 🪤 Any request raise in the monitoring namespace must be checked against this quota
 # first: kubectl -n monitoring get resourcequota monitoring-quota
 #
+# 2026-12-09: 32Gi/64Gi -> 40Gi/80Gi. requests.memory had reached 91% (29.1Gi) while
+# Prometheus, Mimir and Tempo used MORE than they requested (7-day peaks 4.95, 3.1 and
+# 2.04Gi vs 3.5, 2 and 1.6Gi requested; Tempo at 99.5% of its 2Gi limit). Their
+# requests were raised to the peaks (+2.9Gi), which puts steady state near 80%.
+#
 # default-quota (default ns) and microservices-quota are still unmanaged live objects.
 ---
 apiVersion: v1
@@ -17,5 +22,5 @@ metadata:
 spec:
   hard:
     requests.cpu: "8"
-    requests.memory: 32Gi
-    limits.memory: 64Gi
+    requests.memory: 40Gi
+    limits.memory: 80Gi
