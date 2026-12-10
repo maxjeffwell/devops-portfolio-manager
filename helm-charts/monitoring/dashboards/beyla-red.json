@@ -23,6 +23,155 @@
   "liveNow": false,
   "panels": [
     {
+      "type": "row",
+      "title": "Home \u2194 VPS traffic (inter-zone, over the WAN tunnel)",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "id": 74,
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "title": "Bytes/s between zones",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "id": 75,
+      "gridPos": {
+        "h": 8,
+        "w": 10,
+        "x": 0,
+        "y": 1
+      },
+      "description": "beyla_network_inter_zone_bytes_total: pod-to-pod bytes whose nodes are in different topology.kubernetes.io/zone (home = 6 LAN nodes, vps = vmi3610371). Internet traffic is never counted (both ends need a zone).",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "Bps",
+          "custom": {
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (src_zone, dst_zone) (rate(beyla_network_inter_zone_bytes_total[$__rate_interval]))",
+          "legendFormat": "{{src_zone}} \u2192 {{dst_zone}}"
+        }
+      ]
+    },
+    {
+      "type": "stat",
+      "title": "Share of measured pod traffic crossing zones",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "id": 76,
+      "gridPos": {
+        "h": 8,
+        "w": 4,
+        "x": 10,
+        "y": 1
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "100 * sum(rate(beyla_network_inter_zone_bytes_total[$__rate_interval])) / sum(rate(beyla_network_flow_bytes_total[$__rate_interval]))"
+        }
+      ]
+    },
+    {
+      "type": "table",
+      "title": "Top workload pairs across zones (last hour)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "id": 77,
+      "gridPos": {
+        "h": 8,
+        "w": 10,
+        "x": 14,
+        "y": 1
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "Bps"
+        },
+        "overrides": []
+      },
+      "options": {
+        "sortBy": [
+          {
+            "displayName": "Value",
+            "desc": true
+          }
+        ]
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "Value": "bytes/s"
+            }
+          }
+        }
+      ],
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "instant": true,
+          "range": false,
+          "format": "table",
+          "expr": "topk(15, sum by (src_zone, k8s_src_namespace, k8s_src_owner_name, dst_zone, k8s_dst_namespace, k8s_dst_owner_name) (rate(beyla_network_inter_zone_bytes_total[1h])))"
+        }
+      ]
+    },
+    {
+      "type": "row",
+      "title": "Services (RED)",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 9
+      },
+      "id": 78,
+      "panels": []
+    },
+    {
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -100,7 +249,7 @@
         "h": 5,
         "w": 13,
         "x": 0,
-        "y": 0
+        "y": 10
       },
       "id": 35,
       "options": {
@@ -254,7 +403,7 @@
         "h": 5,
         "w": 11,
         "x": 13,
-        "y": 0
+        "y": 10
       },
       "id": 56,
       "options": {
@@ -322,7 +471,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 5
+        "y": 15
       },
       "id": 72,
       "panels": [],
@@ -394,7 +543,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 6
+        "y": 16
       },
       "id": 1,
       "options": {
@@ -548,7 +697,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 6
+        "y": 16
       },
       "id": 58,
       "options": {
@@ -656,7 +805,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 6
+        "y": 16
       },
       "id": 59,
       "options": {
@@ -706,7 +855,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 14
+        "y": 24
       },
       "id": 5,
       "panels": [],
@@ -778,7 +927,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 15
+        "y": 25
       },
       "id": 6,
       "options": {
@@ -932,7 +1081,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 15
+        "y": 25
       },
       "id": 8,
       "options": {
@@ -1064,7 +1213,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 15
+        "y": 25
       },
       "id": 73,
       "options": {

@@ -597,7 +597,12 @@ data:
         // "network" adds beyla_network_flow_bytes (L4 flows), which is what
         // Radar's Traffic view needs to draw per-port edges; "application"
         // alone only yields HTTP RED metrics.
-        features = ["application", "network"]
+        // "network_inter_zone" (2026-12-10) adds beyla_network_inter_zone_bytes_total:
+        // bytes between pods whose NODES are in different topology.kubernetes.io/zone.
+        // Zones here: home (6 LAN nodes) and vps (vmi3610371), i.e. traffic over the
+        // WAN tunnel. Beyla counts a flow only when BOTH ends have a zone and they
+        // differ (CrossesZones), so traffic to the internet is never counted.
+        features = ["application", "network", "network_inter_zone"]
       }
       // Hidden attributes on beyla_network_flow_bytes that must be opted into.
       // The list is dictated by Radar's L4 query (internal/traffic/beyla.go):
@@ -638,6 +643,20 @@ data:
             "k8s.dst.namespace",
             "transport",
             "direction",
+            // zone of each end's node (home / vps); at most doubles the series
+            "src.zone",
+            "dst.zone",
+          ]
+        }
+        select {
+          attr    = "beyla_network_inter_zone_bytes"
+          include = [
+            "src.zone",
+            "dst.zone",
+            "k8s.src.owner.name",
+            "k8s.src.namespace",
+            "k8s.dst.owner.name",
+            "k8s.dst.namespace",
           ]
         }
       }

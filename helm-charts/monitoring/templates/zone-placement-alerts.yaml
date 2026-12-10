@@ -1,0 +1,40 @@
+# Zone placement guard (2026-12-10). Nodes carry topology.kubernetes.io/zone
+# (home = the 6 LAN nodes, vps = vmi3610371) so Beyla can measure home<->VPS
+# traffic (beyla_network_inter_zone_bytes_total). k3s's CoreDNS Deployment
+# spreads replicas across zones with a SOFT rule (ScheduleAnyway), which pulls
+# toward the empty vps zone; today the VPS's role=edge:PreferNoSchedule taint
+# outweighs it (TaintToleration weight 3 vs PodTopologySpread 2) and the
+# untainted servers win. k3s rewrites the CoreDNS Deployment on restart, so it
+# cannot be pinned there: this alert catches a replica landing across the WAN.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: zone-placement-alerts
+  namespace: {{ .Release.Namespace }}
+  labels:
+    release: prometheus        # matches kube-prometheus-stack ruleSelector (matchLabels.release)
+    app.kubernetes.io/part-of: kube-prometheus-stack
+spec:
+  groups:
+    - name: zone-placement
+      rules:
+        - alert: CoreDNSReplicaOnVPS
+          expr: |
+            count by (node) (
+              kube_pod_info{namespace="kube-system", pod=~"coredns-.*"}
+              * on (node) group_left ()
+              # the VPS = the node tainted role=edge (KSM exports taints; node
+              # labels need a KSM allowlist the zone label is not on)
+              kube_node_spec_taint{key="role", value="edge"}
+            ) > 0
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "CoreDNS replica running on the VPS ({{`{{ $labels.node }}`}})"
+            description: >-
+              A CoreDNS replica has run on the VPS for 15 minutes, so uncached pod DNS
+              lookups can cross the WAN tunnel. Cause: CoreDNS's soft zone-spread rule
+              (zone label added 2026-12-10 for Beyla inter-zone metrics) beat the VPS's
+              PreferNoSchedule taint. Fix: `kubectl -n kube-system delete pod <that pod>`
+              to reschedule it at home; if it keeps returning, check the servers' taints.
