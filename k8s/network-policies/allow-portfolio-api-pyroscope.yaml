@@ -1,0 +1,28 @@
+# NetworkPolicy default/allow-portfolio-api-pyroscope (2026-12-10). portfolio-api sends
+# CPU + heap profiles with the Pyroscope Node.js SDK (api/src/profiling.cjs in
+# portfolio-orchestration-platform) to Alloy's pyroscope.receive_http on the
+# alloy-receivers pods, port 9999, which forward to Pyroscope. default has a
+# default-deny-all egress policy; portfolio-api lacks the portfolio=true label that
+# allow-portfolio-to-monitoring keys on, so it gets this narrow rule instead.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-portfolio-api-pyroscope
+  namespace: default
+spec:
+  egress:
+  - ports:
+    - port: 9999
+      protocol: TCP
+    to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: monitoring
+      podSelector:
+        matchLabels:
+          app.kubernetes.io/name: alloy-receivers
+  podSelector:
+    matchLabels:
+      app: portfolio-api
+  policyTypes:
+  - Egress
