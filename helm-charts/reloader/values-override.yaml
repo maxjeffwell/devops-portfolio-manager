@@ -1,0 +1,31 @@
+# Stakater Reloader (added 2026-12-10): rolls a Deployment/StatefulSet/DaemonSet when a
+# ConfigMap or Secret it uses changes -- e.g. after External Secrets syncs a rotated
+# Doppler value -- so no manual `kubectl rollout restart` is needed.
+#
+# OPT-IN ONLY (autoReloadAll: false). A workload is touched only if it carries one of:
+#   reloader.stakater.com/auto: "true"          any ConfigMap/Secret it references
+#   secret.reloader.stakater.com/auto: "true"   only its Secrets (keeps ConfigMap hot-reload apps,
+#                                               e.g. Alloy, from being restarted on config edits)
+#   secret.reloader.stakater.com/reload: "a,b"  only the named Secrets
+# on the workload's own metadata (not the pod template).
+reloader:
+  autoReloadAll: false
+  # "annotations": Reloader triggers the rollout by stamping a pod-template annotation.
+  # The default (env-vars) adds an env var to the container, which ArgoCD self-heal can
+  # see as drift and revert. Annotations is the strategy recommended for GitOps.
+  reloadStrategy: annotations
+  ignoreJobs: true
+  ignoreCronJobs: true
+  readOnlyRootFileSystem: true
+  logFormat: json
+  enableHA: false
+  deployment:
+    replicas: 1
+    resources:
+      requests:
+        cpu: 10m
+        memory: 64Mi
+      limits:
+        memory: 192Mi
+  serviceMonitor:
+    enabled: true
