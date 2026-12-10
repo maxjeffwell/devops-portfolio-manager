@@ -339,7 +339,7 @@
             "type": "prometheus",
             "uid": "mimir"
           },
-          "expr": "sum by (client_namespace, client_kind, client_name, server_namespace, server_kind, server_name, server_port) (rate((caretta:links_observed:named{client_namespace=~\"$namespace\", client_kind=~\"$kind\", client_name=~\"$workload\", server_port=~\"$port\", client_kind!~\"$hide_kind\", server_kind!~\"$hide_kind\"} or caretta:links_observed:named{server_namespace=~\"$namespace\", server_kind=~\"$kind\", server_name=~\"$workload\", server_port=~\"$port\", client_kind!~\"$hide_kind\", server_kind!~\"$hide_kind\"})[5m])) > 0"
+          "expr": "sum by (client_namespace, client_kind, client_name, server_namespace, server_kind, server_name, server_port) (rate(caretta:links_observed:named{client_namespace=~\"$namespace\", client_kind=~\"$kind\", client_name=~\"$workload\", server_port=~\"$port\", client_kind!~\"$hide_kind\", server_kind!~\"$hide_kind\"}[5m]) or rate(caretta:links_observed:named{server_namespace=~\"$namespace\", server_kind=~\"$kind\", server_name=~\"$workload\", server_port=~\"$port\", client_kind!~\"$hide_kind\", server_kind!~\"$hide_kind\"}[5m])) > 0"
         }
       ],
       "transformations": [
