@@ -33,6 +33,9 @@ metadata:
   labels:
     app: headplane
   name: headplane
+  annotations:
+    # Stakater Reloader (2026-12-10): roll on Secret changes (External Secrets/Doppler)
+    secret.reloader.stakater.com/auto: "true"
   namespace: headscale
 spec:
   replicas: 1

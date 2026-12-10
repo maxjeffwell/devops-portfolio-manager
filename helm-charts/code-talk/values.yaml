@@ -290,3 +290,8 @@ volumeMounts:
   - name: pg-ha-ca
     mountPath: /etc/pg-ha
     readOnly: true
+
+# Stakater Reloader (2026-12-10): roll these Deployments when a Secret they use changes
+# (e.g. External Secrets syncs a rotated Doppler value). Secrets only, not ConfigMaps.
+deploymentAnnotations:
+  secret.reloader.stakater.com/auto: "true"

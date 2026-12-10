@@ -2,6 +2,9 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: devops-portfolio-api
+  annotations:
+    # Stakater Reloader (2026-12-10): roll on Secret changes (External Secrets/Doppler)
+    secret.reloader.stakater.com/auto: "true"
   namespace: default
   labels:
     app: devops-portfolio-api

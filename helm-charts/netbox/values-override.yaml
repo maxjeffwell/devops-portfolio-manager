@@ -349,3 +349,9 @@ extraDeploy:
           ports:
             - port: 8443
               protocol: TCP
+
+# Stakater Reloader (2026-12-10): roll netbox + netbox-worker when a Secret they use changes
+# (External Secrets/Doppler). The chart only exposes commonAnnotations for Deployment
+# metadata, so this also lands on its other resources, where Reloader ignores it.
+commonAnnotations:
+  secret.reloader.stakater.com/auto: "true"

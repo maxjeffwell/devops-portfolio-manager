@@ -16,6 +16,13 @@ metadata:
     app: {{ include "portfolio-common.name" $ }}-{{ $component }}
     component: {{ $component }}
     {{- include "portfolio-common.labels" $ | nindent 4 }}
+  {{- /* Optional annotations on the Deployment object itself (1.0.4, 2026-12-10), e.g.
+         secret.reloader.stakater.com/auto: "true" so Stakater Reloader rolls the pods
+         when an External Secrets-synced Secret changes. Unset = no annotations block. */}}
+  {{- with $.Values.deploymentAnnotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
 spec:
   {{- /* The HPA-managed component (autoscaling.component, default "server") must not
          carry replicas (the HPA owns it); every other component renders replicaCount.
