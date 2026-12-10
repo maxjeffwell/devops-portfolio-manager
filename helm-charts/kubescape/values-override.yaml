@@ -83,17 +83,14 @@ customScheduling:
                 operator: In
                 values: [high]
 
-# 2026-12-02: the vulnerability scanner (kubevuln) may run on neonmarmoset and prefers it.
-# Why: it is the one heavy periodic job in the cluster (nightly scan at 00:09 local: up to 0.83
-# cores and 2.6 GB) and it had landed on elitedesk, whose first NVMe also carries etcd. neon has
-# 16 idle threads; at night dm/neon had at least 6.8 GB free in the week measured.
-# Guard rails for a GPU node (model serving comes first there):
-#   - memory limit 3000Mi instead of the chart's 5000Mi (GOMEMLIMIT follows at 80 %), so a
-#     runaway scan is stopped instead of pushing a model server into swap;
-#   - no priority class (priority 0), below ai-workload (200): under memory pressure it is the
-#     pod that gets evicted, and it can then start on a server (they stay allowed).
-# Only kubevuln: every other Kubescape component keeps customScheduling (servers only).
-# The toleration is for neon's soft gpu-priority taint, so the preference can win.
+# 2026-12-10: the vulnerability scanner (kubevuln) prefers m720q and runs on the servers only.
+# History: on 2026-12-02 it was moved to neonmarmoset, on the assumption that it was one heavy
+# NIGHTLY job (00:09 scan: up to 0.83 cores, 2.6 GB). It is not: since the 11/27 change-triggered
+# rescans it uses 200-450 CPU-seconds every hour, all day, more than every other pod on neon
+# combined. On neon's laptop CPU (performance profile) that kept bursting into the thermal limit:
+# throttle events went from ~20/h to 2,400-5,200/h (peak 96 C), tracking kubevuln's CPU hour by
+# hour. m720q is the coolest server (avg 46 C, 0 throttles) and not elitedesk, whose first NVMe
+# carries etcd. Guard rails kept: memory limit 3000Mi (GOMEMLIMIT follows at 80 %), priority 0.
 kubevuln:
   resources:
     requests:
@@ -104,10 +101,6 @@ kubevuln:
       cpu: 1500m
       memory: 3000Mi
       ephemeral-storage: 10Gi
-  tolerations:
-    - key: gpu-priority
-      operator: Exists
-      effect: PreferNoSchedule
   affinity:
     nodeAffinity:
       requiredDuringSchedulingIgnoredDuringExecution:
@@ -115,14 +108,14 @@ kubevuln:
           - matchExpressions:
               - key: kubernetes.io/hostname
                 operator: In
-                values: [neonmarmoset, elitedesk, m720q, m920s]
+                values: [elitedesk, m720q, m920s]
       preferredDuringSchedulingIgnoredDuringExecution:
         - weight: 100
           preference:
             matchExpressions:
               - key: kubernetes.io/hostname
                 operator: In
-                values: [neonmarmoset]
+                values: [m720q]
         - weight: 40
           preference:
             matchExpressions:
