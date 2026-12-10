@@ -601,7 +601,10 @@ data:
         // bytes between pods whose NODES are in different topology.kubernetes.io/zone.
         // Zones here: home (6 LAN nodes) and vps (vmi3610371), i.e. traffic over the
         // WAN tunnel. Beyla counts a flow only when BOTH ends have a zone and they
-        // differ (CrossesZones), so traffic to the internet is never counted.
+        // differ, so traffic to the internet is never counted -- in CURRENT OBI.
+        // The Beyla in Alloy v1.22 only checks src != dst, so flows to Service
+        // ClusterIPs (no node -> no zone) show up with one empty zone: always
+        // query with {src_zone!="", dst_zone!=""}.
         features = ["application", "network", "network_inter_zone"]
       }
       // Hidden attributes on beyla_network_flow_bytes that must be opted into.

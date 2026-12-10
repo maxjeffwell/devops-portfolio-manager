@@ -49,7 +49,7 @@
         "x": 0,
         "y": 1
       },
-      "description": "beyla_network_inter_zone_bytes_total: pod-to-pod bytes whose nodes are in different topology.kubernetes.io/zone (home = 6 LAN nodes, vps = vmi3610371). Internet traffic is never counted (both ends need a zone).",
+      "description": "beyla_network_inter_zone_bytes_total: pod-to-pod bytes whose nodes are in different topology.kubernetes.io/zone (home = 6 LAN nodes, vps = vmi3610371). Internet traffic is never counted (both ends need a zone). Alloy's Beyla (v1.22) also counts flows to Service ClusterIPs (no node, so no zone) as inter-zone; the queries keep only flows with a zone on BOTH ends.",
       "fieldConfig": {
         "defaults": {
           "unit": "Bps",
@@ -66,7 +66,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum by (src_zone, dst_zone) (rate(beyla_network_inter_zone_bytes_total[$__rate_interval]))",
+          "expr": "sum by (src_zone, dst_zone) (rate(beyla_network_inter_zone_bytes_total{src_zone!=\"\", dst_zone!=\"\"}[$__rate_interval]))",
           "legendFormat": "{{src_zone}} \u2192 {{dst_zone}}"
         }
       ]
@@ -99,7 +99,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "100 * sum(rate(beyla_network_inter_zone_bytes_total[$__rate_interval])) / sum(rate(beyla_network_flow_bytes_total[$__rate_interval]))"
+          "expr": "100 * sum(rate(beyla_network_inter_zone_bytes_total{src_zone!=\"\", dst_zone!=\"\"}[$__rate_interval])) / sum(rate(beyla_network_flow_bytes_total[$__rate_interval]))"
         }
       ]
     },
@@ -154,7 +154,7 @@
           "instant": true,
           "range": false,
           "format": "table",
-          "expr": "topk(15, sum by (src_zone, k8s_src_namespace, k8s_src_owner_name, dst_zone, k8s_dst_namespace, k8s_dst_owner_name) (rate(beyla_network_inter_zone_bytes_total[1h])))"
+          "expr": "topk(15, sum by (src_zone, k8s_src_namespace, k8s_src_owner_name, dst_zone, k8s_dst_namespace, k8s_dst_owner_name) (rate(beyla_network_inter_zone_bytes_total{src_zone!=\"\", dst_zone!=\"\"}[1h])))"
         }
       ]
     },
