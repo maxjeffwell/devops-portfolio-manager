@@ -1,0 +1,27 @@
+# 2026-12-15: replaces allow-redis-external, which let EVERY pod in `default` open
+# 0.0.0.0/0:6379 and :27580 (any Redis on the internet = an easy exfiltration path).
+# Measured that day (conntrack on all nodes): no pod talks to an external Redis; the
+# only 6379 destinations from `default` are the redis-ha data pods (directly or via
+# Service `redis`) and LiteLLM's own Valkey. Policies are evaluated after Service
+# DNAT, so pod selectors cover both. A new Redis client elsewhere needs its own rule.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-redis-in-cluster
+  namespace: default
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/instance: redis-ha
+              apps.kubeblocks.io/component-name: redis
+        - podSelector:
+            matchLabels:
+              app: litellm-valkey
+      ports:
+        - port: 6379
+          protocol: TCP
