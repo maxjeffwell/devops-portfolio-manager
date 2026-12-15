@@ -187,8 +187,8 @@ env:
     - name: REDIS_PASSWORD
       valueFrom:
         secretKeyRef:
-          name: redis-secrets
-          key: redis-password
+          name: bookmarked-secret
+          key: REDIS_PASSWORD
     # Cloudflare Cache Configuration
     - name: CLOUDFLARE_API_TOKEN
       valueFrom:
