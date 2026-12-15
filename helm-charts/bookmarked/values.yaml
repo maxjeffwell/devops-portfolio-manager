@@ -182,6 +182,8 @@ env:
       value: "redis"
     - name: REDIS_PORT
       value: "6379"
+    - name: REDIS_USER
+      value: "bookmarked"
     - name: REDIS_PASSWORD
       valueFrom:
         secretKeyRef:
