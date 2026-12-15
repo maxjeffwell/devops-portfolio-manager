@@ -190,7 +190,8 @@ ingress:
   className: traefik
   annotations:
     cert-manager.io/cluster-issuer: letsencrypt-prod-dns
-    traefik.ingress.kubernetes.io/router.middlewares: kube-system-crowdsec-bouncer@kubernetescrd
+    # 2026-12-15: closed to the internet, same allowlist as jellyfin (home address + tailnet via the pod range).
+    traefik.ingress.kubernetes.io/router.middlewares: kube-system-home-and-tailnet-only@kubernetescrd,kube-system-crowdsec-bouncer@kubernetescrd
   hosts:
     - host: netbox.el-jefe.me
       paths:
