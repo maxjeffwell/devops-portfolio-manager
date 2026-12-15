@@ -17,11 +17,11 @@ strategy:
 image:
   server:
     repository: maxjeffwell/bookmarks-react-hooks-server
-    tag: 20261121-015520-7905e62
+    tag: 20261215-202944-b187684
     pullPolicy: Always
   client:
     repository: maxjeffwell/bookmarks-react-hooks-client
-    tag: 20261121-015520-7905e62
+    tag: 20261215-202944-b187684
     pullPolicy: Always
 
 imagePullSecrets: []
