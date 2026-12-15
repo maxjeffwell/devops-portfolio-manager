@@ -350,6 +350,156 @@ extraDeploy:
           ports:
             - port: 8443
               protocol: TCP
+  # 2026-12-15: NetBox's own Valkey. NetBox trusts its task queue completely (RQ jobs are
+  # pickles the worker executes), so only NetBox pods may reach it; nothing else shares it.
+  # No persistence on purpose: queue + cache only, NetBox re-creates its system jobs at start.
+  - apiVersion: external-secrets.io/v1
+    kind: ExternalSecret
+    metadata:
+      name: netbox-valkey
+      namespace: netbox
+    spec:
+      refreshInterval: 24h
+      secretStoreRef:
+        name: doppler-secret-store
+        kind: ClusterSecretStore
+      target:
+        name: netbox-valkey
+        creationPolicy: Owner
+      data:
+        - secretKey: password
+          remoteRef: {key: NETBOX_VALKEY_PASSWORD}
+  - apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: netbox-valkey
+      namespace: netbox
+      labels:
+        app.kubernetes.io/name: netbox-valkey
+      annotations:
+        secret.reloader.stakater.com/auto: "true"
+    spec:
+      replicas: 1
+      strategy:
+        type: Recreate
+      selector:
+        matchLabels:
+          app.kubernetes.io/name: netbox-valkey
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: netbox-valkey
+        spec:
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 999
+            runAsGroup: 999
+            fsGroup: 999
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: valkey
+              image: docker.io/valkey/valkey:8.1.13-alpine@sha256:bed06242130285d540e3ab29a3a4128b72a05aeef0753d89320d5c1bd9a3998f
+              # The password goes into a config file via the shell builtin printf, never into argv.
+              command:
+                - sh
+                - -c
+                - |
+                  umask 077
+                  printf 'requirepass %s\n' "$VALKEY_PASSWORD" > /tmp/valkey.conf
+                  cat >> /tmp/valkey.conf <<'EOF'
+                  port 6379
+                  dir /data
+                  save ""
+                  appendonly no
+                  maxmemory 256mb
+                  maxmemory-policy volatile-lru
+                  protected-mode yes
+                  rename-command CONFIG ""
+                  rename-command DEBUG ""
+                  rename-command MODULE ""
+                  rename-command SLAVEOF ""
+                  rename-command REPLICAOF ""
+                  rename-command SYNC ""
+                  rename-command PSYNC ""
+                  EOF
+                  exec valkey-server /tmp/valkey.conf
+              env:
+                - name: VALKEY_PASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: netbox-valkey
+                      key: password
+              ports:
+                - name: valkey
+                  containerPort: 6379
+              readinessProbe:
+                exec:
+                  command: ["sh", "-c", 'REDISCLI_AUTH="$VALKEY_PASSWORD" valkey-cli --no-auth-warning ping | grep -q PONG']
+                periodSeconds: 10
+              livenessProbe:
+                exec:
+                  command: ["sh", "-c", 'REDISCLI_AUTH="$VALKEY_PASSWORD" valkey-cli --no-auth-warning ping | grep -q PONG']
+                initialDelaySeconds: 15
+                periodSeconds: 20
+              resources:
+                requests:
+                  cpu: 20m
+                  memory: 64Mi
+                limits:
+                  memory: 384Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - name: data
+                  mountPath: /data
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: data
+              emptyDir: {}
+            - name: tmp
+              emptyDir:
+                medium: Memory
+                sizeLimit: 1Mi
+  - apiVersion: v1
+    kind: Service
+    metadata:
+      name: netbox-valkey
+      namespace: netbox
+    spec:
+      selector:
+        app.kubernetes.io/name: netbox-valkey
+      ports:
+        - name: valkey
+          port: 6379
+          targetPort: 6379
+  # Only NetBox's web + worker pods may connect. The namespace default-deny above also applies
+  # to this pod, and it needs no egress at all.
+  - apiVersion: networking.k8s.io/v1
+    kind: NetworkPolicy
+    metadata:
+      name: netbox-valkey
+      namespace: netbox
+    spec:
+      podSelector:
+        matchLabels:
+          app.kubernetes.io/name: netbox-valkey
+      policyTypes:
+        - Ingress
+      ingress:
+        - from:
+            - podSelector:
+                matchLabels:
+                  app.kubernetes.io/name: netbox
+                  app.kubernetes.io/instance: netbox
+          ports:
+            - port: 6379
+              protocol: TCP
 
 # Stakater Reloader (2026-12-10): roll netbox + netbox-worker when a Secret they use changes
 # (External Secrets/Doppler). The chart only exposes commonAnnotations for Deployment
