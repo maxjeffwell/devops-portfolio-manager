@@ -279,6 +279,17 @@ data:
       stage.label_drop {
         values = ["reason", "kind"]
       }
+      // The line carries the event's lastTimestamp. Some reporters repeat an
+      // event without advancing it (KubeBlocks kbagent roleProbe, 2026-12-16),
+      // so the repeats arrive hours old and Loki rejects them as
+      // too_far_behind (more than 1 h behind the stream's newest line), which
+      // fires the discard alert. Drop them here instead, after the Warning
+      // counter above so alerting still sees them; 55m leaves a margin.
+      // Counted in loki_process_dropped_lines_total{reason="k8s_event_stale_timestamp"}.
+      stage.drop {
+        older_than          = "55m"
+        drop_counter_reason = "k8s_event_stale_timestamp"
+      }
       forward_to = [loki.write.default.receiver]
     }
 
