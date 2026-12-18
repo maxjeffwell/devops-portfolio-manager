@@ -21,7 +21,8 @@ spec:
     module: [synology_nas]
     auth: [synology_v3]
   staticConfigs:
-    - targets: ["10.0.0.5"]
+    # 2026-12-18: bond0 LAN address, was the wg0 mesh address 10.0.0.5.
+    - targets: ["192.168.50.109"]
       labels: {role: nas}
   relabelings:
     - sourceLabels: [__address__]

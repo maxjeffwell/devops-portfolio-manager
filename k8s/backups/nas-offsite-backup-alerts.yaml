@@ -29,7 +29,9 @@ spec:
   scrapeTimeout: 20s
   staticConfigs:
     - targets:
-        - 10.0.0.4:12345
+        # 2026-12-18: LAN address, was the wg0 mesh address 10.0.0.4 (the instance label
+        # changes with it; rules here select on job and host, not instance).
+        - 192.168.50.149:12345
       # No `host` label here: the metric files carry their own host label.
       labels:
         source: asustor-alloy

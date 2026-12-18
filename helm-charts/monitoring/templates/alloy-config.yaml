@@ -124,7 +124,9 @@ data:
     // Push logs to Loki on ASUSTOR (centralized log aggregation over WireGuard)
     loki.write "default" {
       endpoint {
-        url = "http://10.0.0.4:3100/loki/api/v1/push"
+        // 2026-12-18: ASUSTOR LAN address, was the wg0 mesh address 10.0.0.4. Home nodes go
+        // direct; the VPS still reaches it through its wg0 tunnel (checked from a pod there).
+        url = "http://192.168.50.149:3100/loki/api/v1/push"
       }
     }
 
@@ -350,11 +352,14 @@ data:
         { "__address__" = "garage-0.garage-headless.monitoring.svc.cluster.local:3923", "instance" = "garage-0" },
         { "__address__" = "garage-1.garage-headless.monitoring.svc.cluster.local:3923", "instance" = "garage-1" },
         { "__address__" = "garage-2.garage-headless.monitoring.svc.cluster.local:3923", "instance" = "garage-2" },
-        { "__address__" = "10.0.0.4:3903", "instance" = "asustor" },
+        // 2026-12-18: no wg0 mesh addresses any more. The two NAS units are on LAN addresses
+        // (reachable from every member, the VPS included). debian-marmoset and elitedesk use
+        // tailnet addresses like the other nodes: the VPS member cannot reach their LAN ones.
+        { "__address__" = "192.168.50.149:3903", "instance" = "asustor" },
         { "__address__" = "100.64.0.11:3903", "instance" = "m720q" },
-        { "__address__" = "10.0.0.9:3903", "instance" = "debian-marmoset" },
-        { "__address__" = "10.0.0.10:3903", "instance" = "elitedesk" },
-        { "__address__" = "10.0.0.5:3903", "instance" = "synology" },
+        { "__address__" = "100.64.0.12:3903", "instance" = "debian-marmoset" },
+        { "__address__" = "100.64.0.8:3903", "instance" = "elitedesk" },
+        { "__address__" = "192.168.50.109:3903", "instance" = "synology" },
         // m920s native member: admin on :3913 (k8s gateway pod holds :3903 there).
         { "__address__" = "100.64.0.2:3913", "instance" = "m920s" },
         // 2026-09-30: neonmarmoset rebuilt as a storage node (zone laptop, layout v34).

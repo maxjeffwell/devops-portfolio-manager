@@ -6,7 +6,9 @@
 
     loki.write "default" {
       endpoint {
-        url = "http://10.0.0.4:3100/loki/api/v1/push"
+        // 2026-12-18: ASUSTOR LAN address, was the wg0 mesh address 10.0.0.4. Home nodes go
+        // direct; the VPS still reaches it through its wg0 tunnel (checked from a pod there).
+        url = "http://192.168.50.149:3100/loki/api/v1/push"
       }
     }
 

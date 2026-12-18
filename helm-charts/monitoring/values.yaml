@@ -481,7 +481,8 @@ kube-prometheus-stack:
         type: loki
         uid: loki
         access: proxy
-        url: http://10.0.0.4:3100
+        # 2026-12-18: ASUSTOR LAN address, was the wg0 mesh address 10.0.0.4.
+        url: http://192.168.50.149:3100
         editable: true
         # 2026-12-10: logs -> traces. Automatic-logging lines ({job="automatic-logging"},
         # written by otelcol.connector.spanlogs in Alloy) carry tid=<trace id>; this turns
@@ -1776,14 +1777,15 @@ mimirMonolithic:
   serviceMonitor:
     enabled: true
 
-# SNMP Exporter - Scrapes SNMP targets (Synology NAS) via WireGuard mesh
+# SNMP Exporter - Scrapes SNMP targets (Synology NAS) on the LAN
 # Sidesteps Garage v2.2.0 /metrics deadlock on Synology; provides richer filesystem visibility
-# External Loki: runs in Docker on the ASUSTOR and is reached over wg0 -- there
+# External Loki: runs in Docker on the ASUSTOR and is reached on its LAN address
+# (192.168.50.149; over wg0 at 10.0.0.4 until 2026-12-18) -- there
 # are no Loki pods in this cluster. Scraped so log loss is visible; before this
 # was added it had silently discarded 4.2% of all log lines (10.5M / 1.96GB).
 lokiExternal:
   enabled: true
-  address: 10.0.0.4:3100
+  address: 192.168.50.149:3100
   scrapeInterval: 30s
   scrapeTimeout: 15s
   # must match Loki's max_global_streams_per_user for the headroom alert
@@ -1794,25 +1796,29 @@ lokiExternal:
 # sync with `garage layout show` and the Alloy "garage" scrape in
 # alloy-config.yaml (which feeds the ASUSTOR Mimir instead).
 # 2026-09-05: layout v29 — m720q added as a 1.5 TB storage node, AX86U removed.
+# 2026-12-18: asustor, synology, debian-marmoset and elitedesk moved from wg0 mesh
+# addresses to LAN addresses. Prometheus runs on a home node, so the LAN is direct. (The
+# Alloy scrape keeps tailnet addresses for the last two: its cluster includes the VPS, which
+# cannot reach those two LAN addresses.)
 garageExternal:
   enabled: true
   scrapeInterval: 30s
   scrapeTimeout: 15s
   nodes:
     - name: asustor
-      address: 10.0.0.4:3903
+      address: 192.168.50.149:3903
       zone: nas
     - name: synology
-      address: 10.0.0.5:3903
+      address: 192.168.50.109:3903
       zone: nas2
     - name: m720q
       address: 100.64.0.11:3903
       zone: m720q
     - name: debian-marmoset
-      address: 10.0.0.9:3903
+      address: 192.168.50.152:3903
       zone: home-k8s
     - name: elitedesk
-      address: 10.0.0.10:3903
+      address: 192.168.50.115:3903
       zone: elitedesk
     # 2026-09-25: native member on m920s (Corsair 120G). Admin on :3913 because
     # the k8s gateway pod (hostNetwork) holds :3903 on the same host.
@@ -1967,7 +1973,9 @@ snmpTargets:
 # SNMP Synology - Scrape target + alerts for the Synology DS423 (boom_boom)
 snmpSynology:
   enabled: true
-  target: "10.0.0.5"
+  # 2026-12-18: bond0 LAN address, was the wg0 mesh address 10.0.0.5 (the instance label
+  # of job snmp-synology changes with it).
+  target: "192.168.50.109"
   host: boom_boom
   module: hrstorage
   scrapeInterval: 60s
