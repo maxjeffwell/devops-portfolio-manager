@@ -1,0 +1,145 @@
+# Scanopy server (network discovery and topology, https://github.com/scanopy/scanopy), 2026-12-18.
+#
+# Only the SERVER runs here. It does no scanning. Scanning is done by daemons, and none is
+# bundled: SCANOPY_INTEGRATED_DAEMON_URL is deliberately unset so nothing scans until a daemon
+# is created on purpose. Read before adding one:
+#   - Scanopy gives every new site a default SNMP credential (community "public") and WALKS SNMP
+#     tables; it has no exclusion list. The TRENDnet switch (192.168.50.200) crash-reboots under
+#     SNMP walks. Remove that credential and firewall the daemon host from the switch FIRST.
+#   - A daemon scans every subnet its host has an interface on unless SCANOPY_INTERFACES is set.
+#   - Every third run is a full 65,535-port scan unless Full Scan Interval is set to 0.
+# Database: Patroni (db/role scanopy), reached on HAProxy's primary port 5000, not PgBouncer 6432.
+# Reachable from home and the tailnet only (same middleware as Vaultwarden); no public DNS record.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: scanopy-data
+  namespace: scanopy
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: mayastor-2-thin
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: scanopy
+  namespace: scanopy
+  labels:
+    app: scanopy
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: scanopy
+  template:
+    metadata:
+      labels:
+        app: scanopy
+    spec:
+      containers:
+        - name: server
+          image: ghcr.io/scanopy/scanopy/server:v0.20.5
+          ports:
+            - name: http
+              containerPort: 60072
+          env:
+            - name: SCANOPY_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: scanopy-secrets
+                  key: SCANOPY_DATABASE_URL
+            - name: SCANOPY_PUBLIC_URL
+              value: "https://scanopy.el-jefe.me"
+            - name: SCANOPY_USE_SECURE_SESSION_COOKIES
+              value: "true"
+            # No calls home: update check (api.github.com) and download gateway off.
+            - name: SCANOPY_DISABLE_UPDATE_CHECK
+              value: "true"
+            - name: SCANOPY_DISABLE_DOWNLOAD_GATEWAY
+              value: "true"
+            # Set to "true" once the owner account exists.
+            - name: SCANOPY_DISABLE_REGISTRATION
+              value: "false"
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: pg-ha-ca
+              mountPath: /etc/pg-ha
+              readOnly: true
+          startupProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 30
+            failureThreshold: 4
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 1Gi
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: scanopy-data
+        - name: pg-ha-ca
+          secret:
+            secretName: pg-ha-ca
+            items:
+              - key: ca.crt
+                path: ca.crt
+            defaultMode: 0444
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: scanopy
+  namespace: scanopy
+spec:
+  selector:
+    app: scanopy
+  ports:
+    - name: http
+      port: 60072
+      targetPort: http
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: scanopy
+  namespace: scanopy
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod-dns
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.middlewares: kube-system-home-and-tailnet-only@kubernetescrd,kube-system-crowdsec-bouncer@kubernetescrd
+    traefik.ingress.kubernetes.io/router.tls: "true"
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts:
+        - scanopy.el-jefe.me
+      secretName: scanopy-tls
+  rules:
+    - host: scanopy.el-jefe.me
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: scanopy
+                port:
+                  number: 60072
