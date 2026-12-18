@@ -83,6 +83,20 @@ spec:
       annotations: {neon-metrics-proxy/config-revision: "2"}   # bump to roll the pod when the config changes
     spec:
       automountServiceAccountToken: false
+      # 2026-12-18: run next to the pageserver. PMM scrapes ~1.4 MB of pageserver metrics through
+      # this proxy; from another node that reply crosses the Tailscale tunnel twice in one burst and
+      # overflowed the proxy node's tailscale0 queue (156 packets dropped on elitedesk, 03:50 UTC).
+      # Preferred, not required: it still schedules if that node is full.
+      affinity:
+        podAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    app.kubernetes.io/instance: neon-cluster
+                    apps.kubeblocks.io/component-name: neon-pageserver
       securityContext: {runAsNonRoot: true, runAsUser: 101, runAsGroup: 101, seccompProfile: {type: RuntimeDefault}}
       containers:
         - name: nginx
@@ -250,6 +264,20 @@ spec:
       annotations: {neon-metrics-proxy/config-revision: "2"}   # bump to roll the pod when the config changes
     spec:
       automountServiceAccountToken: false
+      # 2026-12-18: run next to the pageserver. PMM scrapes ~1.4 MB of pageserver metrics through
+      # this proxy; from another node that reply crosses the Tailscale tunnel twice in one burst and
+      # overflowed the proxy node's tailscale0 queue (156 packets dropped on elitedesk, 03:50 UTC).
+      # Preferred, not required: it still schedules if that node is full.
+      affinity:
+        podAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    app.kubernetes.io/instance: tenantflow-neon
+                    apps.kubeblocks.io/component-name: neon-pageserver
       securityContext: {runAsNonRoot: true, runAsUser: 101, runAsGroup: 101, seccompProfile: {type: RuntimeDefault}}
       containers:
         - name: nginx
