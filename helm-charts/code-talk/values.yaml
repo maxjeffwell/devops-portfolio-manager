@@ -20,11 +20,11 @@ terminationGracePeriodSeconds: 35
 image:
   server:
     repository: maxjeffwell/code-talk-graphql-server
-    tag: 20261121-021115-4dcfd89
+    tag: 20261218-041027-15a04d0
     pullPolicy: Always
   client:
     repository: maxjeffwell/code-talk-graphql-client
-    tag: 20261121-021115-4dcfd89
+    tag: 20261218-041027-15a04d0
     pullPolicy: Always
 service:
   server:
