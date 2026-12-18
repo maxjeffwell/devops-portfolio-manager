@@ -36,12 +36,11 @@ resources:
   limits:
     memory: 128Mi
 
-# Pinned to vmi2951245 (control-plane) for reliable API access. vmi3115606
-# has chronic Tailscale-to-control-plane micro-blips causing ~hourly pod
-# restarts; this Deployment does leader-election (frequent API writes) so it
-# was an unlucky-victim of that issue. Moved 2026-05-25.
+# Pinned to a k3s server for reliable API access: this Deployment does leader-election
+# (frequent API writes). 2026-12-18: was pinned to the control-plane VPS of the time, now
+# retired; m920s is one of the three current servers. This values file is not deployed.
 nodeSelector:
-  kubernetes.io/hostname: vmi2951245
+  kubernetes.io/hostname: m920s
 
 # 2026-08-11: keep the provisioner's root mount out of Velero. This pod mounts
 # the ROOT of the export (192.168.50.149:/mnt/backups) — Velero measured it at

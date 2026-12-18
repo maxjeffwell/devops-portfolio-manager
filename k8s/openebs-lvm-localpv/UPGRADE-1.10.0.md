@@ -15,7 +15,7 @@ only the CSI controller Deployment and node DaemonSet pods restart.
 
 ## Behaviour changes worth knowing (1.9.0)
 - Scheduler now considers **thin-pool free space**, not just VG free (SpaceWeighted).
-  Previously: dm VG free = 0 and vmi3115606 = 1Gi could not take new PVCs regardless of thin-pool headroom.
+  Previously: dm VG free = 0 and the retired worker VPS = 1Gi could not take new PVCs regardless of thin-pool headroom.
 - Thin-pool capacity reclaimed after the last thin LV is deleted.
 - Unmount errors now surface from NodeUnpublishVolume (was silently OK).
 

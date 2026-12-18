@@ -31,7 +31,7 @@ spec:
         # suspend/flap cycles would only fire GoldpingerPeerUnreachable noise.
         # Re-add a workload=laptop toleration only if something there ever
         # needs connectivity monitoring.
-        # Forward-compat: if vmi2951245's PreferNoSchedule is ever upgraded
+        # Forward-compat: if the retired control-plane VPS's PreferNoSchedule is ever upgraded
         # to NoSchedule, the DaemonSet still lands. Harmless no-op today.
         - key: node-role.kubernetes.io/control-plane
           operator: Exists

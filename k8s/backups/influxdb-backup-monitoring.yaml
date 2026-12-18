@@ -28,7 +28,7 @@ spec:
         spec:
           restartPolicy: OnFailure
           nodeSelector:
-            # 2026-09-25: influxdb moved to m720q (vmi2951245 being retired); run next to it
+            # 2026-09-25: influxdb moved to m720q (the retired control-plane VPS being retired); run next to it
             kubernetes.io/hostname: m720q
           containers:
           - name: backup

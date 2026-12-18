@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Install prometheus_wireguard_exporter (MindFlavor) as a systemd service
 # Extracts the static binary from the Docker image, then runs natively
-# Run on each K3s node: vmi2951245, vmi3115606, marmoset
+# Run on each K3s node that is on the wg0 mesh
 set -euo pipefail
 
 EXPORTER_VERSION="3.6.6"

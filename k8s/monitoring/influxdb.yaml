@@ -47,7 +47,7 @@ spec:
         app: influxdb
     spec:
       nodeSelector:
-        # 2026-09-25: data PVC (openebs-lvmpv, local) moved vmi2951245 -> m720q
+        # 2026-09-25: data PVC (openebs-lvmpv, local) moved the retired control-plane VPS -> m720q
         # (VPS retirement), so pin by hostname to where the volume lives.
         kubernetes.io/hostname: m720q
       containers:

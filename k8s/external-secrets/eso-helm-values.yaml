@@ -6,7 +6,7 @@
 #   helm upgrade --install external-secrets external-secrets/external-secrets \
 #     -n external-secrets -f external-secrets-values.yaml
 
-# Pin all ESO components to one home node (m720q). Was vmi3115606 until
+# Pin all ESO components to one home node (m720q). Was the retired worker VPS until
 # 2026-09-06; that VPS is being decommissioned and all workloads move home.
 nodeSelector:
   kubernetes.io/hostname: m720q

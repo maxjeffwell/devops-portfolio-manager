@@ -214,7 +214,7 @@ kube-prometheus-stack:
     prometheusSpec:
       # 2026-08-10: keep the TSDB out of Velero. Velero reads 48.14 GB of LOGICAL
       # bytes off this volume (df shows 22.5G of 50G — openebs-zfs compresses ~2.1x;
-      # the disk is fine, the read volume is not). It lives on vmi2951245 (New York,
+      # the disk is fine, the read volume is not). It lives on the retired control-plane VPS (New York,
       # see nodeSelector below), so fs-backup dragged those reads across the WAN at
       # ~2.75 MB/s => ~4.4h for this ONE volume, blowing the 4h
       # itemBlock window and dropping every item queued behind it. Velero honours this
@@ -1162,7 +1162,7 @@ minio:
     enabled: true
     # Migrated local-path → openebs-zfs 2026-06-11 (checksums + snapshots for the
     # log object store). PVC pre-seeded + statically bound to the ZFS PV; this value
-    # keeps a future `helm upgrade` from reverting the class. Pinned to vmi2951245
+    # keeps a future `helm upgrade` from reverting the class. Pinned to the retired control-plane VPS
     # where the 99.5G openebs-zfs pool lives.
     storageClass: local-path
     size: 20Gi
@@ -1249,7 +1249,7 @@ garage:
   # (m920s: 3910/3911/3913), so the gateway pods use their own host port
   # trio below. The in-cluster Services still expose 3900/3903 to consumers
   # via named targetPorts, so nothing client-side changes.
-  # History: 2 replicas (vmi2951245 + vmi3115606) until 2026-09-06; moved to
+  # History: 2 replicas (the retired control-plane VPS + the retired worker VPS) until 2026-09-06; moved to
   # m920s 2026-09-25 with a hostname pin (removed 2026-10-01, see above).
   # LAN address each gateway pod advertises (rpc_public_addr), by node name.
   # Without an entry the pod advertises status.hostIP (the overlay address).
@@ -1546,7 +1546,7 @@ alloy:
     resources:
       requests:
         # 2026-09-16: cpu 50m -> 200m. alloy was the most under-requested thing
-        # on the cluster: 14-day peaks are 263m (vmi2951245) and 165m
+        # on the cluster: 14-day peaks are 263m (the retired control-plane VPS) and 165m
         # (elitedesk) against a 50m reservation. Sized to cover elitedesk rather
         # than the VPS peak on purpose -- this is a DaemonSet, so the value
         # lands on all five nodes, and the VPS has abundant CPU (27.5% of
@@ -1557,7 +1557,7 @@ alloy:
         # 2026-09-07: was 512Mi, which was well under real usage. Sized to TYPICAL
         # usage, not peak, because this is a DaemonSet on heterogeneous nodes:
         # 2-day averages are 421Mi (marmoset) / 1028Mi (m720q) / 1049Mi
-        # (debian-marmoset) / 1335Mi (elitedesk) / 1600Mi (vmi2951245), with peaks
+        # (debian-marmoset) / 1335Mi (elitedesk) / 1600Mi (the retired control-plane VPS), with peaks
         # to 1775Mi. An earlier revision today used the peak (1792Mi) and pushed
         # m720q -- a 13.8Gi node -- to 99.9% of allocatable in memory requests.
         # The 2560Mi limit is what covers the peak; the request only needs to

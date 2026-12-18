@@ -106,5 +106,5 @@ spec:
             description: |
               CoreDNS resolution failing from {{ $labels.goldpinger_instance }}.
               This is the exact failure mode seen 2026-05-25 when flannel.1
-              dropped on vmi2951245 (the control-plane VPS at the time, since retired)
+              dropped on the control-plane VPS of the time (since retired)
               and starved its local CoreDNS replica.

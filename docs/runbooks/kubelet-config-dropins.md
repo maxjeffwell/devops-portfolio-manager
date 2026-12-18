@@ -22,8 +22,8 @@ manual per-node step, documented below.
 ## Applying
 
 Stage the file, then copy and restart. **The unit differs by role**:
-`k3s.service` on the control plane (`vmi2951245`), `k3s-agent.service` on
-every worker.
+`k3s.service` on the three servers (`m920s`, `elitedesk`, `m720q`),
+`k3s-agent.service` on every other node.
 
 ```sh
 scp config/kubelet.conf.d/99-cm-secret-cache.conf <node>:~/
@@ -31,8 +31,8 @@ scp config/kubelet.conf.d/99-cm-secret-cache.conf <node>:~/
 # workers
 ssh -t <node> "sudo cp ~/99-cm-secret-cache.conf /var/lib/rancher/k3s/agent/etc/kubelet.conf.d/ && sudo systemctl restart k3s-agent"
 
-# control plane (vmi2951245) -- this bounces the apiserver for ~30-60s
-ssh -t vmi2951245 "sudo cp ~/99-cm-secret-cache.conf /var/lib/rancher/k3s/agent/etc/kubelet.conf.d/ && sudo systemctl restart k3s"
+# servers (m920s, elitedesk, m720q), one at a time -- each restart bounces that node's apiserver
+ssh -t <server> "sudo cp ~/99-cm-secret-cache.conf /var/lib/rancher/k3s/agent/etc/kubelet.conf.d/ && sudo systemctl restart k3s"
 ```
 
 Verify per node — this reads the kubelet's *live* config, not the file:
@@ -74,7 +74,7 @@ a single-writer file. At 3,118 total watch channels the apiserver was burning
 of holding a watch open. Mounted configmaps and secrets still refresh — just up
 to a minute later. That is the trade.
 
-Measured before/after on `vmi2951245`:
+Measured before/after on the single control-plane VPS the cluster had at the time (since retired):
 
 | metric | before | after |
 |---|---|---|
@@ -90,5 +90,5 @@ non-configmap/secret resource stayed flat. The larger drop seen at the time
 also included the apiserver restart clearing informers.
 
 **This is headroom, not a fix.** ~1,270 watches still run against kine on
-SQLite and `vmi2951245`'s load15 is still 3–4× every other node. The real fix
+SQLite and that VPS's load15 is still 3–4× every other node. The real fix
 is moving kine to an external datastore or switching k3s to embedded etcd.

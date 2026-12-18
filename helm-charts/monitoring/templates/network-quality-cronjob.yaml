@@ -11,7 +11,9 @@ spec:
       template:
         spec:
           nodeSelector:
-            kubernetes.io/hostname: vmi2951245
+            # 2026-12-18: was the retired control-plane VPS; the scan runs from outside the
+            # home network, so it belongs on the current VPS.
+            kubernetes.io/hostname: vmi3610371
           containers:
             - name: network-quality
               image: alpine:3.21

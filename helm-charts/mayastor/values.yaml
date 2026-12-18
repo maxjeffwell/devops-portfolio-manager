@@ -11,8 +11,8 @@
 # and must stay one-per-data-plane-node; we don't pin those).
 #
 # localpv-provisioner does leader-election → frequent API writes → was
-# chronically restarting on vmi3115606 due to Tailscale-to-control-plane
-# micro-blips. Pinned to vmi2951245 (the API server node) 2026-05-25.
+# chronically restarting on the retired worker VPS due to Tailscale-to-control-plane
+# micro-blips. Pinned to the retired control-plane VPS (the API server node) 2026-05-25.
 
 # NOTE 2026-08-25: body below is `helm -n openebs get values mayastor -o yaml`
 # (git had drifted far behind the live release; upgrading from the old file
@@ -45,7 +45,7 @@
 #
 # Pinned hand-patched state (else helm reverts it): io_engine.coreList=[1] +
 # cpu request 1, etcd.pdb.create=false (zero-budget PDB purge 8/23), localpv-provisioner
-# leader election off + pinned to vmi2951245, hostpathClass off (SC deleted).
+# leader election off + pinned to the retired control-plane VPS, hostpathClass off (SC deleted).
 # Known chart-driven residuals accepted 8/25: csi-node --nvme-nr-io-queues
 # follows coreList (2->1); provisioner also gets the chart's 5s NoExecute
 # tolerations appended.
@@ -75,7 +75,7 @@ localpv-provisioner:
     enabled: false
   localpv:
     enableLeaderElection: false
-    # 2026-09-25: vmi2951245 -> m920s. The API servers are now the home k3s servers
+    # 2026-09-25: the retired control-plane VPS -> m920s. The API servers are now the home k3s servers
     # (the VPS is an agent), so 'next to the control plane' means m920s.
     # 2026-09-26: hard pin -> soft preference (any control-plane node, prefer
     # m920s) after the 9/26 m920s power-off stranded it for an hour. Applied

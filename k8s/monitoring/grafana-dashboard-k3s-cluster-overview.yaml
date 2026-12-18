@@ -4,7 +4,7 @@
 # 2026-12-10: panels moved from the mimir to the prometheus datasource: kube-state-metrics
 # and cAdvisor series exist only in kube-prometheus Prometheus, so every panel was empty.
 # 2026-12-18: Network Topology panel redrawn for the current cluster (it still showed the two
-# retired VPSes vmi2951245 / vmi3115606 and a three-node layout). File now uses a block scalar.
+# retired VPSes and a three-node layout). File now uses a block scalar.
 apiVersion: v1
 kind: ConfigMap
 metadata:

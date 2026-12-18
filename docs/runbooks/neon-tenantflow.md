@@ -45,8 +45,8 @@ rewrite: 2026-05-17.
                               │ safekeeper × 3          │
                               │ ports 5454, 7676        │
                               │ PV: openebs-lvmpv 10Gi  │
-                              │ (1 on vmi2951245,       │
-                              │  2 on debian-marmoset)  │
+                              │ (one each on m920s,     │
+                              │  elitedesk, m720q)      │
                               └────────────┬────────────┘
                                            │ discovery
                                            ▼

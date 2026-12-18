@@ -149,6 +149,6 @@ spec:
     # Cloudflare/the VPS), and it is the only node with wg0 to dm for headscale.
     # Pinned by role label (not hostname) so a VPS swap is a relabel; the edge
     # node's public IP lives only in DNS record edge.el-jefe.me. 2026-09-25:
-    # vmi2951245 -> vmi3610371.
+    # the retired control-plane VPS -> vmi3610371.
     nodeSelector:
       role: edge
