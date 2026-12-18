@@ -51,6 +51,15 @@ spec:
           value: "{{ .Values.crowdsec.logProcessor.localApiUrl }}"
         - name: COLLECTIONS
           value: "crowdsecurity/traefik"
+        # 2026-12-18: no reverse DNS on attackers. crowdsecurity/rdns looked up the PTR of
+        # every address that raised an alert (about 100 a day). Resolving it means asking
+        # the name servers of the attacker's own range, which shows them our resolver's
+        # address right after their scan (Skynet on the BE88U logged 1,683 such outbound
+        # DNS queries to blocklisted name servers in 5 days). Cost: seo-bots-whitelist now
+        # matches by its address list only, not by crawler host name; the Cloudflare and
+        # Google crawler whitelists use address ranges and are unaffected.
+        - name: DISABLE_POSTOVERFLOWS
+          value: "crowdsecurity/rdns"
         - name: DISABLE_ONLINE_API
           value: "true"
         - name: CROWDSEC_BYPASS_DB_VOLUME_CHECK
