@@ -96,7 +96,7 @@ spec:
     staticConfig:
       static:
         - https://argocd.el-jefe.me
-        - https://vaultwarden.el-jefe.me
+        # vaultwarden moved to blackbox-probes-home.yaml 2026-12-18: no public DNS record any more
         - https://immich.el-jefe.me
         - https://gotify.el-jefe.me
         - https://ai-gateway.el-jefe.me/livez   # / needs a client key since 2026-11-09

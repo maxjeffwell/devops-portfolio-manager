@@ -41,7 +41,7 @@ spec:
         severity: warning
       annotations:
         summary: "Ops endpoint {{ "{{" }} $labels.instance {{ "}}" }} is down."
-        description: "Outside-in HTTP probe from the VPS has failed for 5 minutes."
+        description: "HTTP probe has failed for 5 minutes (label vantage=home: probed from the LAN; no vantage label: outside-in from the VPS)."
 
     - alert: EndpointSlow
       expr: probe_duration_seconds{job=~"http-.*"} > 3
