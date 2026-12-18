@@ -1,7 +1,8 @@
 # Grafana dashboard "Node temperatures" (uid node-temperatures): CPU and drive temperatures of the cluster
 # nodes, marmoset, both NAS units and both routers, as a list (now, 24 h peak, 7 d average) and over time.
 # Sources: node exporter hwmon (coretemp, nvme, drivetemp), ASUSTOR node exporter, Synology node exporter
-# thermal zone + nas_disk_temperature_celsius, router node exporters (job router-node).
+# thermal zone + nas_disk_temperature_celsius, router node exporters (job router-node)
+# including their USB SSDs (usb_disk_temperature_celsius, k3s-cluster-config routers/usb_disk_temp.sh).
 # Generated 2026-12-18; edit here (the Grafana sidecar reloads it), not in the UI.
 apiVersion: v1
 kind: ConfigMap
@@ -23,7 +24,7 @@ data:
      ],
      "timezone": "browser",
      "schemaVersion": 39,
-     "version": 1,
+     "version": 2,
      "editable": true,
      "graphTooltip": 1,
      "refresh": "1m",
@@ -178,7 +179,7 @@ data:
           "type": "prometheus",
           "uid": "prometheus"
          },
-         "expr": "max by (node) (label_replace(label_replace(node_hwmon_temp_celsius{chip=~\"nvme_nvme.*\",sensor=\"temp1\",job=\"node-exporter\"} * on(instance) group_left(nodename) node_uname_info{job=\"node-exporter\"}, \"node\", \"$1\", \"nodename\", \"(.+)\"), \"drive\", \"$1\", \"chip\", \"nvme_(.+)\") or label_replace(label_replace(node_hwmon_temp_celsius{chip=~\"nvme_nvme.*\",sensor=\"temp1\",job=\"asustor-node\"}, \"node\", \"asustor\", \"\", \"\"), \"drive\", \"$1\", \"chip\", \"nvme_(.+)\") or label_replace(label_replace((node_hwmon_temp_celsius{chip=~\"target.*\",job=\"node-exporter\"} > 0) * on(instance) group_left(nodename) node_uname_info{job=\"node-exporter\"}, \"node\", \"$1\", \"nodename\", \"(.+)\"), \"drive\", \"sata$1\", \"chip\", \"target([0-9]+).*\") or label_replace(label_replace(nas_disk_temperature_celsius, \"node\", \"$1\", \"host\", \"(.+)\"), \"drive\", \"$1\", \"device\", \"(.+)\"))",
+         "expr": "max by (node) (label_replace(label_replace(node_hwmon_temp_celsius{chip=~\"nvme_nvme.*\",sensor=\"temp1\",job=\"node-exporter\"} * on(instance) group_left(nodename) node_uname_info{job=\"node-exporter\"}, \"node\", \"$1\", \"nodename\", \"(.+)\"), \"drive\", \"$1\", \"chip\", \"nvme_(.+)\") or label_replace(label_replace(node_hwmon_temp_celsius{chip=~\"nvme_nvme.*\",sensor=\"temp1\",job=\"asustor-node\"}, \"node\", \"asustor\", \"\", \"\"), \"drive\", \"$1\", \"chip\", \"nvme_(.+)\") or label_replace(label_replace((node_hwmon_temp_celsius{chip=~\"target.*\",job=\"node-exporter\"} > 0) * on(instance) group_left(nodename) node_uname_info{job=\"node-exporter\"}, \"node\", \"$1\", \"nodename\", \"(.+)\"), \"drive\", \"sata$1\", \"chip\", \"target([0-9]+).*\") or label_replace(label_replace(nas_disk_temperature_celsius, \"node\", \"$1\", \"host\", \"(.+)\"), \"drive\", \"$1\", \"device\", \"(.+)\") or label_replace(label_replace(usb_disk_temperature_celsius, \"node\", \"$1\", \"host\", \"(.+)\"), \"drive\", \"usb $1\", \"device\", \"(.+)\"))",
          "refId": "D",
          "legendFormat": "{{node}}",
          "editorMode": "code",
@@ -496,7 +497,7 @@ data:
        "id": 5,
        "type": "bargauge",
        "title": "Drive temperature now",
-       "description": "Every drive that reports a temperature: NVMe composite sensor, SATA drives (drivetemp) and the NAS disks. Amber from 50, red from 65.",
+       "description": "Every drive that reports a temperature: NVMe composite sensor, SATA drives (drivetemp), the NAS disks and the USB SSDs on the two routers. Amber from 50, red from 65.",
        "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -513,7 +514,7 @@ data:
           "type": "prometheus",
           "uid": "prometheus"
          },
-         "expr": "sort_desc(max by (node, drive) (label_replace(label_replace(node_hwmon_temp_celsius{chip=~\"nvme_nvme.*\",sensor=\"temp1\",job=\"node-exporter\"} * on(instance) group_left(nodename) node_uname_info{job=\"node-exporter\"}, \"node\", \"$1\", \"nodename\", \"(.+)\"), \"drive\", \"$1\", \"chip\", \"nvme_(.+)\") or label_replace(label_replace(node_hwmon_temp_celsius{chip=~\"nvme_nvme.*\",sensor=\"temp1\",job=\"asustor-node\"}, \"node\", \"asustor\", \"\", \"\"), \"drive\", \"$1\", \"chip\", \"nvme_(.+)\") or label_replace(label_replace((node_hwmon_temp_celsius{chip=~\"target.*\",job=\"node-exporter\"} > 0) * on(instance) group_left(nodename) node_uname_info{job=\"node-exporter\"}, \"node\", \"$1\", \"nodename\", \"(.+)\"), \"drive\", \"sata$1\", \"chip\", \"target([0-9]+).*\") or label_replace(label_replace(nas_disk_temperature_celsius, \"node\", \"$1\", \"host\", \"(.+)\"), \"drive\", \"$1\", \"device\", \"(.+)\")))",
+         "expr": "sort_desc(max by (node, drive) (label_replace(label_replace(node_hwmon_temp_celsius{chip=~\"nvme_nvme.*\",sensor=\"temp1\",job=\"node-exporter\"} * on(instance) group_left(nodename) node_uname_info{job=\"node-exporter\"}, \"node\", \"$1\", \"nodename\", \"(.+)\"), \"drive\", \"$1\", \"chip\", \"nvme_(.+)\") or label_replace(label_replace(node_hwmon_temp_celsius{chip=~\"nvme_nvme.*\",sensor=\"temp1\",job=\"asustor-node\"}, \"node\", \"asustor\", \"\", \"\"), \"drive\", \"$1\", \"chip\", \"nvme_(.+)\") or label_replace(label_replace((node_hwmon_temp_celsius{chip=~\"target.*\",job=\"node-exporter\"} > 0) * on(instance) group_left(nodename) node_uname_info{job=\"node-exporter\"}, \"node\", \"$1\", \"nodename\", \"(.+)\"), \"drive\", \"sata$1\", \"chip\", \"target([0-9]+).*\") or label_replace(label_replace(nas_disk_temperature_celsius, \"node\", \"$1\", \"host\", \"(.+)\"), \"drive\", \"$1\", \"device\", \"(.+)\") or label_replace(label_replace(usb_disk_temperature_celsius, \"node\", \"$1\", \"host\", \"(.+)\"), \"drive\", \"usb $1\", \"device\", \"(.+)\")))",
          "refId": "A",
          "legendFormat": "{{node}} {{drive}}",
          "editorMode": "code",
@@ -592,7 +593,7 @@ data:
           "type": "prometheus",
           "uid": "prometheus"
          },
-         "expr": "max by (node) (label_replace(label_replace(node_hwmon_temp_celsius{chip=~\"nvme_nvme.*\",sensor=\"temp1\",job=\"node-exporter\"} * on(instance) group_left(nodename) node_uname_info{job=\"node-exporter\"}, \"node\", \"$1\", \"nodename\", \"(.+)\"), \"drive\", \"$1\", \"chip\", \"nvme_(.+)\") or label_replace(label_replace(node_hwmon_temp_celsius{chip=~\"nvme_nvme.*\",sensor=\"temp1\",job=\"asustor-node\"}, \"node\", \"asustor\", \"\", \"\"), \"drive\", \"$1\", \"chip\", \"nvme_(.+)\") or label_replace(label_replace((node_hwmon_temp_celsius{chip=~\"target.*\",job=\"node-exporter\"} > 0) * on(instance) group_left(nodename) node_uname_info{job=\"node-exporter\"}, \"node\", \"$1\", \"nodename\", \"(.+)\"), \"drive\", \"sata$1\", \"chip\", \"target([0-9]+).*\") or label_replace(label_replace(nas_disk_temperature_celsius, \"node\", \"$1\", \"host\", \"(.+)\"), \"drive\", \"$1\", \"device\", \"(.+)\"))",
+         "expr": "max by (node) (label_replace(label_replace(node_hwmon_temp_celsius{chip=~\"nvme_nvme.*\",sensor=\"temp1\",job=\"node-exporter\"} * on(instance) group_left(nodename) node_uname_info{job=\"node-exporter\"}, \"node\", \"$1\", \"nodename\", \"(.+)\"), \"drive\", \"$1\", \"chip\", \"nvme_(.+)\") or label_replace(label_replace(node_hwmon_temp_celsius{chip=~\"nvme_nvme.*\",sensor=\"temp1\",job=\"asustor-node\"}, \"node\", \"asustor\", \"\", \"\"), \"drive\", \"$1\", \"chip\", \"nvme_(.+)\") or label_replace(label_replace((node_hwmon_temp_celsius{chip=~\"target.*\",job=\"node-exporter\"} > 0) * on(instance) group_left(nodename) node_uname_info{job=\"node-exporter\"}, \"node\", \"$1\", \"nodename\", \"(.+)\"), \"drive\", \"sata$1\", \"chip\", \"target([0-9]+).*\") or label_replace(label_replace(nas_disk_temperature_celsius, \"node\", \"$1\", \"host\", \"(.+)\"), \"drive\", \"$1\", \"device\", \"(.+)\") or label_replace(label_replace(usb_disk_temperature_celsius, \"node\", \"$1\", \"host\", \"(.+)\"), \"drive\", \"usb $1\", \"device\", \"(.+)\"))",
          "refId": "A",
          "legendFormat": "{{node}}",
          "editorMode": "code"
