@@ -1817,9 +1817,12 @@ garageExternal:
     - name: debian-marmoset
       address: 192.168.50.152:3903
       zone: home-k8s
+    # 2026-12-18: gateway only since layout v43 (its data moved to the other nodes). Still
+    # scraped: this native node is the S3 endpoint behind the garage-home Service.
     - name: elitedesk
       address: 192.168.50.115:3903
       zone: elitedesk
+      role: gateway
     # 2026-09-25: native member on m920s (Corsair 120G). Admin on :3913 because
     # the k8s gateway pod (hostNetwork) holds :3903 on the same host.
     - name: m920s
