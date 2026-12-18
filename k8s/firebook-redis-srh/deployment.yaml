@@ -9,7 +9,7 @@ metadata:
   labels:
     app: firebook-redis-srh
 spec:
-  replicas: 0  # paused 2026-12-15; bring back only with a new SRH_TOKEN
+  replicas: 1
   selector:
     matchLabels:
       app: firebook-redis-srh

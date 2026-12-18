@@ -22,7 +22,9 @@ spec:
         - .spec.data[].remoteRef.decodingStrategy
         - .spec.data[].remoteRef.metadataPolicy
   syncPolicy:
-    # automated sync paused 2026-12-15; Deployment scaled to 0 live.
+    automated:
+      prune: true
+      selfHeal: true
     syncOptions:
       - ServerSideApply=true
     retry:
