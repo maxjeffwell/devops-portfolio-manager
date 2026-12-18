@@ -15,7 +15,7 @@ strategy:
 image:
   client:
     repository: maxjeffwell/firebook
-    tag: 20261218-052235-ede186d
+    tag: 20261218-052435-4ebd5e2
     pullPolicy: Always
 
 service:
