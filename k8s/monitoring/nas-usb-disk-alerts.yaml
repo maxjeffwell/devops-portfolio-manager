@@ -1,0 +1,78 @@
+# USB link health of the disks plugged into the Synology (added 2026-12-18).
+#
+# The Synology's Garage node keeps its metadata and data on a USB SSD plugged straight into the NAS
+# (usb1, /volumeUSB1/usbshare). Its Velero cold copy is on a second USB disk behind the powered hub
+# that also carries both 2.5G adapters (usb2, /volumeUSB2/usbshare). A drive that is short of power
+# or behind a failing hub resets and disconnects in the kernel log well before data is damaged; on
+# m720q that was the reason its Garage SSDs went onto a powered hub. This is the early warning.
+#
+# A script on the NAS (asustor-observability-stack, scripts/nas-usb-disk-watch; root systemd timer
+# every 5 minutes -> node exporter textfile, job synology-node) counts kernel-log events since boot,
+# ignoring the first 300 s of uptime (one reset while the drive is probed at boot is normal):
+#   nas_usb_disk_present / _resets / _disconnects / _uas_aborts {host,device,usbpath,mount}
+#   nas_usb_overcurrent_events{host}       nas_usb_disk_watch_timestamp_seconds{host}
+# The counts are gauges that restart at 0 on reboot, so the rules look at the change over 2 hours.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: nas-usb-disk
+  namespace: monitoring
+  labels:
+    app: nas-usb-disk
+    release: prometheus
+    role: alert-rules
+spec:
+  groups:
+    - name: nas-usb-disk
+      rules:
+        - alert: NasUsbDiskReset
+          expr: 'delta(nas_usb_disk_resets[2h]) > 0'
+          labels:
+            severity: warning
+          annotations:
+            summary: "USB disk {{ $labels.device }} ({{ $labels.mount }}) on the {{ $labels.host }} NAS was reset by the kernel"
+            description: >-
+              The kernel reset the drive's USB link after boot. One reset can be a glitch; repeats
+              mean power or cabling. usb1 holds the Garage node's metadata and data: if it keeps
+              happening there, move that SSD to a powered hub (as was done on m720q).
+              Look at `dmesg -T | grep "usb {{ $labels.usbpath }}"` on the NAS.
+        - alert: NasUsbDiskDisconnected
+          expr: 'delta(nas_usb_disk_disconnects[2h]) > 0'
+          labels:
+            severity: critical
+          annotations:
+            summary: "USB disk {{ $labels.device }} ({{ $labels.mount }}) on the {{ $labels.host }} NAS dropped off the USB bus"
+            description: >-
+              The drive disconnected and came back. For usb1 check the Garage node on the Synology
+              (`garage status`, block errors) and the drive's power and cable.
+        - alert: NasUsbDiskUasAborts
+          expr: 'delta(nas_usb_disk_uas_aborts[2h]) > 0'
+          labels:
+            severity: warning
+          annotations:
+            summary: "USB disk {{ $labels.device }} ({{ $labels.mount }}) on the {{ $labels.host }} NAS had commands aborted"
+            description: "The kernel aborted commands to the drive (UAS error handler). Usually precedes a reset."
+        - alert: NasUsbOverCurrent
+          expr: 'delta(nas_usb_overcurrent_events[2h]) > 0'
+          labels:
+            severity: warning
+          annotations:
+            summary: "a USB port on the {{ $labels.host }} NAS reported over-current"
+            description: "Something on the NAS's USB ports drew more power than the port allows."
+        - alert: NasGarageUsbDiskMissing
+          # Only evaluated while the check itself is reporting, so it cannot fire before the script is installed.
+          expr: 'nas_usb_disk_watch_timestamp_seconds{host="synology"} unless on(host) nas_usb_disk_present{host="synology",mount="/volumeUSB1/usbshare"}'
+          for: 10m
+          labels:
+            severity: critical
+          annotations:
+            summary: "the Synology no longer sees its Garage USB SSD at /volumeUSB1/usbshare"
+            description: "The USB disk that holds the Synology Garage node's metadata and data is not attached or not mounted."
+        - alert: NasUsbDiskWatchStale
+          expr: 'time() - nas_usb_disk_watch_timestamp_seconds > 1800'
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "the USB disk check on the {{ $labels.host }} NAS has not run for {{ $value | humanizeDuration }}"
+            description: "systemd timer nas-usb-disk-watch.timer on the NAS (runs every 5 minutes). A DSM update can remove it; reinstall with ~/syn-usb-disk-watch-install.sh."
