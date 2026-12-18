@@ -1,8 +1,8 @@
-# Values for percona/pmm 1.11.1 (PMM Server 3.11.0), ArgoCD app `pmm`
+# Values for percona/pmm 1.11.1 (PMM Server 3.12.0 since 2026-12-18; chart default 3.11.0), ArgoCD app `pmm`
 # (gitops/applications/pmm.yaml). 2026-11-28.
 
 image:
-  tag: "3.11.0"
+  tag: "3.12.0"
 
 # Admin password comes from Doppler (portfolio/prd PMM_ADMIN_PASSWORD) through
 # k8s/pmm/pmm-admin-externalsecret.yaml. create: false, or the chart would
