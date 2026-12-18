@@ -1,0 +1,660 @@
+# Grafana dashboard "Node temperatures" (uid node-temperatures): CPU and drive temperatures of the cluster
+# nodes, marmoset, both NAS units and both routers, as a list (now, 24 h peak, 7 d average) and over time.
+# Sources: node exporter hwmon (coretemp, nvme, drivetemp), ASUSTOR node exporter, Synology node exporter
+# thermal zone + nas_disk_temperature_celsius, router node exporters (job router-node).
+# Generated 2026-12-18; edit here (the Grafana sidecar reloads it), not in the UI.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboard-node-temperatures
+  namespace: monitoring
+  labels:
+    grafana_dashboard: '1'
+data:
+  node-temperatures.json: |
+    {
+     "uid": "node-temperatures",
+     "title": "Node temperatures",
+     "description": "CPU and drive temperatures of every device that reports one: the cluster nodes and marmoset, both NAS units and both routers. All values in \u00b0C. The VPS exposes no sensors.",
+     "tags": [
+      "homelab",
+      "temperature",
+      "hardware"
+     ],
+     "timezone": "browser",
+     "schemaVersion": 39,
+     "version": 1,
+     "editable": true,
+     "graphTooltip": 1,
+     "refresh": "1m",
+     "time": {
+      "from": "now-24h",
+      "to": "now"
+     },
+     "templating": {
+      "list": []
+     },
+     "annotations": {
+      "list": []
+     },
+     "links": [],
+     "panels": [
+      {
+       "id": 1,
+       "type": "bargauge",
+       "title": "CPU temperature now",
+       "description": "Hottest CPU sensor per device, warmest first. Amber from 70, red from 85.",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 8,
+        "h": 10
+       },
+       "targets": [
+        {
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "sort_desc(max by (node) (label_replace(node_hwmon_temp_celsius{chip=\"platform_coretemp_0\",job=\"node-exporter\"} * on(instance) group_left(nodename) node_uname_info{job=\"node-exporter\"}, \"node\", \"$1\", \"nodename\", \"(.+)\") or label_replace(node_hwmon_temp_celsius{chip=\"platform_coretemp_0\",job=\"asustor-node\"}, \"node\", \"asustor\", \"\", \"\") or label_replace(node_thermal_zone_temp{job=\"synology-node\"}, \"node\", \"synology\", \"\", \"\") or label_replace(node_thermal_zone_temp{job=\"router-node\"}, \"node\", \"$1\", \"instance\", \"(.+)\")))",
+         "refId": "A",
+         "legendFormat": "{{node}}",
+         "editorMode": "code",
+         "instant": true,
+         "range": false
+        }
+       ],
+       "fieldConfig": {
+        "defaults": {
+         "unit": "celsius",
+         "decimals": 0,
+         "min": 20,
+         "max": 100,
+         "thresholds": {
+          "mode": "absolute",
+          "steps": [
+           {
+            "color": "green",
+            "value": null
+           },
+           {
+            "color": "#E0A000",
+            "value": 70
+           },
+           {
+            "color": "red",
+            "value": 85
+           }
+          ]
+         },
+         "color": {
+          "mode": "thresholds"
+         }
+        },
+        "overrides": []
+       },
+       "options": {
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "valueMode": "color",
+        "showUnfilled": true,
+        "minVizHeight": 14,
+        "minVizWidth": 8,
+        "namePlacement": "left",
+        "sizing": "auto",
+        "reduceOptions": {
+         "calcs": [
+          "lastNotNull"
+         ],
+         "fields": "",
+         "values": false
+        },
+        "legend": {
+         "showLegend": false
+        }
+       }
+      },
+      {
+       "id": 2,
+       "type": "table",
+       "title": "All temperatures",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 8,
+        "y": 0,
+        "w": 16,
+        "h": 10
+       },
+       "description": "One row per device. CPU = hottest CPU sensor (core temperature on the PCs and the ASUSTOR, the SoC thermal zone on the Synology and the routers). Hottest drive = the warmest NVMe (composite sensor), SATA or NAS disk in that device right now. The peak and average use every raw sample.",
+       "targets": [
+        {
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "max by (node) (label_replace(node_hwmon_temp_celsius{chip=\"platform_coretemp_0\",job=\"node-exporter\"} * on(instance) group_left(nodename) node_uname_info{job=\"node-exporter\"}, \"node\", \"$1\", \"nodename\", \"(.+)\") or label_replace(node_hwmon_temp_celsius{chip=\"platform_coretemp_0\",job=\"asustor-node\"}, \"node\", \"asustor\", \"\", \"\") or label_replace(node_thermal_zone_temp{job=\"synology-node\"}, \"node\", \"synology\", \"\", \"\") or label_replace(node_thermal_zone_temp{job=\"router-node\"}, \"node\", \"$1\", \"instance\", \"(.+)\"))",
+         "refId": "A",
+         "legendFormat": "{{node}}",
+         "editorMode": "code",
+         "instant": true,
+         "range": false,
+         "format": "table"
+        },
+        {
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "max by (node) (label_replace(max_over_time(node_hwmon_temp_celsius{chip=\"platform_coretemp_0\",job=\"node-exporter\"}[24h]) * on(instance) group_left(nodename) node_uname_info{job=\"node-exporter\"}, \"node\", \"$1\", \"nodename\", \"(.+)\") or label_replace(max_over_time(node_hwmon_temp_celsius{chip=\"platform_coretemp_0\",job=\"asustor-node\"}[24h]), \"node\", \"asustor\", \"\", \"\") or label_replace(max_over_time(node_thermal_zone_temp{job=\"synology-node\"}[24h]), \"node\", \"synology\", \"\", \"\") or label_replace(max_over_time(node_thermal_zone_temp{job=\"router-node\"}[24h]), \"node\", \"$1\", \"instance\", \"(.+)\"))",
+         "refId": "B",
+         "legendFormat": "{{node}}",
+         "editorMode": "code",
+         "instant": true,
+         "range": false,
+         "format": "table"
+        },
+        {
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "max by (node) (label_replace(avg_over_time(node_hwmon_temp_celsius{chip=\"platform_coretemp_0\",job=\"node-exporter\"}[7d]) * on(instance) group_left(nodename) node_uname_info{job=\"node-exporter\"}, \"node\", \"$1\", \"nodename\", \"(.+)\") or label_replace(avg_over_time(node_hwmon_temp_celsius{chip=\"platform_coretemp_0\",job=\"asustor-node\"}[7d]), \"node\", \"asustor\", \"\", \"\") or label_replace(avg_over_time(node_thermal_zone_temp{job=\"synology-node\"}[7d]), \"node\", \"synology\", \"\", \"\") or label_replace(avg_over_time(node_thermal_zone_temp{job=\"router-node\"}[7d]), \"node\", \"$1\", \"instance\", \"(.+)\"))",
+         "refId": "C",
+         "legendFormat": "{{node}}",
+         "editorMode": "code",
+         "instant": true,
+         "range": false,
+         "format": "table"
+        },
+        {
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "max by (node) (label_replace(label_replace(node_hwmon_temp_celsius{chip=~\"nvme_nvme.*\",sensor=\"temp1\",job=\"node-exporter\"} * on(instance) group_left(nodename) node_uname_info{job=\"node-exporter\"}, \"node\", \"$1\", \"nodename\", \"(.+)\"), \"drive\", \"$1\", \"chip\", \"nvme_(.+)\") or label_replace(label_replace(node_hwmon_temp_celsius{chip=~\"nvme_nvme.*\",sensor=\"temp1\",job=\"asustor-node\"}, \"node\", \"asustor\", \"\", \"\"), \"drive\", \"$1\", \"chip\", \"nvme_(.+)\") or label_replace(label_replace((node_hwmon_temp_celsius{chip=~\"target.*\",job=\"node-exporter\"} > 0) * on(instance) group_left(nodename) node_uname_info{job=\"node-exporter\"}, \"node\", \"$1\", \"nodename\", \"(.+)\"), \"drive\", \"sata$1\", \"chip\", \"target([0-9]+).*\") or label_replace(label_replace(nas_disk_temperature_celsius, \"node\", \"$1\", \"host\", \"(.+)\"), \"drive\", \"$1\", \"device\", \"(.+)\"))",
+         "refId": "D",
+         "legendFormat": "{{node}}",
+         "editorMode": "code",
+         "instant": true,
+         "range": false,
+         "format": "table"
+        }
+       ],
+       "transformations": [
+        {
+         "id": "joinByField",
+         "options": {
+          "byField": "node",
+          "mode": "outer"
+         }
+        },
+        {
+         "id": "organize",
+         "options": {
+          "excludeByName": {
+           "Time": true,
+           "Time 1": true,
+           "Time 2": true,
+           "Time 3": true,
+           "Time 4": true
+          },
+          "indexByName": {
+           "node": 0,
+           "Value #A": 1,
+           "Value #B": 2,
+           "Value #C": 3,
+           "Value #D": 4
+          },
+          "renameByName": {
+           "node": "Device",
+           "Value #A": "CPU now",
+           "Value #B": "CPU peak, 24 h",
+           "Value #C": "CPU average, 7 d",
+           "Value #D": "Hottest drive now"
+          }
+         }
+        },
+        {
+         "id": "sortBy",
+         "options": {
+          "fields": {},
+          "sort": [
+           {
+            "field": "CPU now",
+            "desc": true
+           }
+          ]
+         }
+        }
+       ],
+       "fieldConfig": {
+        "defaults": {
+         "unit": "celsius",
+         "decimals": 0,
+         "thresholds": {
+          "mode": "absolute",
+          "steps": [
+           {
+            "color": "green",
+            "value": null
+           },
+           {
+            "color": "#E0A000",
+            "value": 70
+           },
+           {
+            "color": "red",
+            "value": 85
+           }
+          ]
+         },
+         "color": {
+          "mode": "thresholds"
+         },
+         "custom": {
+          "align": "auto",
+          "cellOptions": {
+           "type": "color-text"
+          }
+         }
+        },
+        "overrides": [
+         {
+          "matcher": {
+           "id": "byName",
+           "options": "Device"
+          },
+          "properties": [
+           {
+            "id": "custom.cellOptions",
+            "value": {
+             "type": "auto"
+            }
+           },
+           {
+            "id": "custom.width",
+            "value": 190
+           }
+          ]
+         },
+         {
+          "matcher": {
+           "id": "byName",
+           "options": "Hottest drive now"
+          },
+          "properties": [
+           {
+            "id": "thresholds",
+            "value": {
+             "mode": "absolute",
+             "steps": [
+              {
+               "color": "green",
+               "value": null
+              },
+              {
+               "color": "#E0A000",
+               "value": 50
+              },
+              {
+               "color": "red",
+               "value": 65
+              }
+             ]
+            }
+           }
+          ]
+         }
+        ]
+       },
+       "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+         "show": false
+        }
+       }
+      },
+      {
+       "id": 3,
+       "type": "timeseries",
+       "title": "CPU temperature: cluster nodes and marmoset",
+       "description": "Hottest core sensor per node (node exporter, coretemp).",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 0,
+        "y": 10,
+        "w": 12,
+        "h": 9
+       },
+       "targets": [
+        {
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "max by (node) (label_replace(node_hwmon_temp_celsius{chip=\"platform_coretemp_0\",job=\"node-exporter\"} * on(instance) group_left(nodename) node_uname_info{job=\"node-exporter\"}, \"node\", \"$1\", \"nodename\", \"(.+)\"))",
+         "refId": "A",
+         "legendFormat": "{{node}}",
+         "editorMode": "code"
+        }
+       ],
+       "fieldConfig": {
+        "defaults": {
+         "unit": "celsius",
+         "decimals": 0,
+         "color": {
+          "mode": "palette-classic"
+         },
+         "thresholds": {
+          "mode": "absolute",
+          "steps": [
+           {
+            "color": "green",
+            "value": null
+           },
+           {
+            "color": "#E0A000",
+            "value": 70
+           },
+           {
+            "color": "red",
+            "value": 85
+           }
+          ]
+         },
+         "custom": {
+          "drawStyle": "line",
+          "lineWidth": 2,
+          "fillOpacity": 0,
+          "pointSize": 4,
+          "showPoints": "never",
+          "spanNulls": 300000,
+          "lineInterpolation": "linear",
+          "thresholdsStyle": {
+           "mode": "dashed"
+          },
+          "axisSoftMin": 25
+         }
+        },
+        "overrides": []
+       },
+       "options": {
+        "legend": {
+         "displayMode": "table",
+         "placement": "right",
+         "calcs": [
+          "lastNotNull",
+          "max"
+         ],
+         "sortBy": "Last *",
+         "sortDesc": true,
+         "showLegend": true
+        },
+        "tooltip": {
+         "mode": "multi",
+         "sort": "desc"
+        }
+       }
+      },
+      {
+       "id": 4,
+       "type": "timeseries",
+       "title": "CPU temperature: NAS units and routers",
+       "description": "ASUSTOR core temperature; Synology, BE88U and AX86U SoC thermal zone.",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 12,
+        "y": 10,
+        "w": 12,
+        "h": 9
+       },
+       "targets": [
+        {
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "max by (node) (label_replace(node_hwmon_temp_celsius{chip=\"platform_coretemp_0\",job=\"asustor-node\"}, \"node\", \"asustor\", \"\", \"\") or label_replace(node_thermal_zone_temp{job=\"synology-node\"}, \"node\", \"synology\", \"\", \"\") or label_replace(node_thermal_zone_temp{job=\"router-node\"}, \"node\", \"$1\", \"instance\", \"(.+)\"))",
+         "refId": "A",
+         "legendFormat": "{{node}}",
+         "editorMode": "code"
+        }
+       ],
+       "fieldConfig": {
+        "defaults": {
+         "unit": "celsius",
+         "decimals": 0,
+         "color": {
+          "mode": "palette-classic"
+         },
+         "thresholds": {
+          "mode": "absolute",
+          "steps": [
+           {
+            "color": "green",
+            "value": null
+           },
+           {
+            "color": "#E0A000",
+            "value": 70
+           },
+           {
+            "color": "red",
+            "value": 85
+           }
+          ]
+         },
+         "custom": {
+          "drawStyle": "line",
+          "lineWidth": 2,
+          "fillOpacity": 0,
+          "pointSize": 4,
+          "showPoints": "never",
+          "spanNulls": 300000,
+          "lineInterpolation": "linear",
+          "thresholdsStyle": {
+           "mode": "dashed"
+          },
+          "axisSoftMin": 25
+         }
+        },
+        "overrides": []
+       },
+       "options": {
+        "legend": {
+         "displayMode": "table",
+         "placement": "right",
+         "calcs": [
+          "lastNotNull",
+          "max"
+         ],
+         "sortBy": "Last *",
+         "sortDesc": true,
+         "showLegend": true
+        },
+        "tooltip": {
+         "mode": "multi",
+         "sort": "desc"
+        }
+       }
+      },
+      {
+       "id": 5,
+       "type": "bargauge",
+       "title": "Drive temperature now",
+       "description": "Every drive that reports a temperature: NVMe composite sensor, SATA drives (drivetemp) and the NAS disks. Amber from 50, red from 65.",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 0,
+        "y": 19,
+        "w": 8,
+        "h": 13
+       },
+       "targets": [
+        {
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "sort_desc(max by (node, drive) (label_replace(label_replace(node_hwmon_temp_celsius{chip=~\"nvme_nvme.*\",sensor=\"temp1\",job=\"node-exporter\"} * on(instance) group_left(nodename) node_uname_info{job=\"node-exporter\"}, \"node\", \"$1\", \"nodename\", \"(.+)\"), \"drive\", \"$1\", \"chip\", \"nvme_(.+)\") or label_replace(label_replace(node_hwmon_temp_celsius{chip=~\"nvme_nvme.*\",sensor=\"temp1\",job=\"asustor-node\"}, \"node\", \"asustor\", \"\", \"\"), \"drive\", \"$1\", \"chip\", \"nvme_(.+)\") or label_replace(label_replace((node_hwmon_temp_celsius{chip=~\"target.*\",job=\"node-exporter\"} > 0) * on(instance) group_left(nodename) node_uname_info{job=\"node-exporter\"}, \"node\", \"$1\", \"nodename\", \"(.+)\"), \"drive\", \"sata$1\", \"chip\", \"target([0-9]+).*\") or label_replace(label_replace(nas_disk_temperature_celsius, \"node\", \"$1\", \"host\", \"(.+)\"), \"drive\", \"$1\", \"device\", \"(.+)\")))",
+         "refId": "A",
+         "legendFormat": "{{node}} {{drive}}",
+         "editorMode": "code",
+         "instant": true,
+         "range": false
+        }
+       ],
+       "fieldConfig": {
+        "defaults": {
+         "unit": "celsius",
+         "decimals": 0,
+         "min": 20,
+         "max": 80,
+         "thresholds": {
+          "mode": "absolute",
+          "steps": [
+           {
+            "color": "green",
+            "value": null
+           },
+           {
+            "color": "#E0A000",
+            "value": 50
+           },
+           {
+            "color": "red",
+            "value": 65
+           }
+          ]
+         },
+         "color": {
+          "mode": "thresholds"
+         }
+        },
+        "overrides": []
+       },
+       "options": {
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "valueMode": "color",
+        "showUnfilled": true,
+        "minVizHeight": 14,
+        "minVizWidth": 8,
+        "namePlacement": "left",
+        "sizing": "auto",
+        "reduceOptions": {
+         "calcs": [
+          "lastNotNull"
+         ],
+         "fields": "",
+         "values": false
+        },
+        "legend": {
+         "showLegend": false
+        }
+       }
+      },
+      {
+       "id": 6,
+       "type": "timeseries",
+       "title": "Hottest drive per device",
+       "description": "The warmest drive in each device over time.",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 8,
+        "y": 19,
+        "w": 16,
+        "h": 13
+       },
+       "targets": [
+        {
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "max by (node) (label_replace(label_replace(node_hwmon_temp_celsius{chip=~\"nvme_nvme.*\",sensor=\"temp1\",job=\"node-exporter\"} * on(instance) group_left(nodename) node_uname_info{job=\"node-exporter\"}, \"node\", \"$1\", \"nodename\", \"(.+)\"), \"drive\", \"$1\", \"chip\", \"nvme_(.+)\") or label_replace(label_replace(node_hwmon_temp_celsius{chip=~\"nvme_nvme.*\",sensor=\"temp1\",job=\"asustor-node\"}, \"node\", \"asustor\", \"\", \"\"), \"drive\", \"$1\", \"chip\", \"nvme_(.+)\") or label_replace(label_replace((node_hwmon_temp_celsius{chip=~\"target.*\",job=\"node-exporter\"} > 0) * on(instance) group_left(nodename) node_uname_info{job=\"node-exporter\"}, \"node\", \"$1\", \"nodename\", \"(.+)\"), \"drive\", \"sata$1\", \"chip\", \"target([0-9]+).*\") or label_replace(label_replace(nas_disk_temperature_celsius, \"node\", \"$1\", \"host\", \"(.+)\"), \"drive\", \"$1\", \"device\", \"(.+)\"))",
+         "refId": "A",
+         "legendFormat": "{{node}}",
+         "editorMode": "code"
+        }
+       ],
+       "fieldConfig": {
+        "defaults": {
+         "unit": "celsius",
+         "decimals": 0,
+         "color": {
+          "mode": "palette-classic"
+         },
+         "thresholds": {
+          "mode": "absolute",
+          "steps": [
+           {
+            "color": "green",
+            "value": null
+           },
+           {
+            "color": "#E0A000",
+            "value": 50
+           },
+           {
+            "color": "red",
+            "value": 65
+           }
+          ]
+         },
+         "custom": {
+          "drawStyle": "line",
+          "lineWidth": 2,
+          "fillOpacity": 0,
+          "pointSize": 4,
+          "showPoints": "never",
+          "spanNulls": 300000,
+          "lineInterpolation": "linear",
+          "thresholdsStyle": {
+           "mode": "dashed"
+          },
+          "axisSoftMin": 25
+         }
+        },
+        "overrides": []
+       },
+       "options": {
+        "legend": {
+         "displayMode": "table",
+         "placement": "right",
+         "calcs": [
+          "lastNotNull",
+          "max"
+         ],
+         "sortBy": "Last *",
+         "sortDesc": true,
+         "showLegend": true
+        },
+        "tooltip": {
+         "mode": "multi",
+         "sort": "desc"
+        }
+       }
+      }
+     ]
+    }
