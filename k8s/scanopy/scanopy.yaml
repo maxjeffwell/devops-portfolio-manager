@@ -55,6 +55,9 @@ spec:
                   key: SCANOPY_DATABASE_URL
             - name: SCANOPY_PUBLIC_URL
               value: "https://scanopy.el-jefe.me"
+            # The container binary has no embedded UI; the image ships it in /app/static.
+            - name: SCANOPY_WEB_EXTERNAL_PATH
+              value: "/app/static"
             - name: SCANOPY_USE_SECURE_SESSION_COOKIES
               value: "true"
             # No calls home: update check (api.github.com) and download gateway off.
