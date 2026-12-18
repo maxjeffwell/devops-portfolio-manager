@@ -3,6 +3,8 @@
 # hand-applied. Verified with an empty kubectl diff.
 # 2026-12-10: panels moved from the mimir to the prometheus datasource: kube-state-metrics
 # and cAdvisor series exist only in kube-prometheus Prometheus, so every panel was empty.
+# 2026-12-18: Network Topology panel redrawn for the current cluster (it still showed the two
+# retired VPSes vmi2951245 / vmi3115606 and a three-node layout). File now uses a block scalar.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -11,23 +13,983 @@ metadata:
   labels:
     grafana_dashboard: '1'
 data:
-  k3s-cluster-overview.json: "{\n  \"annotations\": { \"list\": [] },\n  \"editable\": true,\n  \"fiscalYearStartMonth\": 0,\n  \"graphTooltip\": 1,\n  \"links\": [],\n  \"panels\": [\n    {\n      \"title\": \"Service Health\",\n      \"description\": \"Green = healthy (1+ replicas available), Red = down (0 replicas)\",\n      \"type\": \"grafana-polystat-panel\",\n      \"gridPos\": { \"h\": 9, \"w\": 24, \"x\": 0, \"y\": 0 },\n      \"id\": 1,\n      \"datasource\": { \"type\": \"prometheus\", \"uid\": \"prometheus\" },\n      \"targets\": [\n        {\n          \"refId\": \"A\",\n          \"expr\": \"kube_deployment_status_replicas_available{namespace=\\\"default\\\"}\",\n          \"legendFormat\": \"{{deployment}}\",\n          \"instant\": true\n        },\n        {\n          \"refId\": \"B\",\n          \"expr\": \"kube_statefulset_status_replicas_ready{namespace=\\\"default\\\"}\",\n          \"legendFormat\": \"{{statefulset}}\",\n          \"instant\": true\n        }\n      ],\n\
-    \      \"options\": {\n        \"autoSizeColumns\": true,\n        \"autoSizeRows\": true,\n        \"autoSizePolygons\": true,\n        \"compositeConfig\": {\n          \"animationSpeed\": \"\",\n          \"composites\": [],\n          \"enabled\": true\n        },\n        \"ellipseCharacters\": 18,\n        \"ellipseEnabled\": false,\n        \"globalAutoScaleFonts\": true,\n        \"globalClickthrough\": \"\",\n        \"globalClickthroughNewTabEnabled\": true,\n        \"globalClickthroughSanitizedUrl\": \"\",\n        \"globalDecimals\": 0,\n        \"globalDisplayMode\": \"all\",\n        \"globalDisplayTextTriggeredEmpty\": \"\",\n        \"globalFillColor\": \"#73BF69\",\n        \"globalFontSize\": 12,\n        \"globalGradientsEnabled\": true,\n        \"globalOperatorName\": \"last\",\n        \"globalPolygonBorderColor\": \"black\",\n        \"globalPolygonBorderSize\": 2,\n        \"globalPolygonSize\": 50,\n        \"globalRegexPattern\": \"\",\n        \"globalShape\"\
-    : \"hexagon_pointed_top\",\n        \"globalShowTimestampEnabled\": false,\n        \"globalShowValueEnabled\": true,\n        \"globalTextFontAutoColor\": \"#000000\",\n        \"globalTextFontAutoColorEnabled\": true,\n        \"globalTextFontColor\": \"#000000\",\n        \"globalTextFontFamily\": \"Inter\",\n        \"globalThresholdsConfig\": {\n          \"enabled\": true,\n          \"thresholds\": [\n            { \"value\": 0, \"state\": 2, \"color\": \"#F2495C\" },\n            { \"value\": 1, \"state\": 0, \"color\": \"#73BF69\" }\n          ]\n        },\n        \"globalTooltipsEnabled\": true,\n        \"globalTooltipsShowTimestampEnabled\": true,\n        \"globalUnitFormat\": \"short\",\n        \"layoutDisplayLimit\": 100,\n        \"layoutNumColumns\": 0,\n        \"layoutNumRows\": 0,\n        \"panelHeight\": 0,\n        \"panelWidth\": 0,\n        \"radius\": 0,\n        \"sortByDirection\": 1,\n        \"sortByField\": \"name\"\n      }\n    },\n    {\n      \"\
-    title\": \"Network Topology\",\n      \"description\": \"Home + cloud infrastructure with WireGuard mesh overlay\",\n      \"type\": \"canvas\",\n      \"gridPos\": { \"h\": 22, \"w\": 24, \"x\": 0, \"y\": 9 },\n      \"id\": 2,\n      \"datasource\": { \"type\": \"prometheus\", \"uid\": \"prometheus\" },\n      \"targets\": [],\n      \"options\": {\n        \"infinitePan\": false,\n        \"panZoom\": false,\n        \"root\": {\n          \"elements\": [\n            {\n              \"name\": \"lan-zone\",\n              \"type\": \"rectangle\",\n              \"config\": {\n                \"text\": { \"fixed\": \"\" }\n              },\n              \"placement\": { \"left\": 230, \"top\": 5, \"width\": 590, \"height\": 390 },\n              \"background\": { \"color\": { \"fixed\": \"#FF983010\" } },\n              \"border\": { \"color\": { \"fixed\": \"#FF9830\" }, \"width\": 2 }\n            },\n            {\n              \"name\": \"lan-title\",\n              \"type\": \"\
-    rectangle\",\n              \"config\": {\n                \"text\": { \"fixed\": \"LAN \u2014 192.168.50.0/24\" },\n                \"align\": \"center\",\n                \"valign\": \"middle\",\n                \"size\": 12\n              },\n              \"placement\": { \"left\": 400, \"top\": 8, \"width\": 230, \"height\": 22 },\n              \"background\": { \"color\": { \"fixed\": \"#FF9830\" } },\n              \"border\": { \"color\": { \"fixed\": \"#FF9830\" }, \"width\": 0 }\n            },\n            {\n              \"name\": \"wan-zone\",\n              \"type\": \"rectangle\",\n              \"config\": {\n                \"text\": { \"fixed\": \"\" }\n              },\n              \"placement\": { \"left\": 5, \"top\": 5, \"width\": 215, \"height\": 390 },\n              \"background\": { \"color\": { \"fixed\": \"#5794F210\" } },\n              \"border\": { \"color\": { \"fixed\": \"#5794F2\" }, \"width\": 2 }\n            },\n            {\n              \"\
-    name\": \"wan-title\",\n              \"type\": \"rectangle\",\n              \"config\": {\n                \"text\": { \"fixed\": \"WAN \u2014 Remote VPS\" },\n                \"align\": \"center\",\n                \"valign\": \"middle\",\n                \"size\": 12\n              },\n              \"placement\": { \"left\": 30, \"top\": 8, \"width\": 170, \"height\": 22 },\n              \"background\": { \"color\": { \"fixed\": \"#5794F2\" } },\n              \"border\": { \"color\": { \"fixed\": \"#5794F2\" }, \"width\": 0 }\n            },\n            {\n              \"name\": \"cp-node\",\n              \"type\": \"rectangle\",\n              \"config\": {\n                \"text\": { \"fixed\": \"vmi2951245 \u2014 Control Plane \u2014 10.0.0.1 \u2014 12 cores, 48GB \u2014 Databases, ArgoCD, Prometheus, Mimir\" },\n                \"align\": \"center\",\n                \"valign\": \"middle\",\n                \"size\": 11\n              },\n              \"placement\": {\
-    \ \"left\": 15, \"top\": 45, \"width\": 195, \"height\": 150 },\n              \"background\": { \"color\": { \"fixed\": \"#1F60C4\" } },\n              \"border\": { \"color\": { \"fixed\": \"#3274D9\" }, \"width\": 2 }\n            },\n            {\n              \"name\": \"cp-pods\",\n              \"type\": \"rectangle\",\n              \"config\": {\n                \"text\": { \"fixed\": \"Pods: 10.42.0.0/24\" },\n                \"align\": \"center\",\n                \"valign\": \"middle\",\n                \"size\": 9\n              },\n              \"placement\": { \"left\": 30, \"top\": 197, \"width\": 165, \"height\": 18 },\n              \"background\": { \"color\": { \"fixed\": \"#1F60C4\" } },\n              \"border\": { \"color\": { \"fixed\": \"#3274D9\" }, \"width\": 1 }\n            },\n            {\n              \"name\": \"worker-node\",\n              \"type\": \"rectangle\",\n              \"config\": {\n                \"text\": { \"fixed\": \"vmi3115606\
-    \ \u2014 Worker \u2014 10.0.0.3 \u2014 8 cores, 24GB \u2014 All App Servers, Portfolio, APIs\" },\n                \"align\": \"center\",\n                \"valign\": \"middle\",\n                \"size\": 11\n              },\n              \"placement\": { \"left\": 15, \"top\": 230, \"width\": 195, \"height\": 150 },\n              \"background\": { \"color\": { \"fixed\": \"#1A7C54\" } },\n              \"border\": { \"color\": { \"fixed\": \"#37872D\" }, \"width\": 2 }\n            },\n            {\n              \"name\": \"worker-pods\",\n              \"type\": \"rectangle\",\n              \"config\": {\n                \"text\": { \"fixed\": \"Pods: 10.42.2.0/24\" },\n                \"align\": \"center\",\n                \"valign\": \"middle\",\n                \"size\": 9\n              },\n              \"placement\": { \"left\": 30, \"top\": 382, \"width\": 165, \"height\": 18 },\n              \"background\": { \"color\": { \"fixed\": \"#1A7C54\" } },\n             \
-    \ \"border\": { \"color\": { \"fixed\": \"#37872D\" }, \"width\": 1 }\n            },\n            {\n              \"name\": \"router\",\n              \"type\": \"rectangle\",\n              \"config\": {\n                \"text\": { \"fixed\": \"RT-BE88U \u2014 Router / Gateway \u2014 192.168.50.1 \u2014 Skynet, Unbound, Diversion, SNMP, Port 9101 metrics\" },\n                \"align\": \"center\",\n                \"valign\": \"middle\",\n                \"size\": 11\n              },\n              \"placement\": { \"left\": 240, \"top\": 45, \"width\": 185, \"height\": 150 },\n              \"background\": { \"color\": { \"fixed\": \"#E02F44\" } },\n              \"border\": { \"color\": { \"fixed\": \"#FF7383\" }, \"width\": 2 }\n            },\n            {\n              \"name\": \"gpu-node\",\n              \"type\": \"rectangle\",\n              \"config\": {\n                \"text\": { \"fixed\": \"marmoset \u2014 GPU Node (Local) \u2014 10.0.0.2 \u2014 8 cores, 16GB,\
-    \ GTX 1080 \u2014 Triton, Ollama, LiteLLM\" },\n                \"align\": \"center\",\n                \"valign\": \"middle\",\n                \"size\": 11\n              },\n              \"placement\": { \"left\": 240, \"top\": 230, \"width\": 185, \"height\": 150 },\n              \"background\": { \"color\": { \"fixed\": \"#8F3BB8\" } },\n              \"border\": { \"color\": { \"fixed\": \"#A352CC\" }, \"width\": 2 }\n            },\n            {\n              \"name\": \"gpu-pods\",\n              \"type\": \"rectangle\",\n              \"config\": {\n                \"text\": { \"fixed\": \"Pods: 10.42.1.0/24\" },\n                \"align\": \"center\",\n                \"valign\": \"middle\",\n                \"size\": 9\n              },\n              \"placement\": { \"left\": 255, \"top\": 382, \"width\": 155, \"height\": 18 },\n              \"background\": { \"color\": { \"fixed\": \"#8F3BB8\" } },\n              \"border\": { \"color\": { \"fixed\": \"#A352CC\" },\
-    \ \"width\": 1 }\n            },\n            {\n              \"name\": \"asustor-nas\",\n              \"type\": \"rectangle\",\n              \"config\": {\n                \"text\": { \"fixed\": \"ASUSTOR NAS \u2014 AS5402T \u2014 192.168.50.142 \u2014 10.0.0.4 (WireGuard) \u2014 Alloy, Loki, Grafana, Syslog\" },\n                \"align\": \"center\",\n                \"valign\": \"middle\",\n                \"size\": 11\n              },\n              \"placement\": { \"left\": 440, \"top\": 45, \"width\": 185, \"height\": 150 },\n              \"background\": { \"color\": { \"fixed\": \"#B877D9\" } },\n              \"border\": { \"color\": { \"fixed\": \"#CA95E5\" }, \"width\": 2 }\n            },\n            {\n              \"name\": \"synology-nas\",\n              \"type\": \"rectangle\",\n              \"config\": {\n                \"text\": { \"fixed\": \"Synology NAS \u2014 DS423 \u2014 192.168.50.129 \u2014 Alloy, Backups, Router CIFS target\" },\n                \"\
-    align\": \"center\",\n                \"valign\": \"middle\",\n                \"size\": 11\n              },\n              \"placement\": { \"left\": 440, \"top\": 230, \"width\": 185, \"height\": 150 },\n              \"background\": { \"color\": { \"fixed\": \"#56A64B\" } },\n              \"border\": { \"color\": { \"fixed\": \"#73BF69\" }, \"width\": 2 }\n            },\n            {\n              \"name\": \"wg-legend\",\n              \"type\": \"rectangle\",\n              \"config\": {\n                \"text\": { \"fixed\": \"WireGuard Mesh: wg0 \u2014 10.0.0.0/24 \u2014 MTU 1280 \u2014 Flannel host-gw\" },\n                \"align\": \"center\",\n                \"valign\": \"middle\",\n                \"size\": 10\n              },\n              \"placement\": { \"left\": 640, \"top\": 45, \"width\": 175, \"height\": 80 },\n              \"background\": { \"color\": { \"fixed\": \"#5794F220\" } },\n              \"border\": { \"color\": { \"fixed\": \"#5794F2\" }, \"\
-    width\": 1 }\n            },\n            {\n              \"name\": \"cf-legend\",\n              \"type\": \"rectangle\",\n              \"config\": {\n                \"text\": { \"fixed\": \"Cloudflare Tunnel: el-jefe.me, embeddings.el-jefe.me, showcase.el-jefe.me\" },\n                \"align\": \"center\",\n                \"valign\": \"middle\",\n                \"size\": 10\n              },\n              \"placement\": { \"left\": 640, \"top\": 140, \"width\": 175, \"height\": 80 },\n              \"background\": { \"color\": { \"fixed\": \"#FF983020\" } },\n              \"border\": { \"color\": { \"fixed\": \"#FF9830\" }, \"width\": 1 }\n            },\n            {\n              \"name\": \"legend-title\",\n              \"type\": \"rectangle\",\n              \"config\": {\n                \"text\": { \"fixed\": \"Legend\" },\n                \"align\": \"center\",\n                \"valign\": \"middle\",\n                \"size\": 12\n              },\n             \
-    \ \"placement\": { \"left\": 685, \"top\": 25, \"width\": 80, \"height\": 20 },\n              \"background\": { \"color\": { \"fixed\": \"transparent\" } },\n              \"border\": { \"color\": { \"fixed\": \"transparent\" }, \"width\": 0 }\n            }\n          ],\n          \"connections\": [\n            {\n              \"source\": { \"name\": \"cp-node\" },\n              \"target\": { \"name\": \"router\" },\n              \"color\": { \"fixed\": \"#5794F2\" },\n              \"size\": { \"fixed\": 2 }\n            },\n            {\n              \"source\": { \"name\": \"worker-node\" },\n              \"target\": { \"name\": \"router\" },\n              \"color\": { \"fixed\": \"#5794F2\" },\n              \"size\": { \"fixed\": 2 }\n            },\n            {\n              \"source\": { \"name\": \"router\" },\n              \"target\": { \"name\": \"gpu-node\" },\n              \"color\": { \"fixed\": \"#FF9830\" },\n              \"size\": { \"fixed\": 2 }\n \
-    \           },\n            {\n              \"source\": { \"name\": \"router\" },\n              \"target\": { \"name\": \"asustor-nas\" },\n              \"color\": { \"fixed\": \"#FF9830\" },\n              \"size\": { \"fixed\": 2 }\n            },\n            {\n              \"source\": { \"name\": \"router\" },\n              \"target\": { \"name\": \"synology-nas\" },\n              \"color\": { \"fixed\": \"#FF9830\" },\n              \"size\": { \"fixed\": 2 }\n            },\n            {\n              \"source\": { \"name\": \"cp-node\" },\n              \"target\": { \"name\": \"gpu-node\" },\n              \"color\": { \"fixed\": \"#5794F2\" },\n              \"size\": { \"fixed\": 1 }\n            },\n            {\n              \"source\": { \"name\": \"cp-node\" },\n              \"target\": { \"name\": \"worker-node\" },\n              \"color\": { \"fixed\": \"#5794F2\" },\n              \"size\": { \"fixed\": 1 }\n            },\n            {\n              \"\
-    source\": { \"name\": \"worker-node\" },\n              \"target\": { \"name\": \"gpu-node\" },\n              \"color\": { \"fixed\": \"#5794F2\" },\n              \"size\": { \"fixed\": 1 }\n            },\n            {\n              \"source\": { \"name\": \"cp-node\" },\n              \"target\": { \"name\": \"asustor-nas\" },\n              \"color\": { \"fixed\": \"#5794F2\" },\n              \"size\": { \"fixed\": 1 }\n            },\n            {\n              \"source\": { \"name\": \"worker-node\" },\n              \"target\": { \"name\": \"asustor-nas\" },\n              \"color\": { \"fixed\": \"#5794F2\" },\n              \"size\": { \"fixed\": 1 }\n            },\n            {\n              \"source\": { \"name\": \"gpu-node\" },\n              \"target\": { \"name\": \"asustor-nas\" },\n              \"color\": { \"fixed\": \"#5794F2\" },\n              \"size\": { \"fixed\": 1 }\n            }\n          ],\n          \"type\": \"frame\",\n          \"name\": \"\
-    root\"\n        }\n      }\n    },\n    {\n      \"title\": \"Memory Usage by Pod\",\n      \"description\": \"Pod memory consumption \u2014 larger bars = more memory used\",\n      \"type\": \"bargauge\",\n      \"gridPos\": { \"h\": 12, \"w\": 12, \"x\": 0, \"y\": 31 },\n      \"id\": 3,\n      \"datasource\": { \"type\": \"prometheus\", \"uid\": \"prometheus\" },\n      \"targets\": [\n        {\n          \"refId\": \"A\",\n          \"expr\": \"sort_desc(topk(20, sum by (pod) (container_memory_working_set_bytes{namespace=\\\"default\\\", container!=\\\"\\\", container!=\\\"POD\\\"})))\",\n          \"legendFormat\": \"{{pod}}\",\n          \"instant\": true\n        }\n      ],\n      \"options\": {\n        \"orientation\": \"horizontal\",\n        \"displayMode\": \"gradient\",\n        \"showUnfilled\": true,\n        \"minVizHeight\": 16,\n        \"minVizWidth\": 0,\n        \"namePlacement\": \"auto\",\n        \"reduceOptions\": {\n          \"values\": false,\n          \"calcs\"\
-    : [\"lastNotNull\"],\n          \"fields\": \"\"\n        }\n      },\n      \"fieldConfig\": {\n        \"defaults\": {\n          \"unit\": \"bytes\",\n          \"color\": {\n            \"mode\": \"continuous-BlYlRd\"\n          },\n          \"thresholds\": {\n            \"mode\": \"absolute\",\n            \"steps\": [\n              { \"color\": \"green\", \"value\": null },\n              { \"color\": \"#EAB839\", \"value\": 268435456 },\n              { \"color\": \"red\", \"value\": 536870912 }\n            ]\n          }\n        },\n        \"overrides\": []\n      }\n    },\n    {\n      \"title\": \"CPU Usage by Pod\",\n      \"description\": \"Pod CPU consumption \u2014 larger bars = more CPU used\",\n      \"type\": \"bargauge\",\n      \"gridPos\": { \"h\": 12, \"w\": 12, \"x\": 12, \"y\": 31 },\n      \"id\": 4,\n      \"datasource\": { \"type\": \"prometheus\", \"uid\": \"prometheus\" },\n      \"targets\": [\n        {\n          \"refId\": \"A\",\n          \"expr\"\
-    : \"sort_desc(topk(20, sum by (pod) (rate(container_cpu_usage_seconds_total{namespace=\\\"default\\\", container!=\\\"\\\", container!=\\\"POD\\\"}[5m]))))\",\n          \"legendFormat\": \"{{pod}}\",\n          \"instant\": true\n        }\n      ],\n      \"options\": {\n        \"orientation\": \"horizontal\",\n        \"displayMode\": \"gradient\",\n        \"showUnfilled\": true,\n        \"minVizHeight\": 16,\n        \"minVizWidth\": 0,\n        \"namePlacement\": \"auto\",\n        \"reduceOptions\": {\n          \"values\": false,\n          \"calcs\": [\"lastNotNull\"],\n          \"fields\": \"\"\n        }\n      },\n      \"fieldConfig\": {\n        \"defaults\": {\n          \"unit\": \"short\",\n          \"decimals\": 3,\n          \"color\": {\n            \"mode\": \"continuous-BlYlRd\"\n          },\n          \"thresholds\": {\n            \"mode\": \"absolute\",\n            \"steps\": [\n              { \"color\": \"green\", \"value\": null },\n              { \"\
-    color\": \"#EAB839\", \"value\": 0.5 },\n              { \"color\": \"red\", \"value\": 1.0 }\n            ]\n          }\n        },\n        \"overrides\": []\n      }\n    }\n  ],\n  \"schemaVersion\": 39,\n  \"tags\": [\"kubernetes\", \"cluster\", \"infrastructure\"],\n  \"templating\": { \"list\": [] },\n  \"time\": { \"from\": \"now-1h\", \"to\": \"now\" },\n  \"timepicker\": {},\n  \"timezone\": \"UTC\",\n  \"title\": \"K3s Cluster Overview\",\n  \"uid\": \"k3s-cluster-overview\",\n  \"version\": 1,\n  \"refresh\": \"1m\"\n}\n"
+  k3s-cluster-overview.json: |
+    {
+      "annotations": {
+        "list": []
+      },
+      "editable": true,
+      "fiscalYearStartMonth": 0,
+      "graphTooltip": 1,
+      "links": [],
+      "panels": [
+        {
+          "title": "Service Health",
+          "description": "Green = healthy (1+ replicas available), Red = down (0 replicas)",
+          "type": "grafana-polystat-panel",
+          "gridPos": {
+            "h": 9,
+            "w": 24,
+            "x": 0,
+            "y": 0
+          },
+          "id": 1,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "kube_deployment_status_replicas_available{namespace=\"default\"}",
+              "legendFormat": "{{deployment}}",
+              "instant": true
+            },
+            {
+              "refId": "B",
+              "expr": "kube_statefulset_status_replicas_ready{namespace=\"default\"}",
+              "legendFormat": "{{statefulset}}",
+              "instant": true
+            }
+          ],
+          "options": {
+            "autoSizeColumns": true,
+            "autoSizeRows": true,
+            "autoSizePolygons": true,
+            "compositeConfig": {
+              "animationSpeed": "",
+              "composites": [],
+              "enabled": true
+            },
+            "ellipseCharacters": 18,
+            "ellipseEnabled": false,
+            "globalAutoScaleFonts": true,
+            "globalClickthrough": "",
+            "globalClickthroughNewTabEnabled": true,
+            "globalClickthroughSanitizedUrl": "",
+            "globalDecimals": 0,
+            "globalDisplayMode": "all",
+            "globalDisplayTextTriggeredEmpty": "",
+            "globalFillColor": "#73BF69",
+            "globalFontSize": 12,
+            "globalGradientsEnabled": true,
+            "globalOperatorName": "last",
+            "globalPolygonBorderColor": "black",
+            "globalPolygonBorderSize": 2,
+            "globalPolygonSize": 50,
+            "globalRegexPattern": "",
+            "globalShape": "hexagon_pointed_top",
+            "globalShowTimestampEnabled": false,
+            "globalShowValueEnabled": true,
+            "globalTextFontAutoColor": "#000000",
+            "globalTextFontAutoColorEnabled": true,
+            "globalTextFontColor": "#000000",
+            "globalTextFontFamily": "Inter",
+            "globalThresholdsConfig": {
+              "enabled": true,
+              "thresholds": [
+                {
+                  "value": 0,
+                  "state": 2,
+                  "color": "#F2495C"
+                },
+                {
+                  "value": 1,
+                  "state": 0,
+                  "color": "#73BF69"
+                }
+              ]
+            },
+            "globalTooltipsEnabled": true,
+            "globalTooltipsShowTimestampEnabled": true,
+            "globalUnitFormat": "short",
+            "layoutDisplayLimit": 100,
+            "layoutNumColumns": 0,
+            "layoutNumRows": 0,
+            "panelHeight": 0,
+            "panelWidth": 0,
+            "radius": 0,
+            "sortByDirection": 1,
+            "sortByField": "name"
+          }
+        },
+        {
+          "title": "Network Topology",
+          "description": "Home + cloud infrastructure with WireGuard mesh overlay",
+          "type": "canvas",
+          "gridPos": {
+            "h": 22,
+            "w": 24,
+            "x": 0,
+            "y": 9
+          },
+          "id": 2,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "targets": [],
+          "options": {
+            "infinitePan": false,
+            "panZoom": false,
+            "root": {
+              "elements": [
+                {
+                  "name": "lan-zone",
+                  "type": "rectangle",
+                  "config": {
+                    "text": {
+                      "fixed": ""
+                    }
+                  },
+                  "placement": {
+                    "left": 230,
+                    "top": 5,
+                    "width": 590,
+                    "height": 390
+                  },
+                  "background": {
+                    "color": {
+                      "fixed": "#FF983010"
+                    }
+                  },
+                  "border": {
+                    "color": {
+                      "fixed": "#FF9830"
+                    },
+                    "width": 2
+                  }
+                },
+                {
+                  "name": "lan-title",
+                  "type": "rectangle",
+                  "config": {
+                    "text": {
+                      "fixed": "LAN — 192.168.50.0/24"
+                    },
+                    "align": "center",
+                    "valign": "middle",
+                    "size": 12
+                  },
+                  "placement": {
+                    "left": 400,
+                    "top": 8,
+                    "width": 230,
+                    "height": 22
+                  },
+                  "background": {
+                    "color": {
+                      "fixed": "#FF9830"
+                    }
+                  },
+                  "border": {
+                    "color": {
+                      "fixed": "#FF9830"
+                    },
+                    "width": 0
+                  }
+                },
+                {
+                  "name": "wan-zone",
+                  "type": "rectangle",
+                  "config": {
+                    "text": {
+                      "fixed": ""
+                    }
+                  },
+                  "placement": {
+                    "left": 5,
+                    "top": 5,
+                    "width": 215,
+                    "height": 390
+                  },
+                  "background": {
+                    "color": {
+                      "fixed": "#5794F210"
+                    }
+                  },
+                  "border": {
+                    "color": {
+                      "fixed": "#5794F2"
+                    },
+                    "width": 2
+                  }
+                },
+                {
+                  "name": "wan-title",
+                  "type": "rectangle",
+                  "config": {
+                    "text": {
+                      "fixed": "WAN — VPS + Cloudflare"
+                    },
+                    "align": "center",
+                    "valign": "middle",
+                    "size": 12
+                  },
+                  "placement": {
+                    "left": 30,
+                    "top": 8,
+                    "width": 170,
+                    "height": 22
+                  },
+                  "background": {
+                    "color": {
+                      "fixed": "#5794F2"
+                    }
+                  },
+                  "border": {
+                    "color": {
+                      "fixed": "#5794F2"
+                    },
+                    "width": 0
+                  }
+                },
+                {
+                  "name": "edge-node",
+                  "type": "rectangle",
+                  "config": {
+                    "text": {
+                      "fixed": "vmi3610371 — Edge VPS — 100.64.0.14 — 6 cores, 12GB — Traefik ingress, pg-ha-edge standby"
+                    },
+                    "align": "center",
+                    "valign": "middle",
+                    "size": 11
+                  },
+                  "placement": {
+                    "left": 15,
+                    "top": 45,
+                    "width": 195,
+                    "height": 150
+                  },
+                  "background": {
+                    "color": {
+                      "fixed": "#1F60C4"
+                    }
+                  },
+                  "border": {
+                    "color": {
+                      "fixed": "#3274D9"
+                    },
+                    "width": 2
+                  }
+                },
+                {
+                  "name": "edge-pods",
+                  "type": "rectangle",
+                  "config": {
+                    "text": {
+                      "fixed": "Pods: 10.42.6.0/24"
+                    },
+                    "align": "center",
+                    "valign": "middle",
+                    "size": 9
+                  },
+                  "placement": {
+                    "left": 30,
+                    "top": 197,
+                    "width": 165,
+                    "height": 18
+                  },
+                  "background": {
+                    "color": {
+                      "fixed": "#1F60C4"
+                    }
+                  },
+                  "border": {
+                    "color": {
+                      "fixed": "#3274D9"
+                    },
+                    "width": 1
+                  }
+                },
+                {
+                  "name": "cloudflare",
+                  "type": "rectangle",
+                  "config": {
+                    "text": {
+                      "fixed": "Cloudflare — DNS and proxy for el-jefe.me — Access on argocd + litellm — Tunnel for the AI gateway"
+                    },
+                    "align": "center",
+                    "valign": "middle",
+                    "size": 10
+                  },
+                  "placement": {
+                    "left": 15,
+                    "top": 230,
+                    "width": 195,
+                    "height": 150
+                  },
+                  "background": {
+                    "color": {
+                      "fixed": "#FF983020"
+                    }
+                  },
+                  "border": {
+                    "color": {
+                      "fixed": "#FF9830"
+                    },
+                    "width": 1
+                  }
+                },
+                {
+                  "name": "router",
+                  "type": "rectangle",
+                  "config": {
+                    "text": {
+                      "fixed": "RT-BE88U — Router / Gateway — 192.168.50.1 — Unbound, Skynet, Diversion"
+                    },
+                    "align": "center",
+                    "valign": "middle",
+                    "size": 10
+                  },
+                  "placement": {
+                    "left": 240,
+                    "top": 40,
+                    "width": 138,
+                    "height": 100
+                  },
+                  "background": {
+                    "color": {
+                      "fixed": "#E02F44"
+                    }
+                  },
+                  "border": {
+                    "color": {
+                      "fixed": "#FF7383"
+                    },
+                    "width": 2
+                  }
+                },
+                {
+                  "name": "mesh-router",
+                  "type": "rectangle",
+                  "config": {
+                    "text": {
+                      "fixed": "RT-AX86U Pro — AiMesh node over MoCA — 192.168.50.103 — wg0 10.0.0.6"
+                    },
+                    "align": "center",
+                    "valign": "middle",
+                    "size": 10
+                  },
+                  "placement": {
+                    "left": 385,
+                    "top": 40,
+                    "width": 138,
+                    "height": 100
+                  },
+                  "background": {
+                    "color": {
+                      "fixed": "#E02F44"
+                    }
+                  },
+                  "border": {
+                    "color": {
+                      "fixed": "#FF7383"
+                    },
+                    "width": 2
+                  }
+                },
+                {
+                  "name": "asustor-nas",
+                  "type": "rectangle",
+                  "config": {
+                    "text": {
+                      "fixed": "ASUSTOR AS5402T — 192.168.50.149 — wg0 10.0.0.4 — Loki, NFS, iSCSI, Garage"
+                    },
+                    "align": "center",
+                    "valign": "middle",
+                    "size": 10
+                  },
+                  "placement": {
+                    "left": 530,
+                    "top": 40,
+                    "width": 138,
+                    "height": 100
+                  },
+                  "background": {
+                    "color": {
+                      "fixed": "#B877D9"
+                    }
+                  },
+                  "border": {
+                    "color": {
+                      "fixed": "#CA95E5"
+                    },
+                    "width": 2
+                  }
+                },
+                {
+                  "name": "synology-nas",
+                  "type": "rectangle",
+                  "config": {
+                    "text": {
+                      "fixed": "Synology DS423 — 192.168.50.109 — wg0 10.0.0.5 — NFS, iSCSI, Garage, backups"
+                    },
+                    "align": "center",
+                    "valign": "middle",
+                    "size": 10
+                  },
+                  "placement": {
+                    "left": 675,
+                    "top": 40,
+                    "width": 138,
+                    "height": 100
+                  },
+                  "background": {
+                    "color": {
+                      "fixed": "#56A64B"
+                    }
+                  },
+                  "border": {
+                    "color": {
+                      "fixed": "#73BF69"
+                    },
+                    "width": 2
+                  }
+                },
+                {
+                  "name": "server-m920s",
+                  "type": "rectangle",
+                  "config": {
+                    "text": {
+                      "fixed": "m920s — Server + etcd — 100.64.0.2 — 12 cores, 39GB — Pods 10.42.2.0/24"
+                    },
+                    "align": "center",
+                    "valign": "middle",
+                    "size": 10
+                  },
+                  "placement": {
+                    "left": 240,
+                    "top": 150,
+                    "width": 138,
+                    "height": 100
+                  },
+                  "background": {
+                    "color": {
+                      "fixed": "#1F60C4"
+                    }
+                  },
+                  "border": {
+                    "color": {
+                      "fixed": "#3274D9"
+                    },
+                    "width": 2
+                  }
+                },
+                {
+                  "name": "server-elitedesk",
+                  "type": "rectangle",
+                  "config": {
+                    "text": {
+                      "fixed": "elitedesk — Server + etcd — 100.64.0.8 — 6 cores, 31GB — Pods 10.42.4.0/24"
+                    },
+                    "align": "center",
+                    "valign": "middle",
+                    "size": 10
+                  },
+                  "placement": {
+                    "left": 385,
+                    "top": 150,
+                    "width": 138,
+                    "height": 100
+                  },
+                  "background": {
+                    "color": {
+                      "fixed": "#1F60C4"
+                    }
+                  },
+                  "border": {
+                    "color": {
+                      "fixed": "#3274D9"
+                    },
+                    "width": 2
+                  }
+                },
+                {
+                  "name": "server-m720q",
+                  "type": "rectangle",
+                  "config": {
+                    "text": {
+                      "fixed": "m720q — Server + etcd — 100.64.0.11 — 6 cores, 31GB — Pods 10.42.5.0/24"
+                    },
+                    "align": "center",
+                    "valign": "middle",
+                    "size": 10
+                  },
+                  "placement": {
+                    "left": 530,
+                    "top": 150,
+                    "width": 138,
+                    "height": 100
+                  },
+                  "background": {
+                    "color": {
+                      "fixed": "#1F60C4"
+                    }
+                  },
+                  "border": {
+                    "color": {
+                      "fixed": "#3274D9"
+                    },
+                    "width": 2
+                  }
+                },
+                {
+                  "name": "desktop-marmoset",
+                  "type": "rectangle",
+                  "config": {
+                    "text": {
+                      "fixed": "marmoset — Desktop, tainted — 100.64.0.3 — 8 cores, 16GB, GTX 1080 — Pods 10.42.1.0/24"
+                    },
+                    "align": "center",
+                    "valign": "middle",
+                    "size": 10
+                  },
+                  "placement": {
+                    "left": 675,
+                    "top": 150,
+                    "width": 138,
+                    "height": 100
+                  },
+                  "background": {
+                    "color": {
+                      "fixed": "#8F3BB8"
+                    }
+                  },
+                  "border": {
+                    "color": {
+                      "fixed": "#A352CC"
+                    },
+                    "width": 2
+                  }
+                },
+                {
+                  "name": "gpu-dm",
+                  "type": "rectangle",
+                  "config": {
+                    "text": {
+                      "fixed": "debian-marmoset — GPU worker — 100.64.0.12 — 16 cores, 15GB — Pods 10.42.3.0/24"
+                    },
+                    "align": "center",
+                    "valign": "middle",
+                    "size": 10
+                  },
+                  "placement": {
+                    "left": 240,
+                    "top": 260,
+                    "width": 138,
+                    "height": 100
+                  },
+                  "background": {
+                    "color": {
+                      "fixed": "#8F3BB8"
+                    }
+                  },
+                  "border": {
+                    "color": {
+                      "fixed": "#A352CC"
+                    },
+                    "width": 2
+                  }
+                },
+                {
+                  "name": "gpu-neon",
+                  "type": "rectangle",
+                  "config": {
+                    "text": {
+                      "fixed": "neonmarmoset — GPU worker — 100.64.0.15 — 16 cores, 15GB — Pods 10.42.0.0/24"
+                    },
+                    "align": "center",
+                    "valign": "middle",
+                    "size": 10
+                  },
+                  "placement": {
+                    "left": 385,
+                    "top": 260,
+                    "width": 138,
+                    "height": 100
+                  },
+                  "background": {
+                    "color": {
+                      "fixed": "#8F3BB8"
+                    }
+                  },
+                  "border": {
+                    "color": {
+                      "fixed": "#A352CC"
+                    },
+                    "width": 2
+                  }
+                },
+                {
+                  "name": "overlay-legend",
+                  "type": "rectangle",
+                  "config": {
+                    "text": {
+                      "fixed": "Overlay: Tailscale (Headscale) — 100.64.0.0/10 — Flannel VXLAN runs over it"
+                    },
+                    "align": "center",
+                    "valign": "middle",
+                    "size": 10
+                  },
+                  "placement": {
+                    "left": 530,
+                    "top": 260,
+                    "width": 138,
+                    "height": 100
+                  },
+                  "background": {
+                    "color": {
+                      "fixed": "#5794F220"
+                    }
+                  },
+                  "border": {
+                    "color": {
+                      "fixed": "#5794F2"
+                    },
+                    "width": 1
+                  }
+                },
+                {
+                  "name": "wg-legend",
+                  "type": "rectangle",
+                  "config": {
+                    "text": {
+                      "fixed": "WireGuard mesh wg0 — 10.0.0.0/24 — NAS access, Loki log shipping, Garage metrics"
+                    },
+                    "align": "center",
+                    "valign": "middle",
+                    "size": 10
+                  },
+                  "placement": {
+                    "left": 675,
+                    "top": 260,
+                    "width": 138,
+                    "height": 100
+                  },
+                  "background": {
+                    "color": {
+                      "fixed": "#5794F220"
+                    }
+                  },
+                  "border": {
+                    "color": {
+                      "fixed": "#5794F2"
+                    },
+                    "width": 1
+                  }
+                }
+              ],
+              "connections": [
+                {
+                  "source": {
+                    "name": "cp-node"
+                  },
+                  "target": {
+                    "name": "router"
+                  },
+                  "color": {
+                    "fixed": "#5794F2"
+                  },
+                  "size": {
+                    "fixed": 2
+                  }
+                },
+                {
+                  "source": {
+                    "name": "worker-node"
+                  },
+                  "target": {
+                    "name": "router"
+                  },
+                  "color": {
+                    "fixed": "#5794F2"
+                  },
+                  "size": {
+                    "fixed": 2
+                  }
+                },
+                {
+                  "source": {
+                    "name": "router"
+                  },
+                  "target": {
+                    "name": "gpu-node"
+                  },
+                  "color": {
+                    "fixed": "#FF9830"
+                  },
+                  "size": {
+                    "fixed": 2
+                  }
+                },
+                {
+                  "source": {
+                    "name": "router"
+                  },
+                  "target": {
+                    "name": "asustor-nas"
+                  },
+                  "color": {
+                    "fixed": "#FF9830"
+                  },
+                  "size": {
+                    "fixed": 2
+                  }
+                },
+                {
+                  "source": {
+                    "name": "router"
+                  },
+                  "target": {
+                    "name": "synology-nas"
+                  },
+                  "color": {
+                    "fixed": "#FF9830"
+                  },
+                  "size": {
+                    "fixed": 2
+                  }
+                },
+                {
+                  "source": {
+                    "name": "cp-node"
+                  },
+                  "target": {
+                    "name": "gpu-node"
+                  },
+                  "color": {
+                    "fixed": "#5794F2"
+                  },
+                  "size": {
+                    "fixed": 1
+                  }
+                },
+                {
+                  "source": {
+                    "name": "cp-node"
+                  },
+                  "target": {
+                    "name": "worker-node"
+                  },
+                  "color": {
+                    "fixed": "#5794F2"
+                  },
+                  "size": {
+                    "fixed": 1
+                  }
+                },
+                {
+                  "source": {
+                    "name": "worker-node"
+                  },
+                  "target": {
+                    "name": "gpu-node"
+                  },
+                  "color": {
+                    "fixed": "#5794F2"
+                  },
+                  "size": {
+                    "fixed": 1
+                  }
+                },
+                {
+                  "source": {
+                    "name": "cp-node"
+                  },
+                  "target": {
+                    "name": "asustor-nas"
+                  },
+                  "color": {
+                    "fixed": "#5794F2"
+                  },
+                  "size": {
+                    "fixed": 1
+                  }
+                },
+                {
+                  "source": {
+                    "name": "worker-node"
+                  },
+                  "target": {
+                    "name": "asustor-nas"
+                  },
+                  "color": {
+                    "fixed": "#5794F2"
+                  },
+                  "size": {
+                    "fixed": 1
+                  }
+                },
+                {
+                  "source": {
+                    "name": "gpu-node"
+                  },
+                  "target": {
+                    "name": "asustor-nas"
+                  },
+                  "color": {
+                    "fixed": "#5794F2"
+                  },
+                  "size": {
+                    "fixed": 1
+                  }
+                }
+              ],
+              "type": "frame",
+              "name": "root"
+            }
+          }
+        },
+        {
+          "title": "Memory Usage by Pod",
+          "description": "Pod memory consumption — larger bars = more memory used",
+          "type": "bargauge",
+          "gridPos": {
+            "h": 12,
+            "w": 12,
+            "x": 0,
+            "y": 31
+          },
+          "id": 3,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sort_desc(topk(20, sum by (pod) (container_memory_working_set_bytes{namespace=\"default\", container!=\"\", container!=\"POD\"})))",
+              "legendFormat": "{{pod}}",
+              "instant": true
+            }
+          ],
+          "options": {
+            "orientation": "horizontal",
+            "displayMode": "gradient",
+            "showUnfilled": true,
+            "minVizHeight": 16,
+            "minVizWidth": 0,
+            "namePlacement": "auto",
+            "reduceOptions": {
+              "values": false,
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": ""
+            }
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "bytes",
+              "color": {
+                "mode": "continuous-BlYlRd"
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "#EAB839",
+                    "value": 268435456
+                  },
+                  {
+                    "color": "red",
+                    "value": 536870912
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          }
+        },
+        {
+          "title": "CPU Usage by Pod",
+          "description": "Pod CPU consumption — larger bars = more CPU used",
+          "type": "bargauge",
+          "gridPos": {
+            "h": 12,
+            "w": 12,
+            "x": 12,
+            "y": 31
+          },
+          "id": 4,
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sort_desc(topk(20, sum by (pod) (rate(container_cpu_usage_seconds_total{namespace=\"default\", container!=\"\", container!=\"POD\"}[5m]))))",
+              "legendFormat": "{{pod}}",
+              "instant": true
+            }
+          ],
+          "options": {
+            "orientation": "horizontal",
+            "displayMode": "gradient",
+            "showUnfilled": true,
+            "minVizHeight": 16,
+            "minVizWidth": 0,
+            "namePlacement": "auto",
+            "reduceOptions": {
+              "values": false,
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": ""
+            }
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "decimals": 3,
+              "color": {
+                "mode": "continuous-BlYlRd"
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "#EAB839",
+                    "value": 0.5
+                  },
+                  {
+                    "color": "red",
+                    "value": 1.0
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          }
+        }
+      ],
+      "schemaVersion": 39,
+      "tags": [
+        "kubernetes",
+        "cluster",
+        "infrastructure"
+      ],
+      "templating": {
+        "list": []
+      },
+      "time": {
+        "from": "now-1h",
+        "to": "now"
+      },
+      "timepicker": {},
+      "timezone": "UTC",
+      "title": "K3s Cluster Overview",
+      "uid": "k3s-cluster-overview",
+      "version": 1,
+      "refresh": "1m"
+    }

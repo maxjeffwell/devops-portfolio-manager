@@ -11,8 +11,15 @@ spec:
     - port: 6443
       protocol: TCP
     to:
+    # 2026-12-18: was 86.48.29.183 (public address of the retired control-plane VPS
+    # vmi2951245, no longer ours). kube-router matches egress post-DNAT, so these are the
+    # tailnet addresses the three k3s servers advertise (m920s, m720q, elitedesk).
     - ipBlock:
-        cidr: 86.48.29.183/32
+        cidr: 100.64.0.2/32
+    - ipBlock:
+        cidr: 100.64.0.11/32
+    - ipBlock:
+        cidr: 100.64.0.8/32
   podSelector:
     matchLabels:
       app: cloudflared-ai-gateway

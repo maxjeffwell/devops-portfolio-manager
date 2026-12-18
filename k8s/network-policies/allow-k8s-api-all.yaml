@@ -16,11 +16,10 @@ spec:
     - port: 6443
       protocol: TCP
     to:
-    # tailnet address of vmi2951245 (advertise-address since 2026-05-05)
-    - ipBlock:
-        cidr: 100.64.0.1/32
-    # 2026-09-25: m920s, m720q, elitedesk are k3s servers too; the kubernetes
-    # service load-balances across all apiservers.
+    # Tailnet addresses the three k3s servers advertise (m920s, m720q, elitedesk); the
+    # kubernetes service load-balances across all apiservers.
+    # 2026-12-18: removed 100.64.0.1, the retired control-plane VPS vmi2951245; that
+    # tailnet address now belongs to another device.
     - ipBlock:
         cidr: 100.64.0.2/32
     - ipBlock:

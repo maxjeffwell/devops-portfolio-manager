@@ -11,25 +11,23 @@ spec:
   - Egress
   egress:
   # Allow access to Kubernetes API server on host
-  # (kube-router matches post-DNAT: VIP traffic arrives as 100.64.0.1:6443)
+  # (kube-router matches post-DNAT: ClusterIP traffic arrives as <server tailnet address>:6443)
+  # 2026-12-18: removed 100.64.0.1 and 86.48.29.183, the tailnet and public addresses of the
+  # retired control-plane VPS vmi2951245 (100.64.0.1 now belongs to another tailnet device).
   - ports:
     - port: 6443
       protocol: TCP
     - port: 443
       protocol: TCP
     to:
-    - ipBlock:
-        cidr: 100.64.0.1/32
-    # 2026-09-25: m920s, m720q, elitedesk are k3s servers too; the kubernetes
-    # service load-balances across all apiservers.
+    # m920s, m720q, elitedesk: the k3s servers; the kubernetes service load-balances
+    # across all three apiservers.
     - ipBlock:
         cidr: 100.64.0.2/32
     - ipBlock:
         cidr: 100.64.0.11/32
     - ipBlock:
         cidr: 100.64.0.8/32
-    - ipBlock:
-        cidr: 86.48.29.183/32
   # Allow access to Kubernetes service ClusterIP
   - ports:
     - port: 443
