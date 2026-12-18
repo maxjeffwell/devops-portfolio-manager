@@ -950,6 +950,21 @@ kube-prometheus-stack:
       scheme: http
 
   kube-state-metrics:
+    # 2026-12-18: run next to Prometheus. Its scrape reply is about 8 MB every 30 s; from
+    # another node that burst overflowed the sender's tailscale0 queue (500 packets) and the
+    # node dropped ~55,000 unrelated packets an hour (seen as KubeBlocks roleProbe timeouts on
+    # redis-ha). On the same node the scrape stays on the pod bridge. Preferred, not required:
+    # it follows wherever Prometheus is, and still schedules if that node is full.
+    affinity:
+      podAffinity:
+        preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 100
+            podAffinityTerm:
+              topologyKey: kubernetes.io/hostname
+              labelSelector:
+                matchLabels:
+                  app.kubernetes.io/name: prometheus
+                  operator.prometheus.io/name: prometheus-kube-prometheus-prometheus
     # 2026-12-07: expose the standard app.kubernetes.io labels of pods and volume claims as
     # kube_pod_labels / kube_persistentvolumeclaim_labels. PMM's Kubernetes dashboards group by
     # them (which pods belong to which database cluster); without an allow-list kube-state-metrics
