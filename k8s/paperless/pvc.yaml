@@ -1,5 +1,5 @@
 # The documents, on the Mayastor SATA tier with two replicas (m920s-sata2-pool + m720q-satatier-pool).
-# Owner decision 2026-12-03: 20 GiB. The class has reclaim policy Retain.
+# Owner decision 2026-12-03: 20 GiB, volume kept on deletion (PV reclaim policy Retain).
 # One volume, four sub-paths: media (the documents), data (search index, classifier, LLM index),
 # consume (where scanservjs writes and Paperless picks up) and export.
 apiVersion: v1
@@ -13,7 +13,10 @@ metadata:
     argocd.argoproj.io/sync-options: Delete=false,Prune=false
 spec:
   accessModes: [ReadWriteOnce]
-  storageClassName: mayastor-2-sata
+  # 2026-12-18: thin (was mayastor-2-sata, thick: 20 GiB reserved on two pools for 60 MB of data).
+  # This class's reclaim policy is Delete, so the PV itself was set to Retain by hand; check
+  # `kubectl get pv` shows Retain if this claim is ever recreated.
+  storageClassName: mayastor-2-sata-thin
   resources:
     requests:
       storage: 20Gi
