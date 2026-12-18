@@ -1,10 +1,12 @@
-# vaultwarden.el-jefe.me is Cloudflare ORANGE-PROXIED (like argocd, not grey
-# like jellyfin). Therefore:
-#  - DNS-01 issuer (letsencrypt-prod-dns): HTTP-01 is unreliable through the
-#    proxy; DNS-01 validates via the zone regardless of proxy state.
-#  - Cloudflare SSL/TLS mode must be Full (strict) — origin has a real LE cert.
-#  - Traefik must trust Cloudflare forwarded headers so CrowdSec/Vaultwarden see
-#    the real client IP (verify forwardedHeaders.trustedIPs covers CF ranges).
+# 2026-12-18: closed to the internet (was Cloudflare orange-proxied and public).
+# kube-system/home-and-tailnet-only admits the home address, the OMR egress and
+# the cluster pod range (how tailnet devices arrive: headscale resolves this
+# name to the VPS's tailnet address for them, /etc/headscale/extra-records.json
+# on debian-marmoset). The middleware is written by crowdsec-home-wan-sync on
+# m720q/elitedesk, NOT by this repo; if it is missing Traefik refuses the route.
+#  - There is no public DNS record for this name any more.
+#  - DNS-01 issuer (letsencrypt-prod-dns) validates via the zone, so the
+#    certificate renews without any public record or inbound HTTP.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -13,7 +15,7 @@ metadata:
   annotations:
     cert-manager.io/cluster-issuer: letsencrypt-prod-dns
     traefik.ingress.kubernetes.io/router.entrypoints: websecure
-    traefik.ingress.kubernetes.io/router.middlewares: kube-system-crowdsec-bouncer@kubernetescrd,vaultwarden-vaultwarden-cdn-only@kubernetescrd,vaultwarden-vaultwarden-hsts@kubernetescrd
+    traefik.ingress.kubernetes.io/router.middlewares: kube-system-home-and-tailnet-only@kubernetescrd,kube-system-crowdsec-bouncer@kubernetescrd,vaultwarden-vaultwarden-hsts@kubernetescrd
     traefik.ingress.kubernetes.io/router.tls: "true"
 spec:
   ingressClassName: traefik

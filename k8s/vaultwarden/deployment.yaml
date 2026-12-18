@@ -99,11 +99,12 @@ spec:
               value: "true"
             - name: SHOW_PASSWORD_HINT
               value: "false"
-            # Real client address for logs, new-device mails and the built-in
-            # login rate limiter. Only safe together with the cdn-only
-            # middleware (middlewares.yaml); default X-Real-IP is the CDN edge.
+            # Client address for logs, new-device mails and the built-in login
+            # rate limiter. X-Real-IP is set by Traefik from the TCP peer.
+            # 2026-12-18: was CF-Connecting-IP; requests no longer come through
+            # Cloudflare, so that header would be whatever the client sends.
             - name: IP_HEADER
-              value: "CF-Connecting-IP"
+              value: "X-Real-IP"
             - name: ADMIN_TOKEN
               valueFrom:
                 secretKeyRef:
