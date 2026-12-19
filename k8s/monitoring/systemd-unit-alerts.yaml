@@ -26,13 +26,13 @@ spec:
         - alert: HostSystemdCollectorDown
           # Without this the alert above would go quiet if the exporter lost its
           # D-Bus connection.
-          # marmoset is excluded: it is the one Ubuntu node, and there dbus-daemon
-          # enforces AppArmor mediation, which refuses the containerd-confined
-          # pod ("An AppArmor policy prevents this sender"). It is a laptop that
-          # hosts no services, so the pod is not run unconfined just for this.
-          expr: |
-            node_scrape_collector_success{job="node-exporter", collector="systemd"} == 0
-            unless on (namespace, pod) kube_pod_info{node="marmoset"}
+          # marmoset was excluded until 2026-12-19. It is the one Ubuntu node, and
+          # there dbus-daemon enforces AppArmor on bus messages, which refused the
+          # containerd-confined pod. Fixed on the host: its container profile
+          # (/etc/apparmor.d/cri-containerd.apparmor.d) now has
+          # "dbus (send, receive) bus=system,". If that file is ever replaced the
+          # collector fails again and this alert will say so.
+          expr: node_scrape_collector_success{job="node-exporter", collector="systemd"} == 0
           for: 15m
           labels:
             severity: warning
