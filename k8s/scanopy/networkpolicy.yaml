@@ -25,13 +25,13 @@ spec:
       ports:
         - port: 60072
           protocol: TCP
-    # The scanning daemon, which will run with host networking on marmoset and so arrives
-    # from that node's own addresses (tailnet address and flannel gateway), not a pod address.
+    # The scanning daemon runs with host networking on m920s and so arrives from that node's
+    # own addresses (tailnet address and flannel gateway), not a pod address.
     - from:
         - ipBlock:
-            cidr: 100.64.0.3/32
+            cidr: 100.64.0.2/32
         - ipBlock:
-            cidr: 10.42.1.0/32
+            cidr: 10.42.2.0/32
       ports:
         - port: 60072
           protocol: TCP

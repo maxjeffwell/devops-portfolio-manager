@@ -1,11 +1,11 @@
-# Scanopy scanning daemon, on marmoset only (user's choice 2026-12-18: the desktop first, so a
-# device that reacts badly to being scanned blocks a desktop and not a storage server).
+# Scanopy scanning daemon, on m920s (moved from marmoset 2026-12-18 at the user's request once a
+# first scan from the desktop had shown nothing reacts badly; m920s reaches both LANs).
 #
 # This is the part that sends packets at the network. Guard rails, all deliberate:
-#   - SCANOPY_INTERFACES limits it to marmoset's main LAN port (192.168.50.0/24). Without it the
-#     daemon would also scan the OMR LAN (192.168.100.0/24), the WireGuard mesh and more.
+#   - SCANOPY_INTERFACES limits it to bond0 (192.168.50.0/24) and eno1 (the OMR LAN,
+#     192.168.100.0/24). Without it the daemon would also scan the WireGuard mesh and more.
 #   - No SNMP credential is attached to the site (the default "SNMP (public)" was removed), and
-#     marmoset has a firewall rule (scanopy-switch-guard.service) that drops SNMP to the TRENDnet
+#     m920s has a firewall rule (scanopy-switch-guard.service) that drops SNMP to the TRENDnet
 #     switch 192.168.50.200 and everything root sends to it. That rule matches uid 0, so this
 #     container must keep running as root.
 #   - In the Scanopy UI the discovery should stay manual with Full Scan Interval 0 (light scans).
@@ -31,12 +31,7 @@ spec:
         app: scanopy-daemon
     spec:
       nodeSelector:
-        kubernetes.io/hostname: marmoset
-      tolerations:
-        - key: workload
-          operator: Equal
-          value: laptop
-          effect: NoSchedule
+        kubernetes.io/hostname: m920s
       hostNetwork: true
       dnsPolicy: ClusterFirstWithHostNet
       containers:
@@ -51,11 +46,11 @@ spec:
                   name: scanopy-daemon
                   key: SCANOPY_DAEMON_API_KEY
             - name: SCANOPY_NAME
-              value: "marmoset"
+              value: "m920s"
             - name: SCANOPY_MODE
               value: "daemon_poll"
             - name: SCANOPY_INTERFACES
-              value: "enxf44dad05f15d"
+              value: "bond0,eno1"
             - name: SCANOPY_BIND_ADDRESS
               value: "127.0.0.1"
           securityContext:
@@ -63,7 +58,7 @@ spec:
             privileged: false
             allowPrivilegeEscalation: false
             # NET_RAW only (ARP and raw probes). NOT NET_ADMIN: with it, root in the host network
-            # namespace could rewrite marmoset's firewall and remove the switch guard.
+            # namespace could rewrite the host's firewall and remove the switch guard.
             capabilities:
               drop: ["ALL"]
               add: ["NET_RAW"]
