@@ -125,9 +125,12 @@ def check_separate():
     check(not any("persistentVolumeClaim" in v for v in pod(dep).get("volumes", [])), "compactor has a persistent volume")
     # 3Gi since 2026-12-19 (owner: more headroom than 2Gi). GOMEMLIMIT must stay
     # below the limit, or Go will not collect before the kernel kills the pod.
-    check(limits(dep) == {"cpu": "2", "memory": "3Gi"}, "compactor limits are %r" % limits(dep))
-    check(requests(dep) == {"cpu": "500m", "memory": "512Mi"}, "compactor requests are %r" % requests(dep))
-    check(env(dep, "GOMAXPROCS") == "2" and env(dep, "GOMEMLIMIT") == "2700MiB", "compactor Go limits (GOMEMLIMIT %r)" % env(dep, "GOMEMLIMIT"))
+    check(limits(dep) == {"cpu": "4", "memory": "3Gi"}, "compactor limits are %r" % limits(dep))
+    check(requests(dep) == {"cpu": "1", "memory": "512Mi"}, "compactor requests are %r" % requests(dep))
+    # GOMAXPROCS is the real ceiling: Go never runs more threads than this, so it
+    # must equal the CPU limit (less wastes the limit, more gets throttled in bursts).
+    check(env(dep, "GOMAXPROCS") == limits(dep)["cpu"] == "4", "compactor GOMAXPROCS %r does not match its CPU limit" % env(dep, "GOMAXPROCS"))
+    check(env(dep, "GOMEMLIMIT") == "2700MiB", "compactor GOMEMLIMIT is %r" % env(dep, "GOMEMLIMIT"))
     check(preferred_hostname(dep) == "m920s", "compactor does not prefer m920s")
     na = pod(dep).get("affinity", {}).get("nodeAffinity", {})
     check("requiredDuringSchedulingIgnoredDuringExecution" not in na, "compactor is hard-pinned to a node")

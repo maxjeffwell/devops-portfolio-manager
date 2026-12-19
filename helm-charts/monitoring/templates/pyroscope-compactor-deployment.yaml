@@ -72,7 +72,7 @@ spec:
               value: {{ .Values.pyroscope.compactor.goMemLimit | quote }}
             # Match the Go scheduler to the CPU limit below.
             - name: GOMAXPROCS
-              value: "2"
+              value: {{ .Values.pyroscope.compactor.resources.limits.cpu | quote }}
           ports:
             - name: http
               containerPort: 4040

@@ -209,12 +209,17 @@ pyroscope:
     # Preferred, never required: CPU-heavy work goes to m920s when it can.
     preferredNode: m920s
     goMemLimit: 2700MiB
+    # 2026-12-19 (owner): CPU 2 -> 4 cores (request 500m -> 1). At 2 it ran flat out
+    # (1.87 cores, throttled 0.3%): the ceiling was GOMAXPROCS, which the template
+    # sets from limits.cpu, so keep that a whole number. m920s: 12 CPUs, 43% busy.
+    # 🪤 Its block downloads/uploads come in bursts that showed up as slow etcd
+    # probes on 12/19; more CPU means more of that while a backlog lasts.
     resources:
       requests:
-        cpu: 500m
+        cpu: "1"
         memory: 512Mi
       limits:
-        cpu: "2"
+        cpu: "4"
         # 2026-12-19 (owner): 2Gi -> 3Gi for headroom. Measured in its first half hour
         # on the backlog: 0.8Gi typical, 1.07Gi peak, limit never touched. goMemLimit
         # below must stay under this (about 90%).
