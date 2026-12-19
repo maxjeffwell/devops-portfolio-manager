@@ -41,13 +41,15 @@ spec:
         - alert: PyroscopeCompactorNoSuccessfulRun
           # The timestamp is 0 from process start until the first complete run, so
           # that case is judged by how long the process has been up instead.
+          # Since 2026-12-19 the compactor is its own pod (pyroscope-compactor-*);
+          # pyroscope-0 is kept in the selector for the single-pod rollback layout.
           expr: |
             (time() - max(pyroscope_compactor_last_successful_run_timestamp_seconds > 0)) > 36 * 3600
             or
             (
               max(pyroscope_compactor_last_successful_run_timestamp_seconds) == 0
               and on ()
-              (time() - max(process_start_time_seconds{pod=~"pyroscope-.*"})) > 36 * 3600
+              (time() - max(process_start_time_seconds{pod=~"pyroscope-compactor-.*|pyroscope-0"})) > 36 * 3600
             )
           for: 1h
           labels:
