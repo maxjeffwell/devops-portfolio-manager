@@ -23,7 +23,9 @@ metadata:
   name: pyroscope-headless
   labels:
     app.kubernetes.io/name: pyroscope
-    app.kubernetes.io/component: monolithic
+    # Not "monolithic": the ServiceMonitor selects on that label, and matching
+    # this Service too scraped pyroscope-0 twice (two jobs, doubled sums).
+    app.kubernetes.io/component: headless
 spec:
   type: ClusterIP
   clusterIP: None

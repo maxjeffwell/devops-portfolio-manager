@@ -40,19 +40,20 @@ spec:
               block for deletion (deletion-mark.json in the block folder and in markers/) let
               the compactor move on.
         - alert: PyroscopeCompactorNoSuccessfulRun
-          # The timestamp is 0 from process start until the first complete run, so
-          # that case is judged by how long the process has been up instead.
-          # The start time is taken only from the pod that exports the compactor's
-          # metric: its own pod since 2026-12-19, pyroscope-0 in the single-pod layout.
-          # (The newest start of ANY Pyroscope pod would let a restart of the main pod
-          # postpone this alert by 36 hours.)
+          # The timestamp lives in the compactor process: it is 0 after every restart
+          # until the next complete run, and each new pod is a new series. So look
+          # back over time and across pods instead of at the current value:
+          #   first part  - a run did succeed within 7 days, but over 36 hours ago;
+          #   second part - no success at all in 36 hours, by a compactor that already
+          #                 existed 36 hours ago (so a fresh install stays quiet).
+          # Restarts do not reset either part.
           expr: |
-            (time() - max(pyroscope_compactor_last_successful_run_timestamp_seconds > 0)) > 36 * 3600
+            (time() - (max(max_over_time(pyroscope_compactor_last_successful_run_timestamp_seconds[7d])) > 0)) > 36 * 3600
             or
             (
-              max(pyroscope_compactor_last_successful_run_timestamp_seconds) == 0
+              max(max_over_time(pyroscope_compactor_last_successful_run_timestamp_seconds[36h])) == 0
               and on ()
-              (time() - max(process_start_time_seconds and on (pod, job) pyroscope_compactor_last_successful_run_timestamp_seconds)) > 36 * 3600
+              max(max_over_time(pyroscope_compactor_last_successful_run_timestamp_seconds[1h] offset 36h))
             )
           for: 1h
           labels:
@@ -76,4 +77,19 @@ spec:
               The cleaner that deletes merged and expired blocks is failing repeatedly, so
               the bucket is not shrinking. Check
               kubectl -n monitoring logs deploy/pyroscope-compactor | grep component=cleaner | grep -i error
+              (pyroscope-0 if the compactor has been folded back into one pod).
+        - alert: PyroscopeCompactorAbsent
+          # The three rules above return nothing when the compactor is not there at
+          # all (Deployment missing, Pending or scaled to 0), so say it explicitly.
+          expr: absent(pyroscope_compactor_runs_started_total)
+          for: 30m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Pyroscope's compactor is not running"
+            description: >-
+              No compactor has reported metrics for 30 minutes, so nothing merges blocks or
+              applies retention. Check
+              kubectl -n monitoring get deploy/pyroscope-compactor and
+              kubectl -n monitoring logs deploy/pyroscope-compactor
               (pyroscope-0 if the compactor has been folded back into one pod).

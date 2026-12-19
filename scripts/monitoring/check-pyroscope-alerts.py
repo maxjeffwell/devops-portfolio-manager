@@ -33,20 +33,24 @@ def query(expr):
     return d["data"]["result"]
 
 
-check(set(rules) == {"PyroscopeCompactorRunsFailing", "PyroscopeCompactorNoSuccessfulRun", "PyroscopeBlockCleanupFailing"}, "rule set changed")
+check(set(rules) == {"PyroscopeCompactorRunsFailing", "PyroscopeCompactorNoSuccessfulRun",
+                     "PyroscopeBlockCleanupFailing", "PyroscopeCompactorAbsent"}, "rule set is %r" % sorted(rules))
 for name, r in rules.items():
     d = r["annotations"]["description"]
     # The compactor is its own pod: its log is not in pyroscope-0 any more.
     check("deploy/pyroscope-compactor" in d, name + ": description does not point at the compactor's log")
     query(r["expr"])  # must parse and evaluate
 
-# The start time used for "never completed a run" must be the compactor
-# process's own, not the newest of every Pyroscope pod (a restart of the main
-# pod would otherwise push the alert out by 36 hours).
+# "No successful run" must survive restarts: the timestamp lives in the process
+# and is 0 after every restart, and a new pod name starts a new series. So the
+# rule has to look back over time and across pods, not at the current value or
+# at a process start time (which every restart resets).
 expr = rules["PyroscopeCompactorNoSuccessfulRun"]["expr"]
-m = re.search(r"max\((process_start_time_seconds[^)]*\band on \(pod, job\) pyroscope_compactor_last_successful_run_timestamp_seconds)\)", expr)
-check(m is not None, "start time is not tied to the pod that exports the compactor metric")
-series = query(m.group(1))
-pods = sorted({s["metric"]["pod"] for s in series})
-check(len(pods) == 1 and pods[0].startswith("pyroscope-compactor-"), "start-time selector matches %r, want only the compactor pod" % pods)
+check("process_start_time_seconds" not in expr, "rule still depends on a process start time (a restart resets its clock)")
+m = re.search(r"max\(max_over_time\(pyroscope_compactor_last_successful_run_timestamp_seconds\[7d\]\)\)", expr)
+check(m is not None, "rule does not look back over time for the last success")
+seen = query(m.group(0))
+check(seen and float(seen[0]["value"][1]) > 0, "no success found in 7 days by the look-back (expected the 2026-12-19 09:11 UTC run)")
+# The absence rule must be quiet while the compactor is up.
+check(query(rules["PyroscopeCompactorAbsent"]["expr"]) == [], "PyroscopeCompactorAbsent is true although the compactor is running")
 print("OK")

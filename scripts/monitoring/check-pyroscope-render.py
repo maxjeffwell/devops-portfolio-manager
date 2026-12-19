@@ -108,6 +108,11 @@ def check_separate():
     check(vct["spec"]["resources"]["requests"]["storage"] == "10Gi", "main volume size is wrong")
     check(mount_path(sts, "storage") == "/data", "main volume is not mounted at /data")
     check(pod(sts).get("nodeSelector") == {"node-role.kubernetes.io/control-plane": "true"}, "main pod nodeSelector")
+    # Owner's placement (2026-12-19): main pod on m720q, compactor on m920s.
+    # Preferred, never required: the replicated volume lets it move if m720q is down.
+    check(preferred_hostname(sts) == "m720q", "main pod does not prefer m720q (got %r)" % preferred_hostname(sts))
+    check("requiredDuringSchedulingIgnoredDuringExecution" not in pod(sts).get("affinity", {}).get("nodeAffinity", {}),
+          "main pod is hard-pinned to a node")
 
     # compactor: own budget, no persistent volume, prefers (never requires) m920s
     check(arg(dep, "-target") == "compactor", "compactor -target is %r" % arg(dep, "-target"))
@@ -151,6 +156,12 @@ def check_separate():
     main_svc = find(docs, "Service", "pyroscope")
     check(main_svc["spec"]["selector"].get("app.kubernetes.io/component") == "monolithic",
           "Service pyroscope must keep selecting only the main pod")
+    # The headless Service fronts the same pod: if the ServiceMonitor matched it
+    # too, every metric of pyroscope-0 would exist twice (two jobs) and sums double.
+    want = find(docs, "ServiceMonitor", "pyroscope")["spec"]["selector"]["matchLabels"]
+    matched = [d["metadata"]["name"] for d in docs if d.get("kind") == "Service"
+               and all(d["metadata"].get("labels", {}).get(k) == v for k, v in want.items())]
+    check(matched == ["pyroscope"], "ServiceMonitor pyroscope matches Services %r, want only 'pyroscope'" % matched)
     csvc = find(docs, "Service", "pyroscope-compactor")
     check(csvc is not None and csvc["spec"]["selector"].get("app.kubernetes.io/component") == "compactor", "compactor Service")
     sm = find(docs, "ServiceMonitor", "pyroscope-compactor")

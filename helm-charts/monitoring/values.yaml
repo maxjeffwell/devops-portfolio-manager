@@ -149,22 +149,23 @@ tempoRedis:
   # dragged elitedesk's node-wide PSI to ~70%. Negligible cost for a cache.
   forceEpoll: true
 
-# Pyroscope - Continuous profiling (monolithic mode, Garage S3 backend)
+# Pyroscope - Continuous profiling (Garage S3 backend). Two workloads since
+# 2026-12-19: this pod (everything but the compactor) and pyroscope-compactor.
 pyroscope:
   enabled: true
   image:
     repository: grafana/pyroscope
     tag: "1.18.1"
   priorityClassName: monitoring
-  # 2026-10-02: hostname pin removed to free memory on debian-marmoset. Storage is
-  # lvm-localpv, so the new PV binds wherever the scheduler first places the pod
-  # (WaitForFirstConsumer) and the PV's own node affinity keeps it there. Flushed
-  # blocks live in garage S3, so recreating the local volume loses no history.
-  # (was: 9/27 moved off elitedesk -> pinned to debian-marmoset)
+  # History: pinned to debian-marmoset (9/27), then node-local LVM wherever it first
+  # landed (10/02, in practice m720q).
   # 2026-12-19: the three servers. The volume is replicated now (see persistence),
   # so the pod can run on any of them; same rule as Tempo.
   nodeSelector:
     node-role.kubernetes.io/control-plane: "true"
+  # Owner's placement (2026-12-19): this pod on m720q, the compactor on m920s, not
+  # elitedesk. Preferred, never required: it can still move if m720q is down.
+  preferredNode: m720q
   resources:
     requests:
       # Raised 100m -> 200m 2026-09-07. Unlike most of elitedesk (which is
@@ -182,6 +183,9 @@ pyroscope:
       # backlog, and the pod's GOMEMLIMIT is 1800MiB, which only helps when it
       # is BELOW this limit. Earlier: 2Gi -> 1536Mi, peak was ~67% of that.
       memory: 2Gi
+      # (The 1.3-1.45Gi above was measured with the compactor inside this pod. Without
+      # it the pod idles near 0.9Gi; 2Gi stays because a wide historical query got
+      # it OOM-killed at this limit on 2026-12-19.)
       # 2026-12-19: this pod briefly had a 1500m CPU limit, because the compactor
       # inside it took 2.9 of m720q's 6 cores. The compactor is its own workload
       # now (compactor: below) and carries the limit; this pod is back to none.
@@ -195,7 +199,8 @@ pyroscope:
     size: 10Gi
   # 2026-12-19: the compactor runs as its own Deployment, so compaction has its
   # own CPU budget and cannot starve ingestion or queries. It needs no
-  # persistent volume. separate: false puts everything back in one pod.
+  # persistent volume. separate: false puts everything back in one pod. Change it
+  # HERE and commit: a --set on the command line is undone by the next upgrade.
   # Design: docs/superpowers/specs/2026-12-19-pyroscope-compactor-split-design.md
   compactor:
     separate: true
