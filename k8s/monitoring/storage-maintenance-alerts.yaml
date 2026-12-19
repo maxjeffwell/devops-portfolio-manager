@@ -1,0 +1,325 @@
+---
+# "Is the housekeeping still happening?" for the four storage backends and the
+# weekly volume trim. Written 2026-12-19, after Pyroscope's compactor was found
+# to have failed on every run for three months: ingestion and queries kept
+# working, so nothing noticed, and no alert asked whether the background jobs
+# were succeeding. An audit the same day showed that none of these jobs had an
+# alert either (Pyroscope's compactor has its own file,
+# pyroscope-compactor-alerts.yaml).
+#
+# Conventions:
+# - "Stale" rules look back over time and across pods with max_over_time: these
+#   timestamps live in the process, are 0 after every restart until the next
+#   success, and a new pod is a new series. First part: a success within 7 days
+#   but too long ago. Second part: no success at all in the window, by a process
+#   that already existed then (so a fresh install stays quiet).
+# - max(), not sum(): Mimir and Tempo are each scraped through more than one
+#   Service, so every series exists two or three times.
+# - Thresholds are several times each job's interval, so one bad run or a short
+#   Garage outage stays quiet. Checked against live data by
+#   scripts/monitoring/check-maintenance-alerts.py.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: storage-maintenance-alerts
+  namespace: monitoring
+  labels:
+    release: prometheus
+spec:
+  groups:
+    - name: mimir-maintenance
+      rules:
+        - alert: MimirCompactorNoSuccessfulRun
+          expr: |
+            (time() - (max(max_over_time(cortex_compactor_last_successful_run_timestamp_seconds[7d])) > 0)) > 24 * 3600
+            or
+            (
+              max(max_over_time(cortex_compactor_last_successful_run_timestamp_seconds[24h])) == 0
+              and on ()
+              max(max_over_time(cortex_compactor_last_successful_run_timestamp_seconds[1h] offset 24h))
+            )
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            summary: "Mimir's compactor has not completed a run in over 24 hours"
+            description: >-
+              No compaction run has finished for more than a day (it runs every 30 minutes). Blocks are
+              not being merged and retention is not applied, so the mimir-blocks bucket only grows and
+              queries get slower. Check
+              kubectl -n monitoring logs mimir-monolithic-0 | grep component=compactor
+              for the job it is stuck on.
+        - alert: MimirCompactorRunsFailing
+          expr: |
+            max(increase(cortex_compactor_runs_failed_total[6h])) >= 4
+            and
+            max(increase(cortex_compactor_runs_failed_total[1h])) > 0
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            summary: "Mimir's compactor keeps failing"
+            description: >-
+              At least four compaction runs failed in six hours and it is still failing. Look for the
+              failing job: kubectl -n monitoring logs mimir-monolithic-0 | grep -i 'compact' | grep -iE 'err|fail'.
+              In December 2026 Pyroscope's equivalent was one block with 0-byte files; marking it for
+              deletion let the compactor move on.
+        - alert: MimirBlockCleanupStale
+          expr: |
+            (time() - (max(max_over_time(cortex_compactor_block_cleanup_last_successful_run_timestamp_seconds[7d])) > 0)) > 6 * 3600
+            or
+            (
+              max(max_over_time(cortex_compactor_block_cleanup_last_successful_run_timestamp_seconds[6h])) == 0
+              and on ()
+              max(max_over_time(cortex_compactor_block_cleanup_last_successful_run_timestamp_seconds[1h] offset 6h))
+            )
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            summary: "Mimir's block cleanup has not succeeded in over 6 hours"
+            description: >-
+              The cleaner (every 15 minutes) deletes merged and expired blocks and writes the bucket
+              index. It has not completed for six hours, so nothing is being removed. Check
+              kubectl -n monitoring logs mimir-monolithic-0 | grep component=cleaner.
+        - alert: MimirBucketIndexStale
+          expr: |
+            (time() - (max(max_over_time(cortex_bucket_index_last_successful_update_timestamp_seconds[7d])) > 0)) > 6 * 3600
+            or
+            (
+              max(max_over_time(cortex_bucket_index_last_successful_update_timestamp_seconds[6h])) == 0
+              and on ()
+              max(max_over_time(cortex_bucket_index_last_successful_update_timestamp_seconds[1h] offset 6h))
+            )
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            summary: "Mimir's bucket index has not been updated in over 6 hours"
+            description: >-
+              Queriers and the store-gateway find blocks through the bucket index. It is over six hours
+              old, so newly uploaded blocks are invisible to queries for older data. Check
+              kubectl -n monitoring logs mimir-monolithic-0 | grep -i 'bucket index'.
+        - alert: MimirIngesterBlocksNotShipped
+          expr: |
+            max(cortex_ingester_oldest_unshipped_block_timestamp_seconds) > 0
+            and
+            (time() - max(cortex_ingester_oldest_unshipped_block_timestamp_seconds)) > 4 * 3600
+          for: 30m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Mimir has blocks that are not reaching the bucket"
+            description: >-
+              The ingester cuts a block every two hours and uploads it within a minute. A block has been
+              waiting over four hours, so recent metrics exist only on Mimir's own volume. Check Garage
+              and kubectl -n monitoring logs mimir-monolithic-0 | grep -i shipper.
+        - alert: MimirIngesterUploadsFailing
+          expr: |
+            max(increase(cortex_ingester_shipper_upload_failures_total[2h])) > 0
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            summary: "Mimir's block uploads are failing"
+            description: >-
+              Uploads of finished blocks to the mimir-blocks bucket have been failing for over an hour.
+              Check Garage (garage-home endpoint) and kubectl -n monitoring logs mimir-monolithic-0 | grep -i shipper.
+        - alert: MimirBucketOperationsFailing
+          expr: |
+            max(
+              sum by (job) (rate(thanos_objstore_bucket_operation_failures_total[1h]))
+              /
+              sum by (job) (rate(thanos_objstore_bucket_operations_total[1h]))
+            ) > 0.2
+          for: 2h
+          labels:
+            severity: warning
+          annotations:
+            summary: "Over 20% of Mimir's bucket operations are failing"
+            description: >-
+              More than a fifth of Mimir's requests to its bucket have failed for two hours (normal: 0%,
+              79% during the Garage outage of 2026-12-18). See which operation:
+              sum by (operation) (rate(thanos_objstore_bucket_operation_failures_total[1h])).
+    - name: loki-maintenance
+      rules:
+        - alert: LokiRetentionStale
+          expr: |
+            (time() - (max(max_over_time(loki_compactor_apply_retention_last_successful_run_timestamp_seconds[7d])) > 0)) > 6 * 3600
+            or
+            (
+              max(max_over_time(loki_compactor_apply_retention_last_successful_run_timestamp_seconds[6h])) == 0
+              and on ()
+              max(max_over_time(loki_compactor_apply_retention_last_successful_run_timestamp_seconds[1h] offset 6h))
+            )
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            summary: "Loki has not applied retention in over 6 hours"
+            description: >-
+              Loki's compactor applies the 30-day retention about every 15 minutes. It has not succeeded
+              for six hours, so old logs are not being deleted and the loki-chunks bucket grows. Check:
+              ssh asustor, then the loki container's log (Loki runs in Docker on the ASUSTOR).
+        - alert: LokiCompactionStale
+          expr: |
+            (time() - (max(max_over_time(loki_boltdb_shipper_compact_tables_operation_last_successful_run_timestamp_seconds[7d])) > 0)) > 6 * 3600
+            or
+            (
+              max(max_over_time(loki_boltdb_shipper_compact_tables_operation_last_successful_run_timestamp_seconds[6h])) == 0
+              and on ()
+              max(max_over_time(loki_boltdb_shipper_compact_tables_operation_last_successful_run_timestamp_seconds[1h] offset 6h))
+            )
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            summary: "Loki's index compaction has not succeeded in over 6 hours"
+            description: >-
+              Loki compacts its index tables every 10 minutes. No success for six hours means index
+              files pile up and queries slow down. Check: ssh asustor, then the loki container's log (Loki runs in Docker on the ASUSTOR).
+        - alert: LokiIndexBuildStale
+          expr: |
+            (time() - (max(max_over_time(loki_tsdb_build_index_last_successful_timestamp_seconds[7d])) > 0)) > 6 * 3600
+            or
+            (
+              max(max_over_time(loki_tsdb_build_index_last_successful_timestamp_seconds[6h])) == 0
+              and on ()
+              max(max_over_time(loki_tsdb_build_index_last_successful_timestamp_seconds[1h] offset 6h))
+            )
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            summary: "Loki has not built its index in over 6 hours"
+            description: >-
+              Loki builds its TSDB index from the write-ahead log every few minutes. No success for six
+              hours means recent logs are not queryable from storage. Check: ssh asustor, then the loki container's log (Loki runs in Docker on the ASUSTOR).
+    - name: tempo-maintenance
+      rules:
+        - alert: TempoCompactionFailing
+          expr: |
+            max(increase(tempodb_compaction_errors_total[6h])) >= 6
+            and
+            max(increase(tempodb_compaction_errors_total[1h])) > 0
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            summary: "Tempo's compaction keeps failing"
+            description: >-
+              At least six compaction errors in six hours, still happening (normal: 0). Trace blocks are
+              not being merged. Check kubectl -n monitoring logs tempo-monolithic-0 | grep -i compact | grep -iE 'err|fail'.
+        - alert: TempoRetentionFailing
+          expr: |
+            max(increase(tempodb_retention_errors_total[6h])) >= 6
+            and
+            max(increase(tempodb_retention_errors_total[1h])) > 0
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            summary: "Tempo's retention keeps failing"
+            description: >-
+              At least six retention errors in six hours, still happening (normal: 0). Old traces are
+              not being deleted, so the tempo-traces bucket grows. Check
+              kubectl -n monitoring logs tempo-monolithic-0 | grep -i retention.
+        - alert: TempoBlocklistPollFailing
+          expr: |
+            max(increase(tempodb_blocklist_poll_errors_total[6h])) >= 6
+            and
+            max(increase(tempodb_blocklist_poll_errors_total[1h])) > 0
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            summary: "Tempo cannot list its blocks"
+            description: >-
+              At least six blocklist poll errors in six hours, still happening (normal: 0). Tempo learns
+              about stored traces by listing the bucket; while this fails, new blocks are invisible to
+              searches. Check Garage and kubectl -n monitoring logs tempo-monolithic-0 | grep -i poll.
+        - alert: TempoCompactionBacklog
+          expr: |
+            max(tempodb_compaction_outstanding_blocks) > 100
+          for: 6h
+          labels:
+            severity: warning
+          annotations:
+            summary: "Tempo has a compaction backlog"
+            description: >-
+              More than 100 blocks have been waiting for compaction for six hours (normal: 0, also at
+              its weekly peak). The compactor is not keeping up or is stuck without logging errors.
+              Check kubectl -n monitoring logs tempo-monolithic-0 | grep -i compact.
+        - alert: TempoFlushesFailing
+          expr: |
+            max(increase(tempo_ingester_failed_flushes_total[1h])) > 0
+          for: 2h
+          labels:
+            severity: warning
+          annotations:
+            summary: "Tempo cannot flush traces to the bucket"
+            description: >-
+              Flushes of finished trace blocks have been failing for three hours, so recent traces exist
+              only on Tempo's own volume. Check Garage and kubectl -n monitoring logs tempo-monolithic-0 | grep -i flush.
+    - name: pyroscope-maintenance
+      rules:
+        - alert: PyroscopeBucketIndexStale
+          expr: |
+            (time() - (max(max_over_time(pyroscope_bucket_index_last_successful_update_timestamp_seconds[7d])) > 0)) > 6 * 3600
+            or
+            (
+              max(max_over_time(pyroscope_bucket_index_last_successful_update_timestamp_seconds[6h])) == 0
+              and on ()
+              max(max_over_time(pyroscope_bucket_index_last_successful_update_timestamp_seconds[1h] offset 6h))
+            )
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            summary: "Pyroscope's bucket index has not been updated in over 6 hours"
+            description: >-
+              The compactor's cleaner writes the bucket index every 15 minutes. It is over six hours
+              old, so new profile blocks are invisible to queries for older data. Check
+              kubectl -n monitoring logs deploy/pyroscope-compactor | grep component=cleaner.
+        - alert: PyroscopeBucketOperationsFailing
+          expr: |
+            max(
+              sum by (job) (rate(objstore_bucket_operation_failures_total[1h]))
+              /
+              sum by (job) (rate(objstore_bucket_operations_total[1h]))
+            ) > 0.2
+          for: 2h
+          labels:
+            severity: warning
+          annotations:
+            summary: "Over 20% of Pyroscope's bucket operations are failing"
+            description: >-
+              More than a fifth of Pyroscope's requests to its bucket have failed for two hours. Healthy
+              is about 3% on the compactor (lookups of objects that do not exist); it was 24% while the
+              compactor was stuck in 2026. See which operation:
+              sum by (operation, job) (rate(objstore_bucket_operation_failures_total[1h])).
+    - name: volume-trim
+      rules:
+        - alert: VolumeTrimStale
+          expr: |
+            (time() - fstrim_pvc_last_run_timestamp_seconds) > 9 * 86400
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            summary: "Weekly volume trim has not run on {{ $labels.instance }} for over 9 days"
+            description: >-
+              fstrim-pvc.timer trims the mounted Kubernetes volumes every Monday so thin-provisioned
+              storage gets freed space back. It has not run for over nine days on this node. Check
+              systemctl status fstrim-pvc.timer fstrim-pvc.service there.
+        - alert: VolumeTrimFailedVolumes
+          expr: |
+            fstrim_pvc_failed_volumes > 0
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            summary: "Volume trim failed for {{ $value }} volume(s) on {{ $labels.instance }}"
+            description: >-
+              The last weekly trim could not trim some volumes on this node, so their freed space is
+              not returned to the pool. Check journalctl -u fstrim-pvc.service there.
