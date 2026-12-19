@@ -58,7 +58,7 @@ spec:
         - { name: igpu, resourceClaimTemplateName: igpu }
       containers:
         - name: server
-          image: ghcr.io/immich-app/immich-server:v3.4.2   # 2026-11-21: v3.4.2 (3.4.0 adds built-in passkeys + security fixes; no breaking or DB notes). 10/22: v3.3.5
+          image: ghcr.io/immich-app/immich-server:v3.4.3   # 2026-12-19: v3.4.3 (critical: remote code execution through exiftool on upload; also a metrics-listener fix; no DB or breaking notes). 2026-11-21: v3.4.2 (3.4.0 adds built-in passkeys + security fixes; no breaking or DB notes). 10/22: v3.3.5
           imagePullPolicy: IfNotPresent
           securityContext:
             allowPrivilegeEscalation: false
