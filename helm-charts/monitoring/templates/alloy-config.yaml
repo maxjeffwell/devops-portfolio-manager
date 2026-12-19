@@ -192,6 +192,13 @@ data:
         source_labels = ["__journal__systemd_unit"]
         target_label  = "unit"
       }
+      // Where journald got the line from (kernel, journal, stdout, syslog).
+      // Used only to scope the kernel-audit drop below; removed again before
+      // Loki, so it adds no streams.
+      rule {
+        source_labels = ["__journal__transport"]
+        target_label  = "transport"
+      }
     }
 
     loki.source.journal "systemd" {
@@ -219,9 +226,23 @@ data:
       // AppArmor denials, hiding the rest. Dropped here (2026-12-19); the lines
       // stay in each node's own kernel log. Narrow on purpose: any other
       // denial, from any other program or of any other kind, still gets through.
-      stage.drop {
-        expression          = "apparmor=\"DENIED\" operation=\"ptrace\" .*comm=\"node_exporter\" requested_mask=\"read\""
-        drop_counter_reason = "node_exporter_ptrace_read_denial"
+      // Scoped three ways so nothing else can be made to vanish: only lines the
+      // KERNEL logged (an application cannot write one by printing this text),
+      // only the whole exact audit record (anchored at both ends), and only for
+      // the container profile. What is left: a process inside a container that
+      // calls itself node_exporter has this one kind of refused read hidden from
+      // Loki; it is still refused, and still in the node's own kernel log.
+      // The number dropped is in loki_process_dropped_lines_total.
+      stage.match {
+        selector = "{transport=\"kernel\"}"
+
+        stage.drop {
+          expression          = "^audit: type=1400 audit\\([0-9.:]+\\): apparmor=\"DENIED\" operation=\"ptrace\" class=\"ptrace\" profile=\"cri-containerd\\.apparmor\\.d\" pid=[0-9]+ comm=\"node_exporter\" requested_mask=\"read\" denied_mask=\"read\" peer=\"unconfined\"\\s*$"
+          drop_counter_reason = "node_exporter_ptrace_read_denial"
+        }
+      }
+      stage.label_drop {
+        values = ["transport"]
       }
 
       stage.match {
