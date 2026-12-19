@@ -39,4 +39,15 @@ pref = [e["values"] for t in na.get("preferredDuringSchedulingIgnoredDuringExecu
         for e in t["preference"]["matchExpressions"] if e["key"] == "kubernetes.io/hostname"]
 check(pref == [["m920s"]], "Mimir does not prefer m920s (got %r)" % pref)
 check(c["resources"] == {"requests": {"cpu": "200m", "memory": "3Gi"}, "limits": {"memory": "4Gi"}}, "resources changed")
+# The buckets of Mimir, Tempo and Pyroscope are reached through Service
+# garage-home. Its address must be a LAN address: the overlay tunnel
+# (100.64.0.0/10) also carries the etcd clusters' heartbeats, and bulk block
+# traffic through it made them miss their 100 ms mark (2026-12-19).
+import ipaddress
+docs = [d for d in yaml.safe_load_all(out.stdout) if d]
+ep = next(d for d in docs if d.get("kind") == "Endpoints" and d["metadata"]["name"] == "garage-home")
+addr = ep["subsets"][0]["addresses"][0]["ip"]
+check(ipaddress.ip_address(addr) not in ipaddress.ip_network("100.64.0.0/10"),
+      "garage-home points at overlay address %s; bucket traffic would share the tunnel with etcd" % addr)
+check(addr == "192.168.50.115", "garage-home points at %s, want elitedesk's LAN address 192.168.50.115" % addr)
 print("OK")
