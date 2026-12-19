@@ -123,9 +123,11 @@ def check_separate():
     check(scratch is not None and "emptyDir" in scratch, "compactor scratch volume is not an emptyDir")
     check(mount_path(dep, "compactor-scratch") == "/data-compactor", "compactor scratch mount")
     check(not any("persistentVolumeClaim" in v for v in pod(dep).get("volumes", [])), "compactor has a persistent volume")
-    check(limits(dep) == {"cpu": "2", "memory": "2Gi"}, "compactor limits are %r" % limits(dep))
+    # 3Gi since 2026-12-19 (owner: more headroom than 2Gi). GOMEMLIMIT must stay
+    # below the limit, or Go will not collect before the kernel kills the pod.
+    check(limits(dep) == {"cpu": "2", "memory": "3Gi"}, "compactor limits are %r" % limits(dep))
     check(requests(dep) == {"cpu": "500m", "memory": "512Mi"}, "compactor requests are %r" % requests(dep))
-    check(env(dep, "GOMAXPROCS") == "2" and env(dep, "GOMEMLIMIT") == "1800MiB", "compactor Go limits")
+    check(env(dep, "GOMAXPROCS") == "2" and env(dep, "GOMEMLIMIT") == "2700MiB", "compactor Go limits (GOMEMLIMIT %r)" % env(dep, "GOMEMLIMIT"))
     check(preferred_hostname(dep) == "m920s", "compactor does not prefer m920s")
     na = pod(dep).get("affinity", {}).get("nodeAffinity", {})
     check("requiredDuringSchedulingIgnoredDuringExecution" not in na, "compactor is hard-pinned to a node")

@@ -208,13 +208,17 @@ pyroscope:
     singlePodCpuLimit: 1500m
     # Preferred, never required: CPU-heavy work goes to m920s when it can.
     preferredNode: m920s
+    goMemLimit: 2700MiB
     resources:
       requests:
         cpu: 500m
         memory: 512Mi
       limits:
         cpu: "2"
-        memory: 2Gi
+        # 2026-12-19 (owner): 2Gi -> 3Gi for headroom. Measured in its first half hour
+        # on the backlog: 0.8Gi typical, 1.07Gi peak, limit never touched. goMemLimit
+        # below must stay under this (about 90%).
+        memory: 3Gi
   storage:
     credentialsSecret: garage-pyroscope-credentials
     s3:

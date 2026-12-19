@@ -69,7 +69,7 @@ spec:
             - -memberlist.cluster-label=pyroscope
           env:
             - name: GOMEMLIMIT
-              value: "1800MiB"
+              value: {{ .Values.pyroscope.compactor.goMemLimit | quote }}
             # Match the Go scheduler to the CPU limit below.
             - name: GOMAXPROCS
               value: "2"
