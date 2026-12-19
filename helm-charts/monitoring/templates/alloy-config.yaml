@@ -544,6 +544,23 @@ data:
         source_labels = ["__meta_kubernetes_pod_node_name"]
         target_label  = "node"
       }
+      // 2026-12-19: also the namespace, pod and container. service_name alone
+      // (ebpf/<ns>/<container>) merges every app whose container shares a name:
+      // four different apps in "default" all call theirs "server", so their CPU
+      // was one profile. Traces carry k8s.pod.name, and Grafana's trace-to-profile
+      // link (Tempo data source, values.yaml) matches on these labels.
+      rule {
+        source_labels = ["__meta_kubernetes_namespace"]
+        target_label  = "namespace"
+      }
+      rule {
+        source_labels = ["__meta_kubernetes_pod_name"]
+        target_label  = "pod"
+      }
+      rule {
+        source_labels = ["__meta_kubernetes_pod_container_name"]
+        target_label  = "container"
+      }
     }
 
     pyroscope.ebpf "instance" {
