@@ -134,7 +134,15 @@ def check_separate():
         check(secret(w) == "garage-pyroscope-credentials", name + ": credentials secret")
         check(arg(w, "-usage-stats.enabled") == "false", name + ": usage stats must stay off")
         check(mount_path(w, "config") == "/etc/pyroscope", name + ": config mount")
+        # Mimir gossips on the same port in the same namespace, also unlabelled: a
+        # reused pod address could otherwise merge the two clusters' rings.
+        check(arg(w, "-memberlist.cluster-label") == "pyroscope", name + ": memberlist cluster label")
     check(container(sts)["image"] == container(dep)["image"], "the two workloads run different images")
+    # Velero backs up every pod volume by default; the scratch directory's files
+    # are deleted mid-merge, which breaks or bloats the nightly backup.
+    ann = dep["spec"]["template"]["metadata"].get("annotations", {})
+    check(ann.get("backup.velero.io/backup-volumes-excludes") == "compactor-scratch",
+          "compactor scratch volume is not excluded from Velero backups")
 
     ml = find(docs, "Service", "pyroscope-memberlist")
     check(ml is not None and ml["spec"].get("clusterIP") == "None", "memberlist Service missing or not headless")
@@ -157,6 +165,14 @@ def check_rollback():
     check(arg(sts, "-target") in (None, "all"), "rollback main target is %r, want all" % arg(sts, "-target"))
     check(arg(sts, "-compactor.blocks-retention-period") == "720h", "rollback lost the retention flag")
     check(find(docs, "ServiceMonitor", "pyroscope-compactor") is None, "rollback still renders the compactor ServiceMonitor")
+    for name in ("pyroscope-compactor", "pyroscope-memberlist"):
+        check(find(docs, "Service", name) is None, "rollback still renders Service " + name)
+    # One pod again means the compactor shares it again: it must come back with
+    # the CPU cap it had (2.9 cores of a 6-core server without it).
+    check(limits(sts).get("cpu") == "1500m", "rollback pod has no CPU limit (got %r)" % limits(sts))
+    check(env(sts, "GOMAXPROCS") == "2", "rollback pod does not set GOMAXPROCS=2")
+    check(limits(sts).get("memory") == "2Gi", "rollback pod memory limit changed")
+    check(sts["spec"]["volumeClaimTemplates"][0]["metadata"]["name"] == "storage", "rollback changes the claim name")
 
 
 if __name__ == "__main__":

@@ -51,10 +51,18 @@ spec:
             # pyroscope-compactor-deployment.yaml) and usage-stats (off anyway).
             - -target=distributor,ingester,querier,query-frontend,query-scheduler,store-gateway,tenant-settings,ad-hoc-profiles,admin,feature-flags,overrides-exporter
             - -memberlist.join=dns+pyroscope-memberlist.{{ .Release.Namespace }}.svc.cluster.local:7946
+            # Mimir gossips on 7946 in this namespace too, unlabelled. The label makes
+            # each side drop the other's packets if a pod address is ever reused.
+            - -memberlist.cluster-label=pyroscope
             {{- end }}
           env:
             - name: GOMEMLIMIT
               value: "1800MiB"
+            {{- if not .Values.pyroscope.compactor.separate }}
+            # One pod again: match the Go scheduler to the CPU limit below.
+            - name: GOMAXPROCS
+              value: "2"
+            {{- end }}
           ports:
             - name: http
               containerPort: 4040
@@ -84,7 +92,14 @@ spec:
             failureThreshold: 30
             periodSeconds: 10
           resources:
-            {{- toYaml .Values.pyroscope.resources | nindent 12 }}
+            {{- $res := deepCopy .Values.pyroscope.resources }}
+            {{- if not .Values.pyroscope.compactor.separate }}
+            {{- /* One pod again means the compactor shares it: give the pod back the
+                 CPU cap the compactor carries when it is separate (it took 2.9 of
+                 m720q's 6 cores without one). */}}
+            {{- $_ := set $res.limits "cpu" .Values.pyroscope.compactor.singlePodCpuLimit }}
+            {{- end }}
+            {{- toYaml $res | nindent 12 }}
           volumeMounts:
             - name: config
               mountPath: /etc/pyroscope

@@ -26,6 +26,8 @@ spec:
         app.kubernetes.io/component: compactor
       annotations:
         checksum/config: {{ include (print $.Template.BasePath "/pyroscope-configmap.yaml") . | sha256sum }}
+        # Scratch space only: files vanish mid-merge while Velero walks them.
+        backup.velero.io/backup-volumes-excludes: compactor-scratch
     spec:
       {{- with .Values.pyroscope.priorityClassName }}
       priorityClassName: {{ . }}
@@ -62,6 +64,9 @@ spec:
             - -compactor.blocks-retention-period=720h
             - -compactor.data-dir=/data-compactor
             - -memberlist.join=dns+pyroscope-memberlist.{{ .Release.Namespace }}.svc.cluster.local:7946
+            # Mimir gossips on 7946 in this namespace too, unlabelled. The label makes
+            # each side drop the other's packets if a pod address is ever reused.
+            - -memberlist.cluster-label=pyroscope
           env:
             - name: GOMEMLIMIT
               value: "1800MiB"

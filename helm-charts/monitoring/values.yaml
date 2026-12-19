@@ -199,6 +199,8 @@ pyroscope:
   # Design: docs/superpowers/specs/2026-12-19-pyroscope-compactor-split-design.md
   compactor:
     separate: true
+    # CPU limit of the whole pod when separate is false (with GOMAXPROCS=2).
+    singlePodCpuLimit: 1500m
     # Preferred, never required: CPU-heavy work goes to m920s when it can.
     preferredNode: m920s
     resources:
@@ -1797,6 +1799,12 @@ mimirMonolithic:
   # claim of the same name, so the old name would have reattached the old volume.
   # Before moving it again: POST /ingester/shutdown first, so the samples that
   # exist only in memory and the WAL (up to ~2 h) are written to the bucket.
+  # 🪤 That is NOT enough to keep queries whole: Mimir answers the last 12 h from
+  # the ingester's LOCAL copies of shipped blocks (-querier.query-store-after 12h,
+  # store-gateway ignores blocks younger than 10h), so on an empty volume the 12 h
+  # before the move are in the bucket but invisible to queries until they are
+  # 12 h old. Seen 2026-12-19 09:26 UTC. Next time copy /data/tsdb across, or set
+  # both flags to 0 for a day.
   persistence:
     storageClass: mayastor-2-thin
     size: 20Gi
