@@ -68,7 +68,7 @@ spec:
             {{- end }}
           env:
             - name: GOMEMLIMIT
-              value: "1800MiB"
+              value: {{ .Values.pyroscope.goMemLimit | quote }}
             {{- if not .Values.pyroscope.compactor.separate }}
             # One pod again: match the Go scheduler to the CPU limit below.
             - name: GOMAXPROCS

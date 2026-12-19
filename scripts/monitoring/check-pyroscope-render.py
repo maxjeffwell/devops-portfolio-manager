@@ -100,8 +100,9 @@ def check_separate():
     # main workload: no CPU cap, unchanged memory, replicated volume under a new claim name
     check(env(sts, "GOMAXPROCS") is None, "main pod still sets GOMAXPROCS")
     check("cpu" not in limits(sts), "main pod still has a CPU limit")
-    check(limits(sts).get("memory") == "2Gi" and requests(sts).get("memory") == "1280Mi", "main pod memory changed")
-    check(env(sts, "GOMEMLIMIT") == "1800MiB", "main pod GOMEMLIMIT changed")
+    # 3Gi since 2026-12-19: a wide historical query got it OOM-killed at 2Gi.
+    check(limits(sts).get("memory") == "3Gi" and requests(sts).get("memory") == "1280Mi", "main pod memory is %r" % limits(sts))
+    check(env(sts, "GOMEMLIMIT") == "2700MiB", "main pod GOMEMLIMIT is %r (must sit below the 3Gi limit)" % env(sts, "GOMEMLIMIT"))
     vct = sts["spec"]["volumeClaimTemplates"][0]
     check(vct["metadata"]["name"] == "storage", "volume claim template is %r, want 'storage'" % vct["metadata"]["name"])
     check(vct["spec"]["storageClassName"] == "mayastor-2-thin", "main volume class is %r" % vct["spec"]["storageClassName"])
@@ -187,7 +188,7 @@ def check_rollback():
     # the CPU cap it had (2.9 cores of a 6-core server without it).
     check(limits(sts).get("cpu") == "1500m", "rollback pod has no CPU limit (got %r)" % limits(sts))
     check(env(sts, "GOMAXPROCS") == "2", "rollback pod does not set GOMAXPROCS=2")
-    check(limits(sts).get("memory") == "2Gi", "rollback pod memory limit changed")
+    check(limits(sts).get("memory") == "3Gi", "rollback pod memory limit changed")
     check(sts["spec"]["volumeClaimTemplates"][0]["metadata"]["name"] == "storage", "rollback changes the claim name")
 
 

@@ -166,6 +166,7 @@ pyroscope:
   # Owner's placement (2026-12-19): this pod on m720q, the compactor on m920s, not
   # elitedesk. Preferred, never required: it can still move if m720q is down.
   preferredNode: m720q
+  goMemLimit: 2700MiB
   resources:
     requests:
       # Raised 100m -> 200m 2026-09-07. Unlike most of elitedesk (which is
@@ -182,7 +183,10 @@ pyroscope:
       # truncated block). Working again, it uses 1.3-1.45Gi while it clears the
       # backlog, and the pod's GOMEMLIMIT is 1800MiB, which only helps when it
       # is BELOW this limit. Earlier: 2Gi -> 1536Mi, peak was ~67% of that.
-      memory: 2Gi
+      # 2026-12-19 (owner: more headroom): 2Gi -> 3Gi. The pod was OOM-killed at 2Gi
+      # at 09:26 UTC by two 6-hour-wide historical queries; idle it sits at 0.2-0.9Gi.
+      # Whether 3Gi survives such a query is NOT tested. goMemLimit must stay below.
+      memory: 3Gi
       # (The 1.3-1.45Gi above was measured with the compactor inside this pod. Without
       # it the pod idles near 0.9Gi; 2Gi stays because a wide historical query got
       # it OOM-killed at this limit on 2026-12-19.)
