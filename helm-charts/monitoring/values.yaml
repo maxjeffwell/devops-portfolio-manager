@@ -1771,9 +1771,13 @@ mimirMonolithic:
     tag: "3.2.6"
   priorityClassName: monitoring
   # 2026-09-27: moved off elitedesk (spread the monitoring stack across nodes).
-  # The PV is lvm-localpv in m920s vg0, so the pod must stay on that node.
+  # Until 2026-12-19 the PV was lvm-localpv in m920s vg0, so the pod had to stay
+  # on that node. The volume is replicated now (see persistence): any of the
+  # three servers will do, m920s preferred (CPU-heavy work goes there when it can;
+  # preferred, never required).
   nodeSelector:
-    kubernetes.io/hostname: m920s
+    node-role.kubernetes.io/control-plane: "true"
+  preferredNode: m920s
   # Combined resources for all Mimir components in a single process
   # 2026-09-07: request 512Mi -> 2Gi to match the measured 2-day peak of 1938Mi.
   # Limit 4Gi -> 3Gi: peak was only 47% of 4Gi, and trimming here offsets the
@@ -1787,8 +1791,14 @@ mimirMonolithic:
       # 2026-10-21: 3Gi -> 4Gi. 7-day peak 2.6Gi was 87% of the old limit
       # (p95 1.75Gi, so the 2Gi request stands).
       memory: 4Gi
+  # 2026-12-19: replicated storage instead of m920s's local LVM (openebs-lvmpv-vg0),
+  # which tied the pod to that node. Used: 1.2Gi, 30-day peak 9.4Gi. The claim
+  # template is named "storage", not "data": a StatefulSet reuses an existing
+  # claim of the same name, so the old name would have reattached the old volume.
+  # Before moving it again: POST /ingester/shutdown first, so the samples that
+  # exist only in memory and the WAL (up to ~2 h) are written to the bucket.
   persistence:
-    storageClass: openebs-lvmpv-vg0
+    storageClass: mayastor-2-thin
     size: 20Gi
   storage:
     credentialsSecret: garage-mimir-credentials

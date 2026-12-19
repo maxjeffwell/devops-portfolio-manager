@@ -31,6 +31,17 @@ spec:
       nodeSelector:
         {{- toYaml . | nindent 8 }}
       {{- end }}
+      {{- with .Values.mimirMonolithic.preferredNode }}
+      affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values: [{{ . | quote }}]
+      {{- end }}
       containers:
         - name: mimir
           image: "{{ .Values.mimirMonolithic.image.repository }}:{{ .Values.mimirMonolithic.image.tag }}"
@@ -74,7 +85,7 @@ spec:
           volumeMounts:
             - name: config
               mountPath: /etc/mimir
-            - name: data
+            - name: storage
               mountPath: /data
       volumes:
         - name: config
@@ -82,7 +93,7 @@ spec:
             name: mimir-monolithic-config
   volumeClaimTemplates:
     - metadata:
-        name: data
+        name: storage
       spec:
         accessModes: ["ReadWriteOnce"]
         storageClassName: {{ .Values.mimirMonolithic.persistence.storageClass }}
