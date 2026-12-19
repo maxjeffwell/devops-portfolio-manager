@@ -65,9 +65,9 @@ spec:
               value: "true"
             - name: SCANOPY_DISABLE_DOWNLOAD_GATEWAY
               value: "true"
-            # Set to "true" once the owner account exists.
+            # Owner account created 2026-12-18; no further sign-ups (invites still work).
             - name: SCANOPY_DISABLE_REGISTRATION
-              value: "false"
+              value: "true"
           volumeMounts:
             - name: data
               mountPath: /data
