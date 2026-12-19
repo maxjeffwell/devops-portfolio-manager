@@ -173,10 +173,12 @@ pyroscope:
       # 932Mi, p95 595Mi (2026-09-26) -- still covered, left as is.
       memory: 1280Mi
     limits:
-      # 2Gi -> 1536Mi: peak is ~67% of the new limit, still comfortable, and the
-      # reclaimed 512Mi offsets the prometheus/alloy limit increases so the
-      # node's total memory limits do not creep further past allocatable.
-      memory: 1536Mi
+      # 2026-12-19: back to 2Gi. The 1536Mi limit was sized while the compactor
+      # had silently never completed a run (stuck since 2026-09-08 on one
+      # truncated block). Working again, it uses 1.3-1.45Gi while it clears the
+      # backlog, and the pod's GOMEMLIMIT is 1800MiB, which only helps when it
+      # is BELOW this limit. Earlier: 2Gi -> 1536Mi, peak was ~67% of that.
+      memory: 2Gi
   persistence:
     storageClass: openebs-lvmpv
     size: 20Gi
