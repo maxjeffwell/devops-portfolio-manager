@@ -1,3 +1,12 @@
+{{- /*
+2026-12-18: closed to the internet (was public with open sign-up; five outside
+accounts had been created). kube-system/home-and-tailnet-only admits the home
+address, the OMR egress and the cluster pod range. The public DNS records stay
+(Cloudflare-proxied) and now answer 403. Home devices use the routers' local
+records (-> VPS public address), tailnet devices headscale's extra record
+(-> VPS tailnet address). In-cluster senders (LiteLLM, the AI gateway) use the
+backend's Service address and are not affected.
+*/ -}}
 {{- if .Values.ingress.enabled }}
 apiVersion: networking.k8s.io/v1
 kind: Ingress
@@ -5,7 +14,7 @@ metadata:
   name: {{ .Release.Name }}-frontend
   annotations:
     cert-manager.io/cluster-issuer: letsencrypt-prod-dns
-    traefik.ingress.kubernetes.io/router.middlewares: kube-system-crowdsec-bouncer@kubernetescrd
+    traefik.ingress.kubernetes.io/router.middlewares: kube-system-home-and-tailnet-only@kubernetescrd,kube-system-crowdsec-bouncer@kubernetescrd
 spec:
   ingressClassName: traefik
   tls:
@@ -30,7 +39,7 @@ metadata:
   name: {{ .Release.Name }}-backend
   annotations:
     cert-manager.io/cluster-issuer: letsencrypt-prod-dns
-    traefik.ingress.kubernetes.io/router.middlewares: kube-system-crowdsec-bouncer@kubernetescrd
+    traefik.ingress.kubernetes.io/router.middlewares: kube-system-home-and-tailnet-only@kubernetescrd,kube-system-crowdsec-bouncer@kubernetescrd
 spec:
   ingressClassName: traefik
   tls:
