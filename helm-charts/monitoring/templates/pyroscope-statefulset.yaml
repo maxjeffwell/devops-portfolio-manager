@@ -49,6 +49,10 @@ spec:
           env:
             - name: GOMEMLIMIT
               value: "1800MiB"
+            # Match the Go scheduler to the CPU limit (1500m): without this it runs
+            # one thread per host core and the kernel throttles it in bursts.
+            - name: GOMAXPROCS
+              value: "2"
           ports:
             - name: http
               containerPort: 4040

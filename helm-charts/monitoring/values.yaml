@@ -179,6 +179,11 @@ pyroscope:
       # backlog, and the pod's GOMEMLIMIT is 1800MiB, which only helps when it
       # is BELOW this limit. Earlier: 2Gi -> 1536Mi, peak was ~67% of that.
       memory: 2Gi
+      # 2026-12-19 (owner's decision): cap CPU. Clearing the three-month compaction
+      # backlog it took 2.9 of m720q's 6 cores and tasks there waited for a CPU 36%
+      # of the time (5% before); m720q also runs etcd, a Postgres replica, Mayastor
+      # and Garage. Steady state is 40-150m, so this only bites during backlogs.
+      cpu: 1500m
   persistence:
     storageClass: openebs-lvmpv
     size: 20Gi
