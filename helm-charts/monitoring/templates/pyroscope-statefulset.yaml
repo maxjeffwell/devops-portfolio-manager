@@ -42,6 +42,10 @@ spec:
             # Anonymous usage reports go to stats.grafana.org, which both LAN
             # resolvers block: the lookups failed and retried all day.
             - -usage-stats.enabled=false
+            # Keep profiles for 30 days (owner's decision, 2026-12-19; same as Tempo's
+            # traces). Until then nothing was ever deleted: 8.5 months, 78 GB. The
+            # compactor deletes whole blocks whose newest sample is older than this.
+            - -compactor.blocks-retention-period=720h
           env:
             - name: GOMEMLIMIT
               value: "1800MiB"
