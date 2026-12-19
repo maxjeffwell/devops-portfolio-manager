@@ -104,11 +104,17 @@ spec:
       # (the runtime is shared with the LLM pods). /v2/health/* waits behind busy
       # embedding/reranker batches on the iGPU: 16 failed checks in 30 h, all during
       # heavy load, never a hang. A real hang fails every check, so 5 s still catches it.
+      # 2026-12-19 (owner): liveness 5 s -> 15 s. The server also stalls while a model
+      # is loaded or unloaded (idle unload/wake): the 10:30 UTC timeout coincided with
+      # memory dropping 4.0 -> 3.6Gi and a disk-pressure spike on the node. Over 7 days
+      # these were single misses (1-2 per 6 h); the only run of 5 was the real iGPU hang
+      # of 12/16 (61 misses), which 15 s x 5 checks still catches in about 3.5 minutes.
+      # Readiness stays at 5 s: not routing to a stalled server is correct.
       livenessProbe:
         httpGet: { path: /v2/health/live, port: 8000 }
         initialDelaySeconds: 30
         periodSeconds: 30
-        timeoutSeconds: 5
+        timeoutSeconds: 15
         failureThreshold: 5
       readinessProbe:
         httpGet: { path: /v2/health/ready, port: 8000 }
