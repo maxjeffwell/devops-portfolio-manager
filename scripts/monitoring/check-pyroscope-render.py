@@ -120,6 +120,11 @@ def check_separate():
     check(dep["spec"]["replicas"] == 1, "compactor replicas")
     check(dep["spec"].get("strategy", {}).get("type") == "Recreate", "compactor must never run two copies during a rollout")
     check(arg(dep, "-compactor.data-dir") == "/data-compactor", "compactor data dir")
+    # Parallel block downloads/uploads per job. The default (8) moved blocks in
+    # bursts over 100 Mbit/s; 2 spreads the same bytes out (owner, 2026-12-19).
+    check(arg(dep, "-compactor.block-sync-concurrency") == "2",
+          "compactor block-sync-concurrency is %r, want 2" % arg(dep, "-compactor.block-sync-concurrency"))
+    check(arg(sts, "-compactor.block-sync-concurrency") is None, "block-sync-concurrency belongs on the compactor only")
     scratch = next((v for v in pod(dep).get("volumes", []) if v["name"] == "compactor-scratch"), None)
     check(scratch is not None and "emptyDir" in scratch, "compactor scratch volume is not an emptyDir")
     check(mount_path(dep, "compactor-scratch") == "/data-compactor", "compactor scratch mount")

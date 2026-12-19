@@ -63,6 +63,7 @@ spec:
             # Retention is enforced here: 30 days (owner's decision, 2026-12-19).
             - -compactor.blocks-retention-period=720h
             - -compactor.data-dir=/data-compactor
+            - -compactor.block-sync-concurrency={{ .Values.pyroscope.compactor.blockSyncConcurrency }}
             - -memberlist.join=dns+pyroscope-memberlist.{{ .Release.Namespace }}.svc.cluster.local:7946
             # Mimir gossips on 7946 in this namespace too, unlabelled. The label makes
             # each side drop the other's packets if a pod address is ever reused.

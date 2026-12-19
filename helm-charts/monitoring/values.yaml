@@ -213,6 +213,11 @@ pyroscope:
     # Preferred, never required: CPU-heavy work goes to m920s when it can.
     preferredNode: m920s
     goMemLimit: 2700MiB
+    # 2026-12-19 (owner): parallel block transfers per job, default 8. With 8 the
+    # compactor fetched and uploaded blocks in bursts over 100 Mbit/s, which lined up
+    # with slow etcd heartbeats on the servers. Pyroscope has no rate limit or async
+    # mode for bucket traffic; this is its only lever on burst size.
+    blockSyncConcurrency: 2
     # 2026-12-19 (owner): CPU 2 -> 4 cores (request 500m -> 1). At 2 it ran flat out
     # (1.87 cores, throttled 0.3%): the ceiling was GOMAXPROCS, which the template
     # sets from limits.cpu, so keep that a whole number. m920s: 12 CPUs, 43% busy.
