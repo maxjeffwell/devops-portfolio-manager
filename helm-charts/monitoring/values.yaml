@@ -1281,13 +1281,13 @@ minio:
 # Home-side Garage S3 endpoint for the observability stores (see
 # templates/garage-home-service.yaml). elitedesk's native garage node
 # (zone `elitedesk`).
-# 2026-12-19: LAN address, was the tailnet one (100.64.0.8). Through the tunnel,
-# every block Pyroscope's compactor moved (bursts over 100 Mbit/s) shared
-# tailscaled with the heartbeats of all three etcd clusters, whose peers talk over
-# tailnet/pod addresses: slow probes (>100 ms) went from ~5 a day to ~80 and
-# etcdMemberCommunicationSlow fired. All users of this endpoint (Mimir, Tempo,
-# both Pyroscope workloads) run on the three home servers, which reach this
-# address directly. Do not point it at an overlay address again.
+# 2026-12-19: LAN address, was the tailnet one (100.64.0.8). Bucket traffic has no
+# reason to ride the overlay tunnel, which also carries kube-etcd's peer traffic:
+# all users of this endpoint (Mimir, Tempo, both Pyroscope workloads) run on the
+# three home servers and reach this address directly.
+# (Correction, same day: this was first written up as the cause of that day's slow
+# etcd probes. It was not: pausing the compactor for 13 minutes changed nothing,
+# and the jitter turned out to sit on the network hop at the router end.)
 garageHome:
   enabled: true
   ip: 192.168.50.115
