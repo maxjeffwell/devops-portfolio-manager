@@ -1,6 +1,8 @@
 # Pyroscope: run the compactor as its own workload
 
-Date: 2026-12-19. Status: proposed, awaiting approval.
+Date: 2026-12-19. Status: implemented 2026-12-19 09:15 UTC (chart commit `893501f8`, Helm revision 392).
+
+One change from this design, found while planning: the main workload's volume claim template is named `storage`, not `data`. A StatefulSet reuses an existing claim of the same name, so keeping `data` would have reattached the old m720q volume. New claim: `storage-pyroscope-0`. The old claim `data-pyroscope-0` is kept until the owner approves deleting it.
 
 ## Why
 
