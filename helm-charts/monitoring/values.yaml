@@ -543,19 +543,21 @@ kube-prometheus-stack:
           serviceMap:
             datasourceUid: mimir
           # 2026-12-19: rewritten so the link works. Before, it matched the trace's
-          # service.name against the profile label service_name, but almost every
-          # profile comes from the eBPF profiler, which names them
-          # ebpf/<namespace>/<container> (see alloy-config.yaml), and it set no
-          # profile type. The query below rebuilds that name from two resource
-          # attributes every auto-instrumented span carries. Grafana shows the link
-          # only when both are present, so browser spans simply have none.
-          # The profile is the service's CPU around the span, not the span alone:
-          # that needs span profiles from an SDK. $$ is a literal $ here.
+          # service.name against the profile label service_name (almost every profile
+          # comes from the eBPF profiler, named ebpf/<namespace>/<container>) and set
+          # no profile type. It now matches the POD: Alloy labels each eBPF profile
+          # with namespace and pod (alloy-config.yaml), and every auto-instrumented
+          # span carries k8s.namespace.name and k8s.pod.name. Matching on the pod
+          # matters because several apps share a container name ("server", "client"),
+          # which the eBPF service_name alone cannot tell apart.
+          # Grafana shows the link only when both attributes are present, so browser
+          # spans have none. The profile is that pod's CPU around the span, not the
+          # span alone: that needs span profiles from an SDK. $$ is a literal $ here.
           tracesToProfiles:
             datasourceUid: pyroscope
             profileTypeId: 'process_cpu:cpu:nanoseconds:cpu:nanoseconds'
             customQuery: true
-            query: 'service_name="ebpf/$${__span.tags["k8s.namespace.name"]}/$${__span.tags["k8s.container.name"]}"'
+            query: 'service_name=~"ebpf/.+", namespace="$${__span.tags["k8s.namespace.name"]}", pod="$${__span.tags["k8s.pod.name"]}"'
       - name: Pyroscope
         type: grafana-pyroscope-datasource
         uid: pyroscope
