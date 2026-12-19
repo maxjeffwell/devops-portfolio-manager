@@ -210,6 +210,20 @@ data:
     // several collectors scrape every node every 30 s and the lines say nothing.
     // Scoped to the Garage unit; every other unit passes through untouched.
     loki.process "journal" {
+      // node-exporter's process collector reads the status of every process on
+      // the host on every scrape. For each one the kernel asks AppArmor whether
+      // the container may see that process's private fields; AppArmor says no
+      // and logs it, and the kernel returns the record without them (the
+      // exporter does not use them, its counts match the host's). The result
+      // was ~178,000 kernel log lines a day across the nodes, 97% of all
+      // AppArmor denials, hiding the rest. Dropped here (2026-12-19); the lines
+      // stay in each node's own kernel log. Narrow on purpose: any other
+      // denial, from any other program or of any other kind, still gets through.
+      stage.drop {
+        expression          = "apparmor=\"DENIED\" operation=\"ptrace\" .*comm=\"node_exporter\" requested_mask=\"read\""
+        drop_counter_reason = "node_exporter_ptrace_read_denial"
+      }
+
       stage.match {
         selector = "{unit=\"garage.service\"}"
 
