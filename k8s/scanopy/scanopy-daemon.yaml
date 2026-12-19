@@ -9,7 +9,7 @@
 #     switch 192.168.50.200 and everything root sends to it. That rule matches uid 0, so this
 #     container must keep running as root.
 #   - In the Scanopy UI the discovery should stay manual with Full Scan Interval 0 (light scans).
-#   - Capabilities only (raw sockets), not privileged; no container socket mounted.
+#   - NET_RAW capability only, not privileged and no NET_ADMIN; no container socket mounted.
 #   - Its own API (60073) listens on loopback only.
 apiVersion: apps/v1
 kind: Deployment
@@ -62,18 +62,23 @@ spec:
             runAsUser: 0
             privileged: false
             allowPrivilegeEscalation: false
+            # NET_RAW only (ARP and raw probes). NOT NET_ADMIN: with it, root in the host network
+            # namespace could rewrite marmoset's firewall and remove the switch guard.
             capabilities:
               drop: ["ALL"]
-              add: ["NET_RAW", "NET_ADMIN", "NET_BIND_SERVICE"]
+              add: ["NET_RAW"]
+            seccompProfile:
+              type: RuntimeDefault
           volumeMounts:
             - name: config
               mountPath: /root/.config/scanopy/daemon
           resources:
             requests:
               cpu: 50m
-              memory: 128Mi
+              memory: 256Mi
+            # 512Mi was not enough: the first manual scan of the /24 was OOM-killed (2026-12-18).
             limits:
-              memory: 512Mi
+              memory: 2Gi
       volumes:
         - name: config
           hostPath:
