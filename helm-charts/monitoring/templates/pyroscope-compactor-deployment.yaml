@@ -1,0 +1,114 @@
+{{- if and .Values.pyroscope.enabled .Values.pyroscope.compactor.separate }}
+# Pyroscope's compactor as its own workload (2026-12-19). It merges blocks,
+# applies retention and deletes what is marked. Everything it reads and writes
+# is in the bucket, so it has no persistent volume: a killed pod starts its job
+# again. One replica, Recreate: two compactors that have not yet found each
+# other through memberlist would both work on the same blocks.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pyroscope-compactor
+  labels:
+    app.kubernetes.io/name: pyroscope
+    app.kubernetes.io/component: compactor
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: pyroscope
+      app.kubernetes.io/component: compactor
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: pyroscope
+        app.kubernetes.io/component: compactor
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/pyroscope-configmap.yaml") . | sha256sum }}
+    spec:
+      {{- with .Values.pyroscope.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
+      {{- with .Values.pyroscope.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.pyroscope.compactor.preferredNode }}
+      affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values: [{{ . | quote }}]
+      {{- end }}
+      securityContext:
+        fsGroup: 10001
+        runAsUser: 10001
+        runAsGroup: 10001
+      containers:
+        - name: compactor
+          image: "{{ .Values.pyroscope.image.repository }}:{{ .Values.pyroscope.image.tag }}"
+          imagePullPolicy: IfNotPresent
+          args:
+            - -config.file=/etc/pyroscope/config.yaml
+            - -config.expand-env=true
+            - -usage-stats.enabled=false
+            - -target=compactor
+            # Retention is enforced here: 30 days (owner's decision, 2026-12-19).
+            - -compactor.blocks-retention-period=720h
+            - -compactor.data-dir=/data-compactor
+            - -memberlist.join=dns+pyroscope-memberlist.{{ .Release.Namespace }}.svc.cluster.local:7946
+          env:
+            - name: GOMEMLIMIT
+              value: "1800MiB"
+            # Match the Go scheduler to the CPU limit below.
+            - name: GOMAXPROCS
+              value: "2"
+          ports:
+            - name: http
+              containerPort: 4040
+              protocol: TCP
+            - name: memberlist
+              containerPort: 7946
+              protocol: TCP
+          envFrom:
+            - secretRef:
+                name: {{ .Values.pyroscope.storage.credentialsSecret }}
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: http
+            initialDelaySeconds: 30
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /ready
+              port: http
+            initialDelaySeconds: 60
+            timeoutSeconds: 5
+          startupProbe:
+            httpGet:
+              path: /ready
+              port: http
+            failureThreshold: 30
+            periodSeconds: 10
+          resources:
+            {{- toYaml .Values.pyroscope.compactor.resources | nindent 12 }}
+          volumeMounts:
+            - name: config
+              mountPath: /etc/pyroscope
+            - name: compactor-scratch
+              mountPath: /data-compactor
+      volumes:
+        - name: config
+          configMap:
+            name: pyroscope-config
+        # Blocks being merged are downloaded here; Pyroscope's docs: "not
+        # required to be persisted between restarts".
+        - name: compactor-scratch
+          emptyDir: {}
+{{- end }}

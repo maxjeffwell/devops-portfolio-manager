@@ -46,16 +46,21 @@ spec:
             # traces). Until then nothing was ever deleted: 8.5 months, 78 GB. The
             # compactor deletes whole blocks whose newest sample is older than this.
             - -compactor.blocks-retention-period=720h
+            {{- if .Values.pyroscope.compactor.separate }}
+            # Everything "all" runs except the compactor (its own Deployment,
+            # pyroscope-compactor-deployment.yaml) and usage-stats (off anyway).
+            - -target=distributor,ingester,querier,query-frontend,query-scheduler,store-gateway,tenant-settings,ad-hoc-profiles,admin,feature-flags,overrides-exporter
+            - -memberlist.join=dns+pyroscope-memberlist.{{ .Release.Namespace }}.svc.cluster.local:7946
+            {{- end }}
           env:
             - name: GOMEMLIMIT
               value: "1800MiB"
-            # Match the Go scheduler to the CPU limit (1500m): without this it runs
-            # one thread per host core and the kernel throttles it in bursts.
-            - name: GOMAXPROCS
-              value: "2"
           ports:
             - name: http
               containerPort: 4040
+              protocol: TCP
+            - name: memberlist
+              containerPort: 7946
               protocol: TCP
           envFrom:
             - secretRef:
@@ -83,7 +88,7 @@ spec:
           volumeMounts:
             - name: config
               mountPath: /etc/pyroscope
-            - name: data
+            - name: storage
               mountPath: /data
       volumes:
         - name: config
@@ -91,7 +96,7 @@ spec:
             name: pyroscope-config
   volumeClaimTemplates:
     - metadata:
-        name: data
+        name: storage
       spec:
         accessModes: ["ReadWriteOnce"]
         storageClassName: {{ .Values.pyroscope.persistence.storageClass }}

@@ -161,7 +161,10 @@ pyroscope:
   # (WaitForFirstConsumer) and the PV's own node affinity keeps it there. Flushed
   # blocks live in garage S3, so recreating the local volume loses no history.
   # (was: 9/27 moved off elitedesk -> pinned to debian-marmoset)
-  nodeSelector: {}
+  # 2026-12-19: the three servers. The volume is replicated now (see persistence),
+  # so the pod can run on any of them; same rule as Tempo.
+  nodeSelector:
+    node-role.kubernetes.io/control-plane: "true"
   resources:
     requests:
       # Raised 100m -> 200m 2026-09-07. Unlike most of elitedesk (which is
@@ -179,14 +182,32 @@ pyroscope:
       # backlog, and the pod's GOMEMLIMIT is 1800MiB, which only helps when it
       # is BELOW this limit. Earlier: 2Gi -> 1536Mi, peak was ~67% of that.
       memory: 2Gi
-      # 2026-12-19 (owner's decision): cap CPU. Clearing the three-month compaction
-      # backlog it took 2.9 of m720q's 6 cores and tasks there waited for a CPU 36%
-      # of the time (5% before); m720q also runs etcd, a Postgres replica, Mayastor
-      # and Garage. Steady state is 40-150m, so this only bites during backlogs.
-      cpu: 1500m
+      # 2026-12-19: this pod briefly had a 1500m CPU limit, because the compactor
+      # inside it took 2.9 of m720q's 6 cores. The compactor is its own workload
+      # now (compactor: below) and carries the limit; this pod is back to none.
+  # 2026-12-19: replicated storage instead of m720q's local LVM (openebs-lvmpv,
+  # 20Gi), which tied the pod to that node. It holds only profiles not yet
+  # flushed to Garage (0.12Gi used). The claim template is named "storage", not
+  # "data": a StatefulSet reuses an existing claim of the same name, so the old
+  # name would have reattached the old volume.
   persistence:
-    storageClass: openebs-lvmpv
-    size: 20Gi
+    storageClass: mayastor-2-thin
+    size: 10Gi
+  # 2026-12-19: the compactor runs as its own Deployment, so compaction has its
+  # own CPU budget and cannot starve ingestion or queries. It needs no
+  # persistent volume. separate: false puts everything back in one pod.
+  # Design: docs/superpowers/specs/2026-12-19-pyroscope-compactor-split-design.md
+  compactor:
+    separate: true
+    # Preferred, never required: CPU-heavy work goes to m920s when it can.
+    preferredNode: m920s
+    resources:
+      requests:
+        cpu: 500m
+        memory: 512Mi
+      limits:
+        cpu: "2"
+        memory: 2Gi
   storage:
     credentialsSecret: garage-pyroscope-credentials
     s3:

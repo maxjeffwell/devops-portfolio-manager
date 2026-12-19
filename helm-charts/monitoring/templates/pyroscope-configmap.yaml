@@ -8,6 +8,9 @@ metadata:
     app.kubernetes.io/component: monolithic
 data:
   config.yaml: |
+    # Each workload overrides this with -target (statefulset: everything but the
+    # compactor; pyroscope-compactor-deployment.yaml: the compactor). "all" is what
+    # runs when pyroscope.compactor.separate is false.
     target: all
 
     server:

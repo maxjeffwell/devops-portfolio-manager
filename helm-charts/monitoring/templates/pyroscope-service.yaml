@@ -35,4 +35,46 @@ spec:
   selector:
     app.kubernetes.io/name: pyroscope
     app.kubernetes.io/component: monolithic
+{{- if .Values.pyroscope.compactor.separate }}
+---
+# The compactor's own metrics endpoint (it is not behind the "pyroscope" Service).
+apiVersion: v1
+kind: Service
+metadata:
+  name: pyroscope-compactor
+  labels:
+    app.kubernetes.io/name: pyroscope
+    app.kubernetes.io/component: compactor
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 4040
+      targetPort: http
+      protocol: TCP
+  selector:
+    app.kubernetes.io/name: pyroscope
+    app.kubernetes.io/component: compactor
+---
+# How the two workloads find each other (memberlist). Selects BOTH, and lists
+# pods before they are ready: a pod has to join the cluster to become ready.
+apiVersion: v1
+kind: Service
+metadata:
+  name: pyroscope-memberlist
+  labels:
+    app.kubernetes.io/name: pyroscope
+    app.kubernetes.io/component: memberlist
+spec:
+  type: ClusterIP
+  clusterIP: None
+  publishNotReadyAddresses: true
+  ports:
+    - name: memberlist
+      port: 7946
+      targetPort: memberlist
+      protocol: TCP
+  selector:
+    app.kubernetes.io/name: pyroscope
+{{- end }}
 {{- end }}
