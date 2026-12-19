@@ -107,12 +107,16 @@ spec:
             httpGet: { path: /ping, port: 3003 }
             periodSeconds: 10
             failureThreshold: 60
+          # timeoutSeconds 5: with one worker, /ping can take over 1 s while
+          # models load after the idle unload (MACHINE_LEARNING_MODEL_TTL).
           readinessProbe:
             httpGet: { path: /ping, port: 3003 }
             periodSeconds: 15
+            timeoutSeconds: 5
           livenessProbe:
             httpGet: { path: /ping, port: 3003 }
             periodSeconds: 30
+            timeoutSeconds: 5
             failureThreshold: 5
       volumes:
         - { name: cache, persistentVolumeClaim: { claimName: immich-ml-models } }
