@@ -1,7 +1,7 @@
 ---
 # Host systemd units, from the node exporter's systemd collector (enabled in
-# helm-charts/monitoring/values.yaml on 2026-12-08). Covers six of the seven k3s
-# nodes (not marmoset, see below).
+# helm-charts/monitoring/values.yaml on 2026-12-08). Covers all seven k3s nodes
+# (marmoset since 2026-12-19, see below).
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:

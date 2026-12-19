@@ -1,0 +1,72 @@
+---
+# Pyroscope's compactor merges small profile blocks into larger ones and is the
+# only thing that ever removes blocks. From 2026-09-08 to 2026-12-19 it never
+# completed a run: one block with truncated (0-byte) files made the same job fail
+# on every attempt, nothing newer was compacted, and the bucket grew to ~2,400
+# blocks. Ingestion and queries kept working, so nothing noticed. These rules
+# would have fired the same day.
+#
+# Measured in the broken state: 10-12 failed runs per 3 hours, every day.
+# Healthy: 0. A restart in the middle of a run counts as 1 failed run.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: pyroscope-compactor-alerts
+  namespace: monitoring
+  labels:
+    release: prometheus
+spec:
+  groups:
+    - name: pyroscope-compactor
+      rules:
+        - alert: PyroscopeCompactorRunsFailing
+          # Many failures over three hours AND still failing in the last 45 minutes,
+          # so it stops as soon as the compactor recovers.
+          expr: |
+            sum(increase(pyroscope_compactor_runs_failed_total[3h])) >= 6
+            and
+            sum(increase(pyroscope_compactor_runs_failed_total[45m])) > 0
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            summary: "Pyroscope's compactor keeps failing ({{ $value | printf \"%.0f\" }} failed runs in 3 hours)"
+            description: >-
+              Compaction runs are failing repeatedly, so profile blocks are piling up in the
+              bucket. Look for the job that fails:
+              kubectl -n monitoring logs pyroscope-0 | grep 'compaction job failed'.
+              In December 2026 the cause was one block whose files were 0 bytes; marking that
+              block for deletion (deletion-mark.json in the block folder and in markers/) let
+              the compactor move on.
+        - alert: PyroscopeCompactorNoSuccessfulRun
+          # The timestamp is 0 from process start until the first complete run, so
+          # that case is judged by how long the process has been up instead.
+          expr: |
+            (time() - max(pyroscope_compactor_last_successful_run_timestamp_seconds > 0)) > 36 * 3600
+            or
+            (
+              max(pyroscope_compactor_last_successful_run_timestamp_seconds) == 0
+              and on ()
+              (time() - max(process_start_time_seconds{pod=~"pyroscope-.*"})) > 36 * 3600
+            )
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            summary: "Pyroscope's compactor has not completed a run in over 36 hours"
+            description: >-
+              No compaction run has finished successfully for more than 36 hours. Blocks are
+              not being merged or removed. Check
+              kubectl -n monitoring logs pyroscope-0 | grep component=compactor
+              for the job it is stuck on.
+        - alert: PyroscopeBlockCleanupFailing
+          expr: sum(increase(pyroscope_compactor_block_cleanup_failed_total[6h])) >= 6
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            summary: "Pyroscope's block cleanup keeps failing"
+            description: >-
+              The cleaner that deletes merged and expired blocks is failing repeatedly, so
+              the bucket is not shrinking. Check
+              kubectl -n monitoring logs pyroscope-0 | grep component=cleaner | grep -i error.
