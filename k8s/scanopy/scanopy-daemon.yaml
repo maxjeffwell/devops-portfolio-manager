@@ -1,0 +1,81 @@
+# Scanopy scanning daemon, on marmoset only (user's choice 2026-12-18: the desktop first, so a
+# device that reacts badly to being scanned blocks a desktop and not a storage server).
+#
+# This is the part that sends packets at the network. Guard rails, all deliberate:
+#   - SCANOPY_INTERFACES limits it to marmoset's main LAN port (192.168.50.0/24). Without it the
+#     daemon would also scan the OMR LAN (192.168.100.0/24), the WireGuard mesh and more.
+#   - No SNMP credential is attached to the site (the default "SNMP (public)" was removed), and
+#     marmoset has a firewall rule (scanopy-switch-guard.service) that drops SNMP to the TRENDnet
+#     switch 192.168.50.200 and everything root sends to it. That rule matches uid 0, so this
+#     container must keep running as root.
+#   - In the Scanopy UI the discovery should stay manual with Full Scan Interval 0 (light scans).
+#   - Capabilities only (raw sockets), not privileged; no container socket mounted.
+#   - Its own API (60073) listens on loopback only.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: scanopy-daemon
+  namespace: scanopy
+  labels:
+    app: scanopy-daemon
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: scanopy-daemon
+  template:
+    metadata:
+      labels:
+        app: scanopy-daemon
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: marmoset
+      tolerations:
+        - key: workload
+          operator: Equal
+          value: laptop
+          effect: NoSchedule
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      containers:
+        - name: daemon
+          image: ghcr.io/scanopy/scanopy/daemon:v0.20.5
+          env:
+            - name: SCANOPY_SERVER_URL
+              value: "http://scanopy.scanopy.svc.cluster.local:60072"
+            - name: SCANOPY_DAEMON_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: scanopy-daemon
+                  key: SCANOPY_DAEMON_API_KEY
+            - name: SCANOPY_NAME
+              value: "marmoset"
+            - name: SCANOPY_MODE
+              value: "daemon_poll"
+            - name: SCANOPY_INTERFACES
+              value: "enxf44dad05f15d"
+            - name: SCANOPY_BIND_ADDRESS
+              value: "127.0.0.1"
+          securityContext:
+            runAsUser: 0
+            privileged: false
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+              add: ["NET_RAW", "NET_ADMIN", "NET_BIND_SERVICE"]
+          volumeMounts:
+            - name: config
+              mountPath: /root/.config/scanopy/daemon
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+      volumes:
+        - name: config
+          hostPath:
+            path: /var/lib/scanopy-daemon
+            type: DirectoryOrCreate
