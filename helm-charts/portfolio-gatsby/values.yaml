@@ -10,7 +10,7 @@ strategy:
 image:
   client:
     repository: maxjeffwell/portfolio-gatsby
-    tag: 20261218-063013-8f3aa26
+    tag: 20261219-164704-a2dc7f5
     pullPolicy: IfNotPresent
 
 service:
