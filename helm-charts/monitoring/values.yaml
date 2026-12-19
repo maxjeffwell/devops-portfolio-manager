@@ -873,7 +873,7 @@ kube-prometheus-stack:
       DBUS_SYSTEM_BUS_ADDRESS: unix:path=/host/root/run/dbus/system_bus_socket
     resources:
       requests:
-        cpu: 10m
+        cpu: 50m       # 2026-12-18: was 10m; the servers use 20-30m on average and 54m at the 99th percentile since the systemd and process collectors were added. Still no CPU limit.
         memory: 32Mi
       limits:
         memory: 96Mi   # 2026-12-08: was 64Mi; 26-37Mi used before the PMM collectors below were added
