@@ -106,7 +106,7 @@ spec:
             description: "The node is quiet (a few lines an hour), so the window is long. On the node (ssh -p 2222 192.168.50.103): /opt/sbin/syslog-ng-ctl stats | grep d_alloy_loki. Config: /opt/etc/syslog-ng.d/loki-forward."
         - alert: LogStreamSilent
           expr: |
-            (sum(increase(loki_process_custom_log_lines_total{job="asustor-alloy", host="synology"}[30m])) or vector(0)) == 0
+            (sum(increase(loki_process_custom_log_lines_total{job="asustor-alloy", host="synology", app="garage"}[30m])) or vector(0)) == 0
             and on () (time() - max(process_start_time_seconds{job="asustor-alloy"})) > 1800
           for: 10m
           labels:
@@ -114,7 +114,7 @@ spec:
             host: synology
           annotations:
             summary: "No Garage log lines from the Synology for 40 minutes"
-            description: "The Synology's syslog-ng forwards Garage's log to the ASUSTOR (UDP 1515); it normally sends about a thousand lines an hour. Either Garage on the Synology is not logging (is it running?) or the forward stopped: /usr/local/etc/syslog-ng/patterndb.d/garage-forward.conf on the NAS."
+            description: "The Synology's syslog-ng forwards Garage's log to the ASUSTOR (TCP 1515); it normally sends about a thousand lines an hour. Either Garage on the Synology is not logging (is it running?) or the forward stopped: /usr/local/etc/syslog-ng/patterndb.d/loki-forward.conf on the NAS (sudo syslog-ng-ctl stats | grep d_loki_fwd: queued growing = the ASUSTOR is not accepting). The NAS's system log goes the same way but is too irregular for a silence alert."
         - alert: LogStreamSilent
           expr: |
             (sum(increase(loki_process_custom_log_lines_total{job="asustor-alloy", host="asustor", exported_job="docker"}[30m])) or vector(0)) == 0
