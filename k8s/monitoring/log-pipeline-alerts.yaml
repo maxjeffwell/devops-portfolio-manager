@@ -1,0 +1,139 @@
+# Log pipeline: notice when a log stream stops, and when a shipper drops lines.
+#
+# Before 2026-12-19 nothing fired when a host stopped sending logs: a dead
+# shipper and a quiet host look the same in Loki. Two things close that:
+#
+# 1. The Alloy on the ASUSTOR is the syslog hub for both routers and the
+#    Synology, and ships the ASUSTOR's own logs. Nothing scraped it, so its
+#    sent and dropped counters were invisible. The ScrapeConfig below does.
+# 2. Its config (asustor-observability-stack, alloy/config.alloy) counts the
+#    lines of each stream: loki_process_custom_log_lines_total. Scraped here the
+#    stream's own `job` label arrives as `exported_job`; `host` and `source`
+#    are kept.
+#
+# The k3s nodes need no new metric: each node's Alloy already reports
+# loki_write_sent_entries_total with a `node` label.
+---
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: ScrapeConfig
+metadata:
+  name: asustor-alloy
+  namespace: monitoring
+  labels:
+    release: prometheus
+spec:
+  jobName: asustor-alloy
+  scheme: HTTP
+  metricsPath: /metrics
+  scrapeInterval: 60s
+  scrapeTimeout: 20s
+  staticConfigs:
+    # No `host` label on the target: the line counter carries its own `host`
+    # (the sender), and a target label of that name would rename it.
+    - targets: ["192.168.50.149:12345"]
+  metricRelabelings:
+    - sourceLabels: [__name__]
+      regex: loki_(write|source|process)_.*|alloy_build_info|alloy_config_.*|alloy_component_controller_running_components|process_start_time_seconds
+      action: keep
+    - sourceLabels: [__name__]
+      regex: .*_bucket
+      action: drop
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: log-pipeline-alerts
+  namespace: monitoring
+  labels:
+    release: prometheus
+spec:
+  groups:
+    - name: log-shippers
+      rules:
+        - alert: AsustorAlloyDown
+          expr: up{job="asustor-alloy"} == 0
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Alloy on the ASUSTOR is not answering"
+            description: "It receives syslog from both routers and the Synology and ships the ASUSTOR's own logs to Loki; it also scrapes SNMP, the UPSes and the routers for Mimir. While it is down those logs are not stored (the routers buffer theirs). On the ASUSTOR: sudo docker ps -a --filter name=alloy; sudo docker logs --tail 50 alloy."
+        - alert: AlloyDroppingLogEntries
+          expr: sum by (job, instance, node, reason) (rate(loki_write_dropped_entries_total[10m])) > 0
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Alloy ({{ $labels.job }} {{ $labels.node }}{{ $labels.instance }}) is dropping log lines: {{ $labels.reason }}"
+            description: "Lines read by this Alloy are not reaching Loki. rate_limited and stream_limited are Loki limits; queue_is_full and ingester_error mean Loki is slow or down."
+        - alert: K3sNodeLogsSilent
+          expr: sum by (node) (rate(loki_write_sent_entries_total{job="monitoring/alloy"}[30m])) == 0
+          for: 30m
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $labels.node }}: Alloy has sent no log lines to Loki for an hour"
+            description: "The Alloy pod on this node is running but ships nothing. Every node logs at least kubelet and journal lines, so this is the shipper or its path to Loki, not a quiet node. kubectl -n monitoring logs ds/prometheus-alloy (the pod on that node)."
+    # One rule per stream, because a normal quiet spell differs a lot: the
+    # BE88U logs hundreds of lines an hour, the AX86U Pro node as little as one.
+    # `or vector(0)` makes a stream with no series at all count as silent.
+    # The uptime gate keeps a restarted Alloy (counters start empty) from
+    # firing before it has a full window of data; while Alloy is down the gate
+    # has no value, so only AsustorAlloyDown fires.
+    - name: log-streams
+      rules:
+        - alert: LogStreamSilent
+          expr: |
+            (sum(increase(loki_process_custom_log_lines_total{job="asustor-alloy", host="RT-BE88U-3A18"}[30m])) or vector(0)) == 0
+            and on () (time() - max(process_start_time_seconds{job="asustor-alloy"})) > 1800
+          for: 10m
+          labels:
+            severity: warning
+            host: RT-BE88U-3A18
+          annotations:
+            summary: "No log lines from the BE88U router for 40 minutes"
+            description: "It normally sends several hundred lines an hour. On the router: /opt/sbin/syslog-ng-ctl stats | grep d_alloy_loki (queued growing = the ASUSTOR is not accepting; nothing processed = syslog-ng is not running). Config: /opt/etc/syslog-ng.d/loki-forward."
+        - alert: LogStreamSilent
+          expr: |
+            (sum(increase(loki_process_custom_log_lines_total{job="asustor-alloy", host="RT-AX86U_Pro-5A10"}[6h])) or vector(0)) == 0
+            and on () (time() - max(process_start_time_seconds{job="asustor-alloy"})) > 21600
+          for: 30m
+          labels:
+            severity: warning
+            host: RT-AX86U_Pro-5A10
+          annotations:
+            summary: "No log lines from the AX86U Pro for over 6 hours"
+            description: "The node is quiet (a few lines an hour), so the window is long. On the node (ssh -p 2222 192.168.50.103): /opt/sbin/syslog-ng-ctl stats | grep d_alloy_loki. Config: /opt/etc/syslog-ng.d/loki-forward."
+        - alert: LogStreamSilent
+          expr: |
+            (sum(increase(loki_process_custom_log_lines_total{job="asustor-alloy", host="synology"}[30m])) or vector(0)) == 0
+            and on () (time() - max(process_start_time_seconds{job="asustor-alloy"})) > 1800
+          for: 10m
+          labels:
+            severity: warning
+            host: synology
+          annotations:
+            summary: "No Garage log lines from the Synology for 40 minutes"
+            description: "The Synology's syslog-ng forwards Garage's log to the ASUSTOR (UDP 1515); it normally sends about a thousand lines an hour. Either Garage on the Synology is not logging (is it running?) or the forward stopped: /usr/local/etc/syslog-ng/patterndb.d/garage-forward.conf on the NAS."
+        - alert: LogStreamSilent
+          expr: |
+            (sum(increase(loki_process_custom_log_lines_total{job="asustor-alloy", host="asustor", exported_job="docker"}[30m])) or vector(0)) == 0
+            and on () (time() - max(process_start_time_seconds{job="asustor-alloy"})) > 1800
+          for: 10m
+          labels:
+            severity: warning
+            host: asustor
+          annotations:
+            summary: "No Garage log lines from the ASUSTOR for 40 minutes"
+            description: "Alloy reads the garage container's output through the Docker socket. Either the container is not running or Alloy lost the Docker socket: sudo docker ps --filter name=garage; sudo docker logs --tail 50 alloy."
+        - alert: LogStreamSilent
+          expr: |
+            (sum(increase(loki_process_custom_log_lines_total{job="asustor-alloy", exported_job="asustor-syslog"}[2h])) or vector(0)) == 0
+            and on () (time() - max(process_start_time_seconds{job="asustor-alloy"})) > 7200
+          for: 10m
+          labels:
+            severity: warning
+            host: asustor
+          annotations:
+            summary: "No system log lines from the ASUSTOR for over 2 hours"
+            description: "Alloy tails /var/log/messages on the ASUSTOR (mounted at /host/root). ADM may have rotated the file in a way the tail did not follow, or syslog on the NAS stopped: sudo docker logs --tail 50 alloy."
