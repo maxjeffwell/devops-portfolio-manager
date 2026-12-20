@@ -1,0 +1,78 @@
+# Alerts on HOW the VPS reaches each Tailscale peer (added 2026-12-19).
+#
+# After the 2026-12-18 router firmware update marmoset's Tailscale traffic to the VPS left through
+# the VPN instead of the WAN. The direct path kept dying and the pair ran over a DERP relay for
+# about 32 hours before NodeUnreachableOverOverlay fired: on a relay ICMP mostly still answers and
+# latency stays far below OverlayLatencyHigh (73-100 ms against a 500 ms threshold).
+#
+# A timer on the VPS (k3s-cluster-config, nodes/vmi3610371/tailscale-peer-path) publishes through
+# the node-exporter textfile collector:
+#   tailscale_peer_direct{peer}                  1 direct, 0 relayed; no series while the peer is idle
+#   tailscale_peer_endpoint_info{peer,address}   public address of the peer on its direct path
+#   tailscale_peer_path_last_success_timestamp_seconds
+# The VPS is the only cluster node the home nodes cannot reach over the LAN, so it is the only
+# place where a relay fallback between cluster nodes can happen.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: tailscale-peer-path
+  namespace: monitoring
+  labels:
+    app: tailscale-peer-path
+    release: prometheus
+    role: alert-rules
+spec:
+  groups:
+    - name: tailscale-peer-path
+      rules:
+        - alert: TailscalePeerRelayed
+          # Averaged over an hour because a broken direct path still forms for a few minutes at a
+          # time (it did 5-9 times a day on 12/18-12/19), which would keep resetting a plain "for".
+          expr: |
+            avg_over_time(tailscale_peer_direct{peer=~"marmoset|debian-marmoset|neonmarmoset|elitedesk|m720q|m920s|asustor|synology"}[1h]) < 0.5
+          for: 15m
+          labels:
+            severity: warning
+            component: overlay
+          annotations:
+            summary: "the VPS reaches {{ $labels.peer }} through a Tailscale relay, not directly"
+            description: >-
+              Over the last hour the path was direct only {{ $value | humanizePercentage }} of the
+              time. Traffic still flows, slowly and with loss. On the VPS: `tailscale status | grep
+              {{ $labels.peer }}` and `tailscale ping {{ $labels.peer }}`. For marmoset check the
+              BE88U: `ip rule show` must have `90: from all to <VPS public IP> lookup main`
+              (/jffs/scripts/firewall-start); after adding it, delete the stale conntrack entry for
+              UDP 41641 to the VPS.
+        - alert: TailscalePeerUnexpectedExit
+          # Home nodes all leave through the same public address. One that shows a different one
+          # is leaving through another uplink (on 12/18: marmoset through the VPN). Compared with
+          # the address most home nodes share, so nothing here needs the home address written down.
+          expr: |
+            tailscale_peer_endpoint_info{peer=~"marmoset|debian-marmoset|neonmarmoset|elitedesk|m720q|m920s"}
+            unless on (address)
+            (count by (address) (tailscale_peer_endpoint_info{peer=~"marmoset|debian-marmoset|neonmarmoset|elitedesk|m720q|m920s"}) >= 3)
+          for: 30m
+          labels:
+            severity: warning
+            component: overlay
+          annotations:
+            summary: "{{ $labels.peer }} reaches the VPS from {{ $labels.address }}, not from the address the other home nodes use"
+            description: >-
+              Its Tailscale traffic is leaving through a different uplink than the rest of the home
+              nodes. The direct path can work for a while like this and then fall back to a relay
+              (see TailscalePeerRelayed). Check the routing rules for that host on the BE88U.
+        - alert: TailscalePeerPathMetricsStale
+          expr: |
+            (time() - max(tailscale_peer_path_last_success_timestamp_seconds) > 600)
+            or
+            absent(tailscale_peer_path_last_success_timestamp_seconds)
+          for: 15m
+          labels:
+            severity: warning   # info alerts are routed to no receiver here, and this one guards the two above
+          annotations:
+            summary: "the Tailscale peer path exporter on the VPS has not succeeded for over 10 minutes"
+            description: >-
+              tailscale-peer-path.timer on the VPS is not running, `tailscale status` is failing
+              there, or the VPS node-exporter is not scraped, so TailscalePeerRelayed and
+              TailscalePeerUnexpectedExit cannot fire. On the VPS: `systemctl status
+              tailscale-peer-path.service tailscale-peer-path.timer`.
