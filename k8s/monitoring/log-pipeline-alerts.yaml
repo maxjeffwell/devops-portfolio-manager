@@ -115,6 +115,22 @@ spec:
           annotations:
             summary: "No Garage log lines from the Synology for 40 minutes"
             description: "The Synology's syslog-ng forwards Garage's log to the ASUSTOR (TCP 1515); it normally sends about a thousand lines an hour. Either Garage on the Synology is not logging (is it running?) or the forward stopped: /usr/local/etc/syslog-ng/patterndb.d/loki-forward.conf on the NAS (sudo syslog-ng-ctl stats | grep d_loki_fwd: queued growing = the ASUSTOR is not accepting). The NAS's system log goes the same way but is too irregular for a silence alert."
+        # The Synology's system stream is nearly empty when the NAS is healthy,
+        # so root's cron there logs one "loki-heartbeat" line an hour (minute 7;
+        # asustor-observability-stack, synology/install-loki-heartbeat.sh).
+        # Three hours without any system line means two or three missed
+        # heartbeats. System lines carry no app label; Garage's carry app="garage".
+        - alert: LogStreamSilent
+          expr: |
+            (sum(increase(loki_process_custom_log_lines_total{job="asustor-alloy", host="synology", app=""}[3h])) or vector(0)) == 0
+            and on () (time() - max(process_start_time_seconds{job="asustor-alloy"})) > 10800
+          for: 15m
+          labels:
+            severity: warning
+            host: synology
+          annotations:
+            summary: "No system log lines from the Synology for over 3 hours"
+            description: "Not even the hourly loki-heartbeat line arrived. If Garage's lines from the NAS still arrive, the forward works and the heartbeat is gone: grep loki-heartbeat /etc/crontab on the NAS (a DSM update can rewrite that file). If Garage's lines stopped too, see the Garage alert for the NAS: /usr/local/etc/syslog-ng/patterndb.d/loki-forward.conf, and grep -c '^@include' /etc/syslog-ng/syslog-ng.conf must say 2."
         - alert: LogStreamSilent
           expr: |
             (sum(increase(loki_process_custom_log_lines_total{job="asustor-alloy", host="asustor", exported_job="docker", app="garage"}[30m])) or vector(0)) == 0
