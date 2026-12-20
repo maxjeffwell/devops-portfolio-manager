@@ -4,6 +4,13 @@
     // privileged container: faro.el-jefe.me (public, browser telemetry), OTLP
     // traces and Pyroscope SDK profiles from apps (bookmarked-server).
 
+    // The retry limit is left at the default here on purpose (looked at on
+    // 2026-12-20, when the file-reading collectors were set to retry for ever).
+    // What feeds this writer cannot wait: span-derived log lines and browser
+    // telemetry arrive live, and the span lines hang off the same pipeline that
+    // carries traces to Tempo. Retrying for ever would hold that pipeline up for
+    // as long as Loki is down. Dropping after the default retries loses only
+    // lines that can be had again from the traces.
     loki.write "default" {
       endpoint {
         // 2026-12-18: ASUSTOR LAN address, was the wg0 mesh address 10.0.0.4. Home nodes go

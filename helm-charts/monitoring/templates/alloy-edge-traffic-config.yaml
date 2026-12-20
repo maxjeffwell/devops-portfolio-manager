@@ -48,6 +48,20 @@ data:
         format = "RFC3339"
       }
 
+      // `method` becomes a stream label below, and the client chooses it: any
+      // made-up method (one named "EHGL" was in Loki on 2026-12-20) opened new
+      // streams, the same way path/host/client once exhausted the stream cap.
+      // Known methods keep their name; everything else is labelled OTHER. The
+      // original is still in the JSON line.
+      stage.regex {
+        source     = "method"
+        expression = "^(?P<method_known>GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS|CONNECT|TRACE)$"
+      }
+      stage.template {
+        source   = "method"
+        template = "{{ `{{ if .method_known }}{{ .method_known }}{{ else }}OTHER{{ end }}` }}"
+      }
+
       // Where the request came from. Looks the client address up in the
       // GeoLite2 City database that geoipupdate keeps current on this node
       // (/usr/share/GeoIP, Wed + Sat). Private and unknown addresses simply
@@ -100,6 +114,10 @@ data:
         // 2026-12-18: ASUSTOR LAN address, was the wg0 mesh address 10.0.0.4. Home nodes go
         // direct; the VPS still reaches it through its wg0 tunnel (checked from a pod there).
         url = "http://192.168.50.149:3100/loki/api/v1/push"
+        // Retry for ever (2026-12-20), as the node collectors do: the source
+        // is a file with a saved position, so it waits and catches up instead
+        // of dropping a batch after about 8.5 minutes of Loki not answering.
+        max_backoff_retries = 0
       }
     }
 {{- end }}
