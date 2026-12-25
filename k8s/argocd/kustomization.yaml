@@ -8,9 +8,9 @@ namespace: argocd
 # URL) because the ArgoCD repo-server blocks remote kustomize resources — same
 # reason as k8s/barman-cloud-plugin. Do NOT edit install.yaml; every local
 # change is a patch below so it survives re-vendoring.
-#   source: https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.2/manifests/install.yaml
-#   version: v3.6.2
-#   sha256: c948064d38294d857712ef78444768749a14293613098932f8533e37d067a2a2
+#   source: https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.7/manifests/install.yaml
+#   version: v3.6.7
+#   sha256: d66136c93d0bb5af563e5dc784dfdf1276e13a2e2dbcd559454c84ebebcfbb04
 # Upgrade: ./upgrade.sh v3.x.y  →  kubectl diff --server-side -k k8s/argocd  →  commit.
 #
 # History: until 2026-09-30 this install was `kubectl apply`d by hand and its
