@@ -14,6 +14,13 @@
 # `kubectl apply --server-side --force-conflicts`; apply the Role only if it
 # changed (it did not); then bump the image below. crVersion in the cluster
 # manifests stays as it is, so database pods are not restarted.
+# 2026-12-25: 1.23.1 -> 1.24.0 by the same recipe. This time the Role DID change
+# (4 added rules: verticalpodautoscalers read, controllerrevisions read,
+# pods/resize patch, serviceaccounts/token create) and was applied from the new
+# bundle. The bundle Deployment also gained BACKUP_RECONCILE_INTERVAL and
+# RESTORE_RECONCILE_INTERVAL (both default 5s when unset; not set here).
+# Clusters stay at crVersion 1.22.0, the oldest version 1.24 still supports:
+# raise crVersion before any move to operator 1.25.
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -81,7 +88,7 @@ spec:
           value: 'false'
         - name: MAX_CONCURRENT_RECONCILES
           value: '3'
-        image: percona/percona-server-mongodb-operator:1.23.1
+        image: percona/percona-server-mongodb-operator:1.24.0
         imagePullPolicy: Always
         livenessProbe:
           failureThreshold: 3
