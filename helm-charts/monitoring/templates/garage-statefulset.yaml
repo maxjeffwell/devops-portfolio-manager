@@ -28,6 +28,14 @@ spec:
       securityContext:
         seccompProfile:
           type: RuntimeDefault
+        # 2026-12-25: both containers run as uid 1000 instead of root (the
+        # image has no user of its own). fsGroup makes the kubelet hand the
+        # data volume, written by root until now, to group 1000 at mount time.
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
       hostNetwork: true
       dnsPolicy: ClusterFirstWithHostNet
       {{- with .Values.garage.nodeSelector }}
