@@ -952,6 +952,18 @@ kube-prometheus-stack:
     # connect to the socket; no extra hostPath mount is needed.
     env:
       DBUS_SYSTEM_BUS_ADDRESS: unix:path=/host/root/run/dbus/system_bus_socket
+    # 2026-12-25: no AppArmor profile for this one container. The processes
+    # collector reads /proc/<pid>/stat of every host process. The kernel asks
+    # AppArmor only for processes of the same user (65534), and the container
+    # profile allows that read only for peers in the same profile. Pause
+    # containers are always unconfined, so every pod running as 65534 caused
+    # "DENIED ptrace read" lines in the kernel log of every node on each scrape
+    # (the metrics were not affected). The built-in containerd profile has no
+    # file to add a rule to. Merged with the subchart's defaults: non-root, no
+    # capabilities, read-only root filesystem and seccomp all stay.
+    containerSecurityContext:
+      appArmorProfile:
+        type: Unconfined
     resources:
       requests:
         cpu: 50m       # 2026-12-18: was 10m; the servers use 20-30m on average and 54m at the 99th percentile since the systemd and process collectors were added. Still no CPU limit.
