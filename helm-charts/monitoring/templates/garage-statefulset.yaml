@@ -64,6 +64,7 @@ spec:
         - name: inject-secrets
           securityContext:
             allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true   # 2026-12-25: writes go to the config and data volumes only
           image: busybox:1.36
           command:
             - sh
@@ -120,6 +121,7 @@ spec:
         - name: garage
           securityContext:
             allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true   # 2026-12-25: writes go to the config and data volumes only
           image: "{{ .Values.garage.image.repository }}:{{ .Values.garage.image.tag }}"
           ports:
             - name: s3-api
