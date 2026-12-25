@@ -1,5 +1,6 @@
 # OpenVINO Model Server with Intel's LEGACY GPU driver added, for integrated
-# graphics older than Xe (Gen8-Gen11, e.g. UHD Graphics 630). The stock -gpu image
+# graphics older than Xe (Gen8-Gen11, e.g. UHD Graphics 630). The stock image
+# (tagged `-gpu` up to 2026.4.1, plain tag from 2026.5.1)
 # only bundles the current driver, which does not recognise those chips, so the
 # server reports "Available devices: CPU" on them. The legacy packages install
 # beside the current driver (separate ICD entry and Level Zero library); OpenVINO
@@ -7,7 +8,7 @@
 #
 # Rebuild when the base image is bumped. The legacy driver itself is a frozen
 # branch (compute-runtime 24.35.x).
-ARG BASE=openvino/model_server:2026.4.1-gpu
+ARG BASE=openvino/model_server:2026.5.1
 FROM ${BASE}
 USER root
 ADD --checksum=sha256:c1e1ecdfe2064c047c552651cfdcdafc504f2033afafba65654338b880048b67 https://github.com/intel/intel-graphics-compiler/releases/download/igc-1.0.17537.24/intel-igc-core_1.0.17537.24_amd64.deb /tmp/legacy/

@@ -102,10 +102,11 @@ spec:
     - name: kserve-container
       # Same server version as ovms-gpu-graph, plus the legacy driver
       # (docker/ovms-legacy-gpu). Bump both images together.
-      # 2026-12-25: NOT bumped with ovms-gpu-graph (2026.5.1). No InferenceService
-      # uses this runtime, and the legacy image has not been rebuilt or tested on
-      # the new Ubuntu 26.04 base. Rebuild and test before using it again.
-      image: maxjeffwell/ovms-legacy-gpu:2026.4.1
+      # 2026-12-25: rebuilt on openvino/model_server:2026.5.1 (Ubuntu 26.04 base) and
+      # probed on m920s: this image reports "Available devices: CPU, GPU", the
+      # stock 2026.5.1 image only "CPU". No InferenceService uses this runtime at
+      # the moment, so no model has been run on the rebuilt image yet.
+      image: maxjeffwell/ovms-legacy-gpu:2026.5.1
       imagePullPolicy: IfNotPresent
       args:
         - "--config_path=/config/config.json"
