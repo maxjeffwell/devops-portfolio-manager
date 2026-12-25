@@ -1,5 +1,5 @@
 # Gotenberg: renders Office documents and e-mail to PDF for Paperless.
-# Version and flags as pinned by Paperless v3.5.1's own reference setup: JavaScript off and only
+# Version and flags as pinned by Paperless's own reference setup (checked for v3.6.3: unchanged): JavaScript off and only
 # local temp files loadable, because it renders content that arrives from outside.
 apiVersion: apps/v1
 kind: Deployment

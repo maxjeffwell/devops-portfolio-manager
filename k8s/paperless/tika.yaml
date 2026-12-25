@@ -1,5 +1,5 @@
 # Apache Tika: text extraction from Office documents and e-mail for Paperless.
-# Version as pinned by Paperless v3.5.1's own reference setup.
+# Version as pinned by Paperless's own reference setup (checked for v3.6.3: unchanged).
 apiVersion: apps/v1
 kind: Deployment
 metadata:
