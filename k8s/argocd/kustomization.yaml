@@ -118,7 +118,9 @@ patches:
                     # repo index and peaks at ~470Mi in the helm child alone;
                     # with the server's ~100Mi that crossed 512Mi and both
                     # replicas were OOM-killed at the daily cache expiry.
-                    memory: 1Gi
+                    # 2026-12-25 (later): 1Gi -> 2Gi at the user's request, for
+                    # headroom when two large renders overlap.
+                    memory: 2Gi
 
   # ── application-controller resources ────────────────────────────────────
   # 50 Applications; the controller's cache is the largest Argo CD consumer.
