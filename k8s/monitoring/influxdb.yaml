@@ -54,11 +54,24 @@ spec:
       securityContext:
         seccompProfile:
           type: RuntimeDefault
+      volumes:
+      - name: scratch-0
+        emptyDir:
+          sizeLimit: 64Mi
+      - name: scratch-1
+        emptyDir:
+          sizeLimit: 64Mi
+      - name: scratch-2
+        emptyDir:
+          sizeLimit: 64Mi
       containers:
         - name: influxdb
           image: influxdb:2.7-alpine
           securityContext:
             allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            runAsUser: 1000
+            readOnlyRootFilesystem: true
           ports:
             - containerPort: 8086
               name: http
@@ -97,6 +110,12 @@ spec:
             limits:
               memory: 1536Mi
           volumeMounts:
+            - name: scratch-0
+              mountPath: /tmp
+            - name: scratch-1
+              mountPath: /home/influxdb/.cache
+            - name: scratch-2
+              mountPath: /etc/influxdb2
             - name: data
               mountPath: /var/lib/influxdb2
           livenessProbe:
