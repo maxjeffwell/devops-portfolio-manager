@@ -38,6 +38,9 @@ spec:
         - name: crowdsec
           securityContext:
             allowPrivilegeEscalation: false
+            # 2026-12-25: read-only root filesystem. CrowdSec writes to its two
+            # volumes and /tmp only. Still root: the image and its start script expect it.
+            readOnlyRootFilesystem: true
           image: "{{ .Values.crowdsec.lapi.image.repository }}:{{ .Values.crowdsec.lapi.image.tag }}"
           ports:
             - name: api
@@ -80,6 +83,8 @@ spec:
                   key: password
             {{- end }}
           volumeMounts:
+            - name: tmp
+              mountPath: /tmp
             {{- if .Values.crowdsec.lapi.database.enabled }}
             - name: db-config
               mountPath: /etc/crowdsec/config.yaml.local
@@ -114,6 +119,9 @@ spec:
           resources:
             {{- toYaml .Values.crowdsec.lapi.resources | nindent 12 }}
       volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
         - name: lapi-data
           persistentVolumeClaim:
             claimName: crowdsec-lapi-data
