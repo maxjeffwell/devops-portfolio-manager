@@ -56,6 +56,9 @@ spec:
         name: headplane
         securityContext:
           allowPrivilegeEscalation: false
+          # 2026-12-25: read-only root filesystem; state goes to the data
+          # volume and /tmp. Still runs as root (the image's default user).
+          readOnlyRootFilesystem: true
         ports:
         - containerPort: 3000
         volumeMounts:
@@ -64,12 +67,17 @@ spec:
           readOnly: true
         - mountPath: /var/lib/headplane
           name: data
+        - mountPath: /tmp
+          name: tmp
       volumes:
       - name: config
         secret:
           secretName: headplane-config
       - emptyDir: {}
         name: data
+      - emptyDir:
+          sizeLimit: 64Mi
+        name: tmp
 ---
 apiVersion: v1
 kind: Service
