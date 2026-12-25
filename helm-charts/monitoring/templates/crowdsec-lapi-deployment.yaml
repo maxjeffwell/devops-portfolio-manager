@@ -22,6 +22,18 @@ spec:
       securityContext:
         seccompProfile:
           type: RuntimeDefault
+        # 2026-12-25: runs as uid 1000 instead of root. CrowdSec does not
+        # document this, but the LAPI needs nothing from root here: no
+        # notification plugins are enabled (they are the part that switches
+        # user) and the start script's first-install copy no longer runs.
+        # fsGroup makes the kubelet hand both volumes, written by root until
+        # now, to group 1000. If a CrowdSec upgrade fails to start with
+        # permission errors, remove these five lines first.
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
       # 2026-10-07: servers only. The marmoset (workload=laptop) toleration is
       # gone -- marmoset is the daily-driver laptop and only runs DaemonSets --
       # and an m920s drain had left the LAPI on debian-marmoset (GPU node).
@@ -39,8 +51,10 @@ spec:
           securityContext:
             allowPrivilegeEscalation: false
             # 2026-12-25: read-only root filesystem. CrowdSec writes to its two
-            # volumes and /tmp only. Still root: the image and its start script expect it.
+            # volumes and /tmp only.
             readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
           image: "{{ .Values.crowdsec.lapi.image.repository }}:{{ .Values.crowdsec.lapi.image.tag }}"
           ports:
             - name: api
@@ -48,6 +62,8 @@ spec:
             - name: metrics
               containerPort: 6060
           env:
+            - name: HOME        # uid 1000 has no home directory in the image
+              value: /tmp
             - name: DISABLE_AGENT
               value: "true"
             - name: AGENT_USERNAME
