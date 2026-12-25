@@ -5,9 +5,12 @@ metadata:
   namespace: default
   annotations:
     cert-manager.io/cluster-issuer: letsencrypt-prod
-    # CrowdSec bouncer middleware intentionally omitted: Firebase Functions
-    # egress from dynamic Google IPs that CrowdSec could bounce. Auth is the
-    # SRH bearer token over HTTPS.
+    # 2026-12-25: CrowdSec bouncer added. It was left out before because
+    # Firebase Functions egress from shared Google IPs that a blocklist could
+    # hit; if the functions start getting 403 here, check the CrowdSec
+    # decisions for the caller's address first. Auth stays the SRH bearer
+    # token over HTTPS.
+    traefik.ingress.kubernetes.io/router.middlewares: kube-system-crowdsec-bouncer@kubernetescrd
 spec:
   ingressClassName: traefik
   rules:
