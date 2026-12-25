@@ -80,7 +80,7 @@ spec:
               memory: 64Mi
       containers:
         - name: vaultwarden
-          image: vaultwarden/server:1.37.5-alpine
+          image: vaultwarden/server:1.38.0-alpine
           ports:
             - containerPort: 80
           env:
