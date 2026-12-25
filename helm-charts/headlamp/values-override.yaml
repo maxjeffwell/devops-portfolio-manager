@@ -42,9 +42,15 @@ initContainers:
 volumeMounts:
   - name: headlamp-plugins
     mountPath: /build/plugins
+  # writable config dir for the read-only root filesystem (see securityContext)
+  - name: headlamp-config
+    mountPath: /home/headlamp/.config
 volumes:
   - name: headlamp-plugins
     emptyDir: {}
+  - name: headlamp-config
+    emptyDir:
+      sizeLimit: 64Mi
 
 resources:
   requests: { cpu: 20m, memory: 64Mi }
@@ -86,3 +92,6 @@ podSecurityContext:
     type: RuntimeDefault
 securityContext:
   allowPrivilegeEscalation: false
+  # 2026-12-25: read-only root filesystem. The chart adds a /tmp emptyDir
+  # for it; the config dir is the extra mount above.
+  readOnlyRootFilesystem: true
