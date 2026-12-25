@@ -50,9 +50,15 @@ spec:
         # 2026-09-25: data PVC (openebs-lvmpv, local) moved the retired control-plane VPS -> m720q
         # (VPS retirement), so pin by hostname to where the volume lives.
         kubernetes.io/hostname: m720q
+      automountServiceAccountToken: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: influxdb
           image: influxdb:2.7-alpine
+          securityContext:
+            allowPrivilegeEscalation: false
           ports:
             - containerPort: 8086
               name: http
