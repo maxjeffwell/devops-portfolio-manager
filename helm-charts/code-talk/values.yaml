@@ -140,6 +140,7 @@ scratchDirsServer:
   - /tmp
   - /home/nodejs/.npm
   - /app/node_modules/.cache
+  - /app/logs   # the server creates logs/ at startup (winston file transports)
 # Health probes for the server component
 livenessProbeServer:
   httpGet:
