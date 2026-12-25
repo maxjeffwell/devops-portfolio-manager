@@ -49,6 +49,18 @@ spec:
               BACKUP_DIR=/tmp/backup-$BACKUP_DATE
               ARCHIVE=/tmp/influxdb-monitoring-$BACKUP_DATE.tar.gz
 
+              # Wait until InfluxDB answers (up to 2 minutes). InfluxDB sits behind an
+              # ingress NetworkPolicy since 2026-12-25, and a brand-new pod is refused
+              # for its first seconds, until the policy engine has learned its address.
+              # Without this wait the first attempts fail with "connection refused"
+              # and use up the Job's backoffLimit (that failed the 2026-12-25 run).
+              i=0
+              until influx ping --host http://influxdb.monitoring.svc.cluster.local:8086 >/dev/null 2>&1; do
+                i=$((i + 1))
+                if [ "$i" -ge 60 ]; then echo "[$(date)] InfluxDB not reachable after 2 minutes"; exit 1; fi
+                sleep 2
+              done
+
               echo "[$(date)] Starting InfluxDB backup..."
               influx backup "$BACKUP_DIR" \
                 --host http://influxdb.monitoring.svc.cluster.local:8086 \
