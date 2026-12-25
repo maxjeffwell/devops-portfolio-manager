@@ -54,6 +54,10 @@ spec:
           image: gotify/server:3.1.1
           securityContext:
             allowPrivilegeEscalation: false
+            # 2026-12-25: read-only root filesystem; Gotify only writes to its
+            # data volume. Still runs as root: its data directory is owned by
+            # root, so non-root needs an ownership migration first.
+            readOnlyRootFilesystem: true
           env:
             - name: TZ
               value: "UTC"
