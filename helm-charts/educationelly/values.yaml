@@ -15,11 +15,11 @@ strategy:
 image:
   server:
     repository: maxjeffwell/educationelly-server
-    tag: 20261218-040845-62f5cba
+    tag: 20261225-090117-90b01bb
     pullPolicy: Always
   client:
     repository: maxjeffwell/educationelly-client
-    tag: 20261218-040845-62f5cba
+    tag: 20261225-090117-90b01bb
     pullPolicy: Always
 service:
   server:
