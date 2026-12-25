@@ -1,0 +1,169 @@
+# Ingress policies for the monitoring pods that are reachable from the
+# internet through Traefik (2026-12-25): Gotify, InfluxDB, the CrowdSec LAPI
+# and Grafana. Until now any pod in the cluster could call them directly and
+# skip Traefik (CrowdSec bouncer, rate limits). Each policy allows Traefik,
+# the monitoring namespace itself, and the other clients found in 7 days of
+# observed connections and in workload configuration. Egress is left open.
+#
+# "Nodes" below are the addresses host-network traffic arrives from: NodePort
+# clients on the LAN/tailnet, host-network pods and kubelet probes. They are
+# each node's cni0 (10.42.N.1) and flannel (10.42.N.0) address plus its
+# tailnet address. A new node needs its three addresses added here.
+---
+# Gotify: also called directly by the gateway and the portfolio API in `default`.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: gotify-ingress
+  namespace: monitoring
+spec:
+  podSelector:
+    matchLabels: { app: gotify }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: kube-system }
+          podSelector:
+            matchLabels: { app.kubernetes.io/name: traefik }
+        - podSelector: {}
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: default }
+          podSelector:
+            matchExpressions:
+              - { key: app, operator: In, values: [gateway-server, portfolio-api] }
+      ports:
+        - { port: 80, protocol: TCP }
+---
+# InfluxDB: written to by vertex-platform's analytics-service, read by PMM,
+# and reached from the tailnet through NodePort 30086 (hence the nodes).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: influxdb-ingress
+  namespace: monitoring
+spec:
+  podSelector:
+    matchLabels: { app: influxdb }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: kube-system }
+          podSelector:
+            matchLabels: { app.kubernetes.io/name: traefik }
+        - podSelector: {}
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: vertex-platform }
+          podSelector:
+            matchLabels: { app: analytics-service }
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: pmm }
+        - ipBlock: { cidr: 10.42.0.0/32 }
+        - ipBlock: { cidr: 10.42.0.1/32 }
+        - ipBlock: { cidr: 10.42.1.0/32 }
+        - ipBlock: { cidr: 10.42.1.1/32 }
+        - ipBlock: { cidr: 10.42.2.0/32 }
+        - ipBlock: { cidr: 10.42.2.1/32 }
+        - ipBlock: { cidr: 10.42.3.0/32 }
+        - ipBlock: { cidr: 10.42.3.1/32 }
+        - ipBlock: { cidr: 10.42.4.0/32 }
+        - ipBlock: { cidr: 10.42.4.1/32 }
+        - ipBlock: { cidr: 10.42.5.0/32 }
+        - ipBlock: { cidr: 10.42.5.1/32 }
+        - ipBlock: { cidr: 10.42.6.0/32 }
+        - ipBlock: { cidr: 10.42.6.1/32 }
+        - ipBlock: { cidr: 100.64.0.2/32 }
+        - ipBlock: { cidr: 100.64.0.3/32 }
+        - ipBlock: { cidr: 100.64.0.8/32 }
+        - ipBlock: { cidr: 100.64.0.11/32 }
+        - ipBlock: { cidr: 100.64.0.12/32 }
+        - ipBlock: { cidr: 100.64.0.14/32 }
+        - ipBlock: { cidr: 100.64.0.15/32 }
+      ports:
+        - { port: 8086, protocol: TCP }
+---
+# CrowdSec LAPI: the Traefik bouncer plugin, the log processors (host network
+# on the edge node) and the router/NAS firewall bouncers through NodePort
+# 30808 (hence the nodes). 6060 is the metrics port (Prometheus, same namespace).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: crowdsec-lapi-ingress
+  namespace: monitoring
+spec:
+  podSelector:
+    matchLabels: { app: crowdsec-lapi }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: kube-system }
+          podSelector:
+            matchLabels: { app.kubernetes.io/name: traefik }
+        - podSelector: {}
+        - ipBlock: { cidr: 10.42.0.0/32 }
+        - ipBlock: { cidr: 10.42.0.1/32 }
+        - ipBlock: { cidr: 10.42.1.0/32 }
+        - ipBlock: { cidr: 10.42.1.1/32 }
+        - ipBlock: { cidr: 10.42.2.0/32 }
+        - ipBlock: { cidr: 10.42.2.1/32 }
+        - ipBlock: { cidr: 10.42.3.0/32 }
+        - ipBlock: { cidr: 10.42.3.1/32 }
+        - ipBlock: { cidr: 10.42.4.0/32 }
+        - ipBlock: { cidr: 10.42.4.1/32 }
+        - ipBlock: { cidr: 10.42.5.0/32 }
+        - ipBlock: { cidr: 10.42.5.1/32 }
+        - ipBlock: { cidr: 10.42.6.0/32 }
+        - ipBlock: { cidr: 10.42.6.1/32 }
+        - ipBlock: { cidr: 100.64.0.2/32 }
+        - ipBlock: { cidr: 100.64.0.3/32 }
+        - ipBlock: { cidr: 100.64.0.8/32 }
+        - ipBlock: { cidr: 100.64.0.11/32 }
+        - ipBlock: { cidr: 100.64.0.12/32 }
+        - ipBlock: { cidr: 100.64.0.14/32 }
+        - ipBlock: { cidr: 100.64.0.15/32 }
+      ports:
+        - { port: 8080, protocol: TCP }
+        - { port: 6060, protocol: TCP }
+---
+# Grafana.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: grafana-ingress
+  namespace: monitoring
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: grafana }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: kube-system }
+          podSelector:
+            matchLabels: { app.kubernetes.io/name: traefik }
+        - podSelector: {}
+        - ipBlock: { cidr: 10.42.0.0/32 }
+        - ipBlock: { cidr: 10.42.0.1/32 }
+        - ipBlock: { cidr: 10.42.1.0/32 }
+        - ipBlock: { cidr: 10.42.1.1/32 }
+        - ipBlock: { cidr: 10.42.2.0/32 }
+        - ipBlock: { cidr: 10.42.2.1/32 }
+        - ipBlock: { cidr: 10.42.3.0/32 }
+        - ipBlock: { cidr: 10.42.3.1/32 }
+        - ipBlock: { cidr: 10.42.4.0/32 }
+        - ipBlock: { cidr: 10.42.4.1/32 }
+        - ipBlock: { cidr: 10.42.5.0/32 }
+        - ipBlock: { cidr: 10.42.5.1/32 }
+        - ipBlock: { cidr: 10.42.6.0/32 }
+        - ipBlock: { cidr: 10.42.6.1/32 }
+        - ipBlock: { cidr: 100.64.0.2/32 }
+        - ipBlock: { cidr: 100.64.0.3/32 }
+        - ipBlock: { cidr: 100.64.0.8/32 }
+        - ipBlock: { cidr: 100.64.0.11/32 }
+        - ipBlock: { cidr: 100.64.0.12/32 }
+        - ipBlock: { cidr: 100.64.0.14/32 }
+        - ipBlock: { cidr: 100.64.0.15/32 }
+      ports:
+        - { port: 3000, protocol: TCP }
