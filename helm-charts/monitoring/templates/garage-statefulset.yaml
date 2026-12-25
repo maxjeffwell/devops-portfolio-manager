@@ -24,6 +24,10 @@ spec:
         checksum/config: {{ include (print $.Template.BasePath "/garage-configmap.yaml") . | sha256sum }}
         backup.velero.io/backup-volumes-excludes: data
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
       hostNetwork: true
       dnsPolicy: ClusterFirstWithHostNet
       {{- with .Values.garage.nodeSelector }}
@@ -58,6 +62,8 @@ spec:
       {{- end }}
       initContainers:
         - name: inject-secrets
+          securityContext:
+            allowPrivilegeEscalation: false
           image: busybox:1.36
           command:
             - sh
@@ -112,6 +118,8 @@ spec:
               memory: 32Mi
       containers:
         - name: garage
+          securityContext:
+            allowPrivilegeEscalation: false
           image: "{{ .Values.garage.image.repository }}:{{ .Values.garage.image.tag }}"
           ports:
             - name: s3-api
