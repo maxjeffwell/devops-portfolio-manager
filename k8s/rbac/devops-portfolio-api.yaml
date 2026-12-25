@@ -8,16 +8,16 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
   name: helm-viewer
-# Read-only since 2026-11-21. The API (Podrick) runs `helm list -A`, `helm get`
-# and `helm history`; Helm keeps releases in Secrets and RBAC cannot filter
-# Secrets by type, so cluster-wide Secret READ is unavoidable for this app.
-# update/patch/delete were removed together with the API's rollback route: they
-# let an internet-facing app (basic-auth only) rewrite any Secret or ConfigMap,
-# and the rollback could not patch Deployments with this role anyway.
+# Read-only since 2026-11-21 (update/patch/delete removed together with the
+# API's rollback route).
+# 2026-12-25: Secret access removed. The API (Podrick) runs `helm list -A`,
+# `helm get` and `helm history`; Helm keeps releases in Secrets and RBAC
+# cannot filter Secrets by type, so those pages needed get/list/watch on
+# every Secret in the cluster. That is too much for an internet-facing app
+# behind basic auth only, so the Helm pages no longer work. Do not restore
+# the rule to bring them back: read release data another way (for example
+# from Argo CD, which the API already talks to).
 rules:
-- apiGroups: [""]
-  resources: ["secrets"]
-  verbs: ["get", "list", "watch"]
 - apiGroups: [""]
   resources: ["configmaps"]
   verbs: ["get", "list", "watch"]
