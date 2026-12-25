@@ -174,7 +174,7 @@ spec:
     model:
       modelFormat:
         name: openvino-graph
-      runtime: ovms-gpu-graph-next
+      runtime: ovms-gpu-graph
       # Downloaded from Garage on every pod start (about 12 s for ~1 GB) into an
       # emptyDir. Credentials come from the ovms-models ServiceAccount.
       storageUri: s3://ovms-models/qwen2.5-1.5b-instruct

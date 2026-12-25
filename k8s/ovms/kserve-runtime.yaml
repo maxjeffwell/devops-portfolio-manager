@@ -29,7 +29,10 @@ spec:
     - name: kserve-container
       # 2026-11-26: 2025.4-gpu -> 2026.4.1-gpu after side-by-side trials (identical
       # embeddings and rerank scores; LLM same speed, wording differs slightly).
-      image: openvino/model_server:2026.4.1-gpu
+      # 2026-12-25: 2026.4.1-gpu -> 2026.5.1, trialled first on qwen-llm-2. From this
+      # release there is no `-gpu` tag: the plain tag carries the GPU drivers (and the
+      # image is based on Ubuntu 26.04). Rollback = the line above's tag.
+      image: openvino/model_server:2026.5.1
       imagePullPolicy: IfNotPresent
       args:
         - "--config_path=/config/config.json"
@@ -99,6 +102,9 @@ spec:
     - name: kserve-container
       # Same server version as ovms-gpu-graph, plus the legacy driver
       # (docker/ovms-legacy-gpu). Bump both images together.
+      # 2026-12-25: NOT bumped with ovms-gpu-graph (2026.5.1). No InferenceService
+      # uses this runtime, and the legacy image has not been rebuilt or tested on
+      # the new Ubuntu 26.04 base. Rebuild and test before using it again.
       image: maxjeffwell/ovms-legacy-gpu:2026.4.1
       imagePullPolicy: IfNotPresent
       args:

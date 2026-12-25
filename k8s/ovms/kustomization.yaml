@@ -9,7 +9,6 @@ resources:
   - kserve-embeddings.yaml
   - llm.yaml
   - kserve-runtime.yaml
-  - kserve-runtime-next.yaml
   - kserve-llm.yaml
   - service.yaml
   - networkpolicy.yaml
