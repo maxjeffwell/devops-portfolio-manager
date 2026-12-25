@@ -58,9 +58,11 @@ storages:
 
 # The image starts GRANIAN_WORKERS (default 4) full Django processes per pod; 4 OOMed a 1Gi limit
 # on first start. 2 per pod x 2 pods is plenty for a single-user inventory.
+# 2026-12-25 (chart 8.5.1): the chart now sets GRANIAN_WORKERS itself from `granian.workers`
+# (default 1, since chart 8.4.0). Setting it in extraEnvs as before would list the variable twice.
+granian:
+  workers: 2
 extraEnvs:
-  - name: GRANIAN_WORKERS
-    value: "2"
   - name: AWS_ACCESS_KEY_ID
     valueFrom:
       secretKeyRef: {name: netbox-secrets, key: s3_access_key_id}
