@@ -12,6 +12,17 @@ spec:
     to:
     - ipBlock:
         cidr: 0.0.0.0/0
+        # 2026-12-25: "external" now really means the internet. Without this
+        # list the rule also let every pod it selects reach the LAN, tailnet
+        # and WireGuard mesh on this port (NAS admin pages on 443, PostgreSQL
+        # on the nodes). Pod and Service addresses (10.42/10.43) are left
+        # alone. Targets inside those ranges need their own explicit rule.
+        except:
+        - 192.168.0.0/16
+        - 100.64.0.0/10
+        - 172.16.0.0/12
+        - 10.0.0.0/24
+        - 169.254.0.0/16
   podSelector: {}
   policyTypes:
   - Egress
