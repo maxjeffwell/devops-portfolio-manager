@@ -47,9 +47,15 @@ spec:
       labels:
         app: headplane
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
       containers:
       - image: ghcr.io/tale/headplane:0.8.2
         name: headplane
+        securityContext:
+          allowPrivilegeEscalation: false
         ports:
         - containerPort: 3000
         volumeMounts:
