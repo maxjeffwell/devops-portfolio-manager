@@ -23,8 +23,9 @@ spec:
     spec:
       automountServiceAccountToken: false
       securityContext:
-        # SRH image runs as root and binds privileged port 80; runAsNonRoot
-        # would block it. Locked down via dropped caps + no privilege escalation.
+        # 2026-12-25: runs as nobody (65534) instead of the image's root user.
+        # Port 80 still binds: the container runtime lets unprivileged users
+        # bind low ports. HOME points at /tmp because /root is not readable.
         seccompProfile:
           type: RuntimeDefault
       containers:
@@ -34,10 +35,15 @@ spec:
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true   # 2026-12-25: SRH writes nothing to its filesystem
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
             capabilities:
               drop: ["ALL"]
               add: ["NET_BIND_SERVICE"]   # bind privileged port 80 with caps dropped
           env:
+            - name: HOME
+              value: /tmp
             - name: SRH_MODE
               value: "env"
             - name: REDIS_PASSWORD
