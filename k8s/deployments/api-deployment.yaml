@@ -38,13 +38,20 @@ spec:
           labelSelector:
             matchLabels:
               app: devops-portfolio-api
+      # The API token stays mounted: this service reads Helm release state
+      # through the Kubernetes API (ClusterRole helm-viewer).
       serviceAccountName: devops-portfolio-api
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
       containers:
       - name: api
         # Use versioned tags for reproducible deployments
         # Update this tag when deploying new versions
         image: maxjeffwell/devops-portfolio-api:20261121-065307-9644a87
         imagePullPolicy: Always
+        securityContext:
+          allowPrivilegeEscalation: false
         ports:
         - containerPort: 5001
           protocol: TCP
