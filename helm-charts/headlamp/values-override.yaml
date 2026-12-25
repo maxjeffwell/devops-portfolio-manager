@@ -77,3 +77,12 @@ ingress:
     - secretName: headlamp-tls
       hosts:
         - headlamp.el-jefe.me
+
+# 2026-12-25: seccomp default for the whole pod (covers the plugin init
+# container) and no privilege escalation. The API token stays mounted:
+# Headlamp reads the cluster through it (ClusterRole view).
+podSecurityContext:
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  allowPrivilegeEscalation: false
