@@ -37,7 +37,7 @@ spec:
                     values: [m920s]
       containers:
         - name: stirling-pdf
-          image: docker.io/stirlingtools/stirling-pdf:3.5.0@sha256:f5a38801f2dd551c26d0089ee3ea48d86a565e3adb414cb31e974bc9562cb48a
+          image: docker.io/stirlingtools/stirling-pdf:3.6.3@sha256:140fb187a1a4d6b3fc2d10713c24c52eced6f0898743ce277a77d14ca57d8667
           env:
             # Login on (owner decision 2026-12-03). Accounts and settings live in /configs on the
             # stirling-pdf-config volume. The admin is seeded from Doppler when the store is empty,
