@@ -36,7 +36,7 @@ spec:
       dnsPolicy: ClusterFirstWithHostNet
       containers:
         - name: daemon
-          image: ghcr.io/scanopy/scanopy/daemon:v0.20.5
+          image: ghcr.io/scanopy/scanopy/daemon:v0.20.8
           env:
             - name: SCANOPY_SERVER_URL
               value: "http://scanopy.scanopy.svc.cluster.local:60072"

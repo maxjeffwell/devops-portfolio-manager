@@ -43,7 +43,7 @@ spec:
     spec:
       containers:
         - name: server
-          image: ghcr.io/scanopy/scanopy/server:v0.20.5
+          image: ghcr.io/scanopy/scanopy/server:v0.20.8
           ports:
             - name: http
               containerPort: 60072
