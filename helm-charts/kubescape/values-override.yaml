@@ -140,6 +140,13 @@ nodeAgent:
               - key: kubernetes.io/hostname
                 operator: In
                 values: [m720q, m920s]
+  # 2026-12-25: memory request 180Mi (chart default) -> 384Mi. Over 7 days the
+  # agent averaged 345-400Mi and its p95 was 435-517Mi, about twice the request.
+  # Only the request is set here; the chart's other values (cpu 100m/500m,
+  # memory limit 1400Mi) merge in unchanged.
+  resources:
+    requests:
+      memory: 384Mi
   # 2026-11-21: the chart's mount list restated with `mountPropagation:
   # HostToContainer` on the four host trees. Without it each hostPath is a
   # PRIVATE copy of the host's mount tree taken when the agent starts, so every
