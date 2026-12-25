@@ -61,7 +61,21 @@ serviceAccount:
 
 podSecurityContext: {}
 
-securityContext: {}
+securityContext:
+  capabilities:
+    drop:
+    - ALL
+  readOnlyRootFilesystem: true
+  runAsNonRoot: true
+  runAsUser: 1001
+
+# 2026-12-25: containers run as the image's non-root user (enforced) on a
+# read-only root filesystem. scratchDirs* are the only writable paths; each
+# is an emptyDir (see portfolio-common _deployment.tpl).
+scratchDirsClient:
+  - /var/cache/nginx
+  - /run
+  - /tmp
 
 ingress:
   enabled: true

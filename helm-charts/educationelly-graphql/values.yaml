@@ -108,17 +108,30 @@ securityContext:
   capabilities:
     drop:
     - ALL
-  readOnlyRootFilesystem: false
-  runAsNonRoot: false
+  readOnlyRootFilesystem: true
+  runAsNonRoot: true
   runAsUser: 1001
 
-# Client-specific security context (nginx needs root for PID file)
+# Client-specific security context (nginx; pid and cache go to scratch dirs)
 securityContextClient:
   capabilities:
     drop:
     - ALL
-  readOnlyRootFilesystem: false
-  runAsNonRoot: false
+  readOnlyRootFilesystem: true
+  runAsNonRoot: true
+  runAsUser: 1001
+
+# 2026-12-25: containers run as the image's non-root user (enforced) on a
+# read-only root filesystem. scratchDirs* are the only writable paths; each
+# is an emptyDir (see portfolio-common _deployment.tpl).
+scratchDirsClient:
+  - /var/cache/nginx
+  - /run
+  - /tmp
+scratchDirsServer:
+  - /tmp
+  - /home/nodejs/.npm
+  - /app/node_modules/.cache
 
 # Startup probe gates liveness/readiness until the server is ready
 # babel-node compilation + MongoDB pool init can take 60-90s on a loaded node
