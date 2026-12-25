@@ -18,6 +18,10 @@ spec:
       labels:
         app: crowdsec-lapi
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
       # 2026-10-07: servers only. The marmoset (workload=laptop) toleration is
       # gone -- marmoset is the daily-driver laptop and only runs DaemonSets --
       # and an m920s drain had left the LAPI on debian-marmoset (GPU node).
@@ -32,6 +36,8 @@ spec:
                     values: ["true"]
       containers:
         - name: crowdsec
+          securityContext:
+            allowPrivilegeEscalation: false
           image: "{{ .Values.crowdsec.lapi.image.repository }}:{{ .Values.crowdsec.lapi.image.tag }}"
           ports:
             - name: api
