@@ -57,8 +57,12 @@ spec:
         securityContext:
           allowPrivilegeEscalation: false
           # 2026-12-25: read-only root filesystem; state goes to the data
-          # volume and /tmp. Still runs as root (the image's default user).
+          # volume and /tmp. Runs as the image's `nonroot` user (65532)
+          # instead of its default root.
           readOnlyRootFilesystem: true
+          runAsNonRoot: true
+          runAsUser: 65532
+          runAsGroup: 65532
         ports:
         - containerPort: 3000
         volumeMounts:
