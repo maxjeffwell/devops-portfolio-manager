@@ -5,10 +5,15 @@
 # the monitoring namespace itself, and the other clients found in 7 days of
 # observed connections and in workload configuration. Egress is left open.
 #
-# "Nodes" below are the addresses host-network traffic arrives from: NodePort
-# clients on the LAN/tailnet, host-network pods and kubelet probes. They are
-# each node's cni0 (10.42.N.1) and flannel (10.42.N.0) address plus its
-# tailnet address. A new node needs its three addresses added here.
+# The ipBlock lists cover everything that does not come from a pod:
+#   - 10.42.N.0 / 10.42.N.1: each node's flannel and cni0 address. NodePort
+#     traffic that enters on a different node than the pod's arrives from
+#     the flannel address; host-network pods and kubelet probes use these too.
+#     A new node needs its two addresses added here.
+#   - the LAN, the tailnet and the WireGuard mesh: NodePort traffic that
+#     enters on the pod's own node is checked BEFORE source NAT, so the
+#     policy sees the real client (routers, NAS, tailnet hosts).
+# Pod addresses (the rest of 10.42.0.0/16) are deliberately not in the list.
 ---
 # Gotify: also called directly by the gateway and the portfolio API in `default`.
 apiVersion: networking.k8s.io/v1
@@ -73,13 +78,9 @@ spec:
         - ipBlock: { cidr: 10.42.5.1/32 }
         - ipBlock: { cidr: 10.42.6.0/32 }
         - ipBlock: { cidr: 10.42.6.1/32 }
-        - ipBlock: { cidr: 100.64.0.2/32 }
-        - ipBlock: { cidr: 100.64.0.3/32 }
-        - ipBlock: { cidr: 100.64.0.8/32 }
-        - ipBlock: { cidr: 100.64.0.11/32 }
-        - ipBlock: { cidr: 100.64.0.12/32 }
-        - ipBlock: { cidr: 100.64.0.14/32 }
-        - ipBlock: { cidr: 100.64.0.15/32 }
+        - ipBlock: { cidr: 100.64.0.0/10 }
+        - ipBlock: { cidr: 192.168.50.0/24 }
+        - ipBlock: { cidr: 10.0.0.0/24 }
       ports:
         - { port: 8086, protocol: TCP }
 ---
@@ -116,13 +117,9 @@ spec:
         - ipBlock: { cidr: 10.42.5.1/32 }
         - ipBlock: { cidr: 10.42.6.0/32 }
         - ipBlock: { cidr: 10.42.6.1/32 }
-        - ipBlock: { cidr: 100.64.0.2/32 }
-        - ipBlock: { cidr: 100.64.0.3/32 }
-        - ipBlock: { cidr: 100.64.0.8/32 }
-        - ipBlock: { cidr: 100.64.0.11/32 }
-        - ipBlock: { cidr: 100.64.0.12/32 }
-        - ipBlock: { cidr: 100.64.0.14/32 }
-        - ipBlock: { cidr: 100.64.0.15/32 }
+        - ipBlock: { cidr: 100.64.0.0/10 }
+        - ipBlock: { cidr: 192.168.50.0/24 }
+        - ipBlock: { cidr: 10.0.0.0/24 }
       ports:
         - { port: 8080, protocol: TCP }
         - { port: 6060, protocol: TCP }
@@ -158,12 +155,8 @@ spec:
         - ipBlock: { cidr: 10.42.5.1/32 }
         - ipBlock: { cidr: 10.42.6.0/32 }
         - ipBlock: { cidr: 10.42.6.1/32 }
-        - ipBlock: { cidr: 100.64.0.2/32 }
-        - ipBlock: { cidr: 100.64.0.3/32 }
-        - ipBlock: { cidr: 100.64.0.8/32 }
-        - ipBlock: { cidr: 100.64.0.11/32 }
-        - ipBlock: { cidr: 100.64.0.12/32 }
-        - ipBlock: { cidr: 100.64.0.14/32 }
-        - ipBlock: { cidr: 100.64.0.15/32 }
+        - ipBlock: { cidr: 100.64.0.0/10 }
+        - ipBlock: { cidr: 192.168.50.0/24 }
+        - ipBlock: { cidr: 10.0.0.0/24 }
       ports:
         - { port: 3000, protocol: TCP }
