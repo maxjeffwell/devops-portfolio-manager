@@ -25,6 +25,16 @@ spec:
       securityContext:
         seccompProfile:
           type: RuntimeDefault
+      volumes:
+      - name: scratch-0
+        emptyDir:
+          sizeLimit: 64Mi
+      - name: scratch-1
+        emptyDir:
+          sizeLimit: 64Mi
+      - name: scratch-2
+        emptyDir:
+          sizeLimit: 64Mi
       nodeSelector:
         # 2026-09-26: static frontend runs on the edge node next to Traefik,
         # freeing memory on the home etcd servers.
@@ -42,6 +52,16 @@ spec:
         imagePullPolicy: Always
         securityContext:
           allowPrivilegeEscalation: false
+          runAsNonRoot: true
+          runAsUser: 1001
+          readOnlyRootFilesystem: true
+        volumeMounts:
+        - name: scratch-0
+          mountPath: /var/cache/nginx
+        - name: scratch-1
+          mountPath: /run
+        - name: scratch-2
+          mountPath: /tmp
         ports:
         - containerPort: 80
           protocol: TCP
