@@ -58,7 +58,7 @@ spec:
         - { name: igpu, resourceClaimTemplateName: igpu }
       containers:
         - name: server
-          image: ghcr.io/immich-app/immich-server:v3.4.3   # 2026-12-19: v3.4.3 (critical: remote code execution through exiftool on upload; also a metrics-listener fix; no DB or breaking notes). 2026-11-21: v3.4.2 (3.4.0 adds built-in passkeys + security fixes; no breaking or DB notes). 10/22: v3.3.5
+          image: ghcr.io/immich-app/immich-server:v4.0.1   # 2026-12-25: v3.4.3 -> v4.0.1 (major). Checked first: vchord 1.1.1 is inside v4's range (>=0.4 <2), no config file, no shared links, mobile app on 3.4.2 (v4 servers accept v3+ apps). DB dump taken before: m920s:/var/backups/immich-pre-v4.0.1-20261225.dump
           imagePullPolicy: IfNotPresent
           securityContext:
             allowPrivilegeEscalation: false
@@ -108,6 +108,9 @@ spec:
           volumeMounts:
             - { name: library,         mountPath: /data }
             - { name: tmp,             mountPath: /tmp }
+            # v4 asks for /cache to be mounted (re-downloadable data such as reverse
+            # geocoding files); the root filesystem is not the place for it.
+            - { name: cache,           mountPath: /cache }
             - { name: pg-ha-ca,        mountPath: /etc/pg-ha, readOnly: true }
           startupProbe:
             httpGet: { path: /api/server/ping, port: 2283 }
@@ -123,6 +126,7 @@ spec:
       volumes:
         - { name: library,         persistentVolumeClaim: { claimName: immich-library } }
         - { name: tmp,             emptyDir: { sizeLimit: 4Gi } }
+        - { name: cache,           emptyDir: { sizeLimit: 4Gi } }
         # Patroni cluster CA (k8s/platform-external-secrets/pg-ha-ca-immich-external-secret.yaml).
         - name: pg-ha-ca
           secret: { secretName: pg-ha-ca, items: [{ key: ca.crt, path: ca.crt }], defaultMode: 0444 }
