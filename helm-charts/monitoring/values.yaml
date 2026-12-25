@@ -332,7 +332,9 @@ kube-prometheus-stack:
           # replay after a restart (49 s at the old limit, ~21% of CFS periods
           # throttled) and head compaction; a limit reserves nothing at idle.
           cpu: 2000m
-          memory: 6Gi
+          # 2026-12-25: 6Gi -> 8Gi. 7 days of 6-hour peaks were 3.9-5.6Gi (up to 94 %
+          # of the limit); a kill would be followed by WAL replay, which needs more.
+          memory: 8Gi
       # Config-reloader sidecar and init container resources (required by monitoring-quota)
       containers:
         - name: config-reloader
