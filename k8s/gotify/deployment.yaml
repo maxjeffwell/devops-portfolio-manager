@@ -18,6 +18,10 @@ spec:
       labels:
         app: gotify
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
       # The data volume is replicated cluster storage (Mayastor) since 2026-11-26,
       # served from the three servers. Kept on those nodes.
       # 2026-10-06: the three servers (debian-marmoset is a GPU node now).
@@ -48,6 +52,8 @@ spec:
         - name: gotify
           # pinned 2026-10-07 (was untagged = latest); = running digest 44fc5bbd
           image: gotify/server:3.1.1
+          securityContext:
+            allowPrivilegeEscalation: false
           env:
             - name: TZ
               value: "UTC"
