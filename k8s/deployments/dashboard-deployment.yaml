@@ -21,6 +21,10 @@ spec:
       annotations:
         kubectl.kubernetes.io/restartedAt: "2024-12-09T00:35:00Z"
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
       nodeSelector:
         # 2026-09-26: static frontend runs on the edge node next to Traefik,
         # freeing memory on the home etcd servers.
@@ -36,6 +40,8 @@ spec:
         # Update this tag when deploying new versions
         image: maxjeffwell/devops-portfolio-dashboard:20261121-065307-9644a87
         imagePullPolicy: Always
+        securityContext:
+          allowPrivilegeEscalation: false
         ports:
         - containerPort: 80
           protocol: TCP
