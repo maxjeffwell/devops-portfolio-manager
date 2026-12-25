@@ -1,0 +1,43 @@
+# Headplane network policy (2026-12-25). Headplane is reachable from the
+# internet through Traefik, so it gets both directions pinned down:
+#   in:  only Traefik, on the web port
+#   out: DNS, the Headscale server it manages, and nothing else in the cluster
+# Built from 7 days of observed connections. kube-router matches egress after
+# DNAT, so the Headscale rule names the address behind the `headscale`
+# Service (its Endpoints object), not the Service address.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: headplane
+  namespace: headscale
+spec:
+  podSelector:
+    matchLabels:
+      app: headplane
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: kube-system }
+          podSelector:
+            matchLabels: { app.kubernetes.io/name: traefik }
+      ports:
+        - { port: 3000, protocol: TCP }
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: kube-system }
+      ports:
+        - { port: 53, protocol: UDP }
+        - { port: 53, protocol: TCP }
+    # Headscale API behind the `headscale` Service.
+    - to:
+        - ipBlock: { cidr: 10.0.0.9/32 }
+      ports:
+        - { port: 8081, protocol: TCP }
+    # Headscale's public address as seen from the home network.
+    - to:
+        - ipBlock: { cidr: 192.168.50.152/32 }
+      ports:
+        - { port: 80, protocol: TCP }
+        - { port: 443, protocol: TCP }
