@@ -44,6 +44,10 @@ spec:
       securityContext:
         seccompProfile:
           type: RuntimeDefault
+      volumes:
+      - name: scratch-0
+        emptyDir:
+          sizeLimit: 64Mi
       containers:
       - name: api
         # Use versioned tags for reproducible deployments
@@ -52,6 +56,12 @@ spec:
         imagePullPolicy: Always
         securityContext:
           allowPrivilegeEscalation: false
+          runAsNonRoot: true
+          runAsUser: 1001
+          readOnlyRootFilesystem: true
+        volumeMounts:
+        - name: scratch-0
+          mountPath: /tmp
         ports:
         - containerPort: 5001
           protocol: TCP
