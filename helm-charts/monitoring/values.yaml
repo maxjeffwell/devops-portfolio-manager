@@ -778,9 +778,26 @@ kube-prometheus-stack:
           memory: 128Mi
         limits:
           memory: 192Mi
+      # 2026-12-25: both sidecars watch ConfigMaps only. Every dashboard and
+      # datasource in the cluster is a ConfigMap (none is a Secret), and the
+      # chart default `both` needs get/list/watch on every Secret.
+      dashboards:
+        resource: configmap
       datasources:
         enabled: true
         defaultDatasourceEnabled: false
+        resource: configmap
+
+    # 2026-12-25: the chart's own ClusterRole grants configmaps AND secrets
+    # cluster-wide with no switch for it. Grafana is reachable from the
+    # internet, so the chart's RBAC is off and
+    # templates/grafana-sidecar-clusterrole.yaml grants configmaps only.
+    # (Not useExistingClusterRole: that keeps the chart's binding and changes
+    # its roleRef, which Kubernetes refuses to update in place.) If a
+    # dashboard or datasource ever has to come from a Secret, grant that one
+    # Secret with a namespaced Role.
+    rbac:
+      create: false
 
     # Priority class
     priorityClassName: monitoring
