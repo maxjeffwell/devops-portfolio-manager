@@ -127,7 +127,10 @@ spec:
           # out of memory most of the day, and each GPU node now holds an LLM copy
           # and an embeddings copy. Loaded, the pod measures 3.3-5.4Gi including
           # cached model files, so the limit stays at 8Gi.
-          memory: 3Gi
+          # 2026-12-25: 3Gi -> 4Gi (user). Over 7 days the pod held 4.0-4.9Gi in
+          # most 6-hour windows, so 3Gi under-reserved debian-marmoset by over 1Gi.
+          # The 6Gi limit is unchanged on purpose (see below).
+          memory: 4Gi
         limits:
           # History: the pod was OOMKilled on model load at lower limits; 8Gi was set
           # when it measured 6.3Gi with the LLM still inside. Do not lower without
