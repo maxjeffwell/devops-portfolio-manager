@@ -21,6 +21,7 @@ spec:
         # is permitted to connect to redis:6379 past the redis ingress policies.
         portfolio: "true"
     spec:
+      automountServiceAccountToken: false
       securityContext:
         # SRH image runs as root and binds privileged port 80; runAsNonRoot
         # would block it. Locked down via dropped caps + no privilege escalation.
