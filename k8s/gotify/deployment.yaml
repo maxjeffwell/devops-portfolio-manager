@@ -22,6 +22,11 @@ spec:
       securityContext:
         seccompProfile:
           type: RuntimeDefault
+        # 2026-12-25: Gotify runs as uid 1000 instead of root. fsGroup makes
+        # the kubelet hand the data volume to group 1000 at mount time (the
+        # directories on it were created by root).
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
       # The data volume is replicated cluster storage (Mayastor) since 2026-11-26,
       # served from the three servers. Kept on those nodes.
       # 2026-10-06: the three servers (debian-marmoset is a GPU node now).
@@ -55,9 +60,11 @@ spec:
           securityContext:
             allowPrivilegeEscalation: false
             # 2026-12-25: read-only root filesystem; Gotify only writes to its
-            # data volume. Still runs as root: its data directory is owned by
-            # root, so non-root needs an ownership migration first.
+            # data volume.
             readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
           env:
             - name: TZ
               value: "UTC"
