@@ -53,6 +53,8 @@ spec:
     spec:
       {{- include "portfolio-common.imagePullSecrets" $ | nindent 6 }}
       serviceAccountName: {{ include "portfolio-common.serviceAccountName" $ }}
+      {{- /* The API token is not mounted unless a chart asks for it (automountServiceAccountToken: true). */}}
+      automountServiceAccountToken: {{ $.Values.automountServiceAccountToken | default false }}
       {{- if $.Values.priorityClassName }}
       priorityClassName: {{ $.Values.priorityClassName }}
       {{- end }}
@@ -77,13 +79,11 @@ spec:
       {{- end }}
       containers:
       - name: {{ $component }}
-        {{- if index $.Values (printf "securityContext%s" (title $component)) }}
+        {{- /* securityContext<Component> overrides the shared securityContext; either way
+               allowPrivilegeEscalation defaults to false unless the values set it. */}}
+        {{- $csc := index $.Values (printf "securityContext%s" (title $component)) | default $.Values.securityContext | default dict }}
         securityContext:
-          {{- toYaml (index $.Values (printf "securityContext%s" (title $component))) | nindent 10 }}
-        {{- else if $.Values.securityContext }}
-        securityContext:
-          {{- toYaml $.Values.securityContext | nindent 10 }}
-        {{- end }}
+          {{- toYaml (merge (deepCopy $csc) (dict "allowPrivilegeEscalation" false)) | nindent 10 }}
         image: "{{ $componentConfig.repository }}:{{ $componentConfig.tag | default $.Chart.AppVersion }}"
         imagePullPolicy: {{ $componentConfig.pullPolicy | default "IfNotPresent" }}
         ports:

@@ -89,10 +89,9 @@ imagePullSecrets:
 Common pod security context
 */}}
 {{- define "portfolio-common.podSecurityContext" -}}
-{{- if .Values.podSecurityContext }}
+{{- /* seccompProfile defaults to RuntimeDefault unless the values set one. */ -}}
 securityContext:
-  {{- toYaml .Values.podSecurityContext | nindent 2 }}
-{{- end }}
+  {{- toYaml (merge (deepCopy (.Values.podSecurityContext | default dict)) (dict "seccompProfile" (dict "type" "RuntimeDefault"))) | nindent 2 }}
 {{- end }}
 
 {{/*

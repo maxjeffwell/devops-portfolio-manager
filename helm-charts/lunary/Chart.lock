@@ -1,6 +1,6 @@
 dependencies:
 - name: portfolio-common
   repository: file://../portfolio-common
-  version: 1.0.4
-digest: sha256:eaaa17b68bb2c62e9e20d3544ad93657bac729a6c63745a15b9713d495aad944
-generated: "2026-12-10T04:12:50.754687602-05:00"
+  version: 1.0.5
+digest: sha256:35dea608b14c8c27023b2b59e755ca31dff7bcda0c8fbbda6f1913a067a8960e
+generated: "2026-12-25T03:13:40.064485269-05:00"

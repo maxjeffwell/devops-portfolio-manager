@@ -17,5 +17,5 @@ sources:
   - https://github.com/maxjeffwell/spaced-repetition-capstone-Docker
 dependencies:
   - name: portfolio-common
-    version: 1.0.4
+    version: 1.0.5
     repository: "file://../portfolio-common"

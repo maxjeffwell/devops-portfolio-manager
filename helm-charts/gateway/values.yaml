@@ -127,6 +127,10 @@ serviceAccount:
   create: false
   name: gateway-sa
 
+# gateway-sa reads cluster state through the Kubernetes API (ClusterRole
+# gateway-reader), so it keeps its token; portfolio-common defaults to false.
+automountServiceAccountToken: true
+
 podSecurityContext: {}
 
 securityContext: {}
