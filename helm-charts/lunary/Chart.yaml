@@ -14,5 +14,5 @@ maintainers:
     email: jeff@el-jefe.me
 dependencies:
   - name: portfolio-common
-    version: 1.0.5
+    version: 1.0.6
     repository: "file://../portfolio-common"

@@ -122,9 +122,16 @@ securityContext:
   capabilities:
     drop:
     - ALL
-  readOnlyRootFilesystem: false
-  runAsNonRoot: false
+  readOnlyRootFilesystem: true
+  runAsNonRoot: true
   runAsUser: 1001
+
+# 2026-12-25: containers run as the image's non-root user (enforced) on a
+# read-only root filesystem. scratchDirs* are the only writable paths; each
+# is an emptyDir (see portfolio-common _deployment.tpl).
+scratchDirs:
+  - /tmp
+  - /home/nodejs/.npm
 # /health/ready returns 503 when MongoDB is disconnected, enabling auto-restart
 livenessProbe:
   httpGet:

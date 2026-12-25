@@ -115,13 +115,31 @@ spec:
         resources:
           {{- toYaml $componentResources | nindent 10 }}
         {{- end }}
-        {{- if $.Values.volumeMounts }}
+        {{- /* scratchDirs<Component> (e.g. scratchDirsClient) or the shared scratchDirs: a list of
+               paths that each get an emptyDir. They are the writable places a container needs
+               when its securityContext sets readOnlyRootFilesystem: true (/tmp, nginx's cache
+               and pid directories, npm's log directory). */}}
+        {{- $scratch := index $.Values (printf "scratchDirs%s" (title $component)) | default $.Values.scratchDirs | default list }}
+        {{- if or $.Values.volumeMounts $scratch }}
         volumeMounts:
-          {{- toYaml $.Values.volumeMounts | nindent 10 }}
+          {{- with $.Values.volumeMounts }}
+          {{- toYaml . | nindent 10 }}
+          {{- end }}
+          {{- range $i, $path := $scratch }}
+          - name: scratch-{{ $i }}
+            mountPath: {{ $path }}
+          {{- end }}
         {{- end }}
-      {{- if $.Values.volumes }}
+      {{- if or $.Values.volumes $scratch }}
       volumes:
-        {{- toYaml $.Values.volumes | nindent 8 }}
+        {{- with $.Values.volumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+        {{- range $i, $path := $scratch }}
+        - name: scratch-{{ $i }}
+          emptyDir:
+            sizeLimit: 64Mi
+        {{- end }}
       {{- end }}
       {{- /* topologySpreadConstraints<Component> (e.g. topologySpreadConstraintsClient) overrides the
              chart-wide block when the key is present, same rule as nodeSelector/affinity/tolerations.
