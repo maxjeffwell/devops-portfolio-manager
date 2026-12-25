@@ -1219,7 +1219,8 @@ kube-prometheus-stack:
         memory: 128Mi
       limits:
         cpu: 200m
-        memory: 256Mi
+        # 2026-12-25: 256Mi -> 512Mi. Steady at ~217Mi (85 %), 7-day peak 94 % of the limit.
+        memory: 512Mi
 
   # Prometheus Operator
   prometheusOperator:
@@ -1768,7 +1769,8 @@ crowdsec:
         cpu: 50m
         memory: 128Mi
       limits:
-        memory: 256Mi
+        # 2026-12-25: 256Mi -> 512Mi. 7-day peak 91 % of the limit (p95 228Mi).
+        memory: 512Mi
     serviceMonitor:
       enabled: true
   # In-cluster LAPI (replaces ASUSTOR 10.0.0.4:8080). See

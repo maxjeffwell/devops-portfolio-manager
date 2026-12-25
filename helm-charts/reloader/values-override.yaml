@@ -26,6 +26,7 @@ reloader:
         cpu: 10m
         memory: 64Mi
       limits:
-        memory: 192Mi
+        # 2026-12-25: 192Mi -> 384Mi. 7-day peak 99 % of the limit (p95 130Mi).
+        memory: 384Mi
   serviceMonitor:
     enabled: true
