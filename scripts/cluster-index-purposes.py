@@ -21,35 +21,79 @@ import sys
 import time
 
 REF = re.compile(r"^[A-Z][A-Za-z]+(/[^/\s]+){1,2}$")
+DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+HASH = re.compile(r"^([0-9a-f]{16})?$")
+_ENCODED = re.compile(r"(?<![A-Za-z0-9+/=_-])[A-Za-z0-9+/_-]{28,}={0,2}(?![A-Za-z0-9+/=_-])")
+
+
+def _encoded(text):
+    """A long run that mixes upper case, lower case and digits. Kubernetes names are long too
+    (prometheus-prometheus-kube-prometheus-prometheus) but are lower case only."""
+    return any(re.search("[A-Z]", m) and re.search("[a-z]", m) and re.search("[0-9]", m) for m in _ENCODED.findall(text))
+
+
 SHAPES = [
-    ("a URL with a password", re.compile(r"[a-z][a-z0-9+.-]*://[^\s/:@]+:[^\s/@]+@", re.I)),
-    ("a storage key id", re.compile(r"\bGK[0-9a-f]{24}\b")),
-    ("a long hex string", re.compile(r"\b[0-9a-fA-F]{32,}\b")),
-    ("a long encoded string", re.compile(r"(?<![A-Za-z0-9+/=_-])[A-Za-z0-9+/_-]{28,}={0,2}(?![A-Za-z0-9+/=_-])")),
+    ("a URL with a password", re.compile(r"[a-z][a-z0-9+.-]*://[^\s/:@]*:[^\s@]+@", re.I).search),
+    ("a storage key id", re.compile(r"\bGK[0-9a-f]{24}\b").search),
+    ("a long hex string", re.compile(r"\b[0-9a-fA-F]{32,}\b").search),
+    ("a long encoded string", _encoded),
 ]
 MIN_SECRET = 8
+# Doppler keys whose values are not secrets: Doppler's own labels, and values that are built
+# into browser bundles (public by construction). Their values are ordinary words ("portfolio").
+PUBLIC_NAME = re.compile(r"^(DOPPLER_|VITE_|NEXT_PUBLIC_|REACT_APP_|GATSBY_)")
+
+
+def comparable(values):
+    """({name: value} worth comparing, {reason: how many were left out})."""
+    kept, skipped = {}, {}
+    for name, v in values.items():
+        if not isinstance(v, str):
+            continue
+        why = "public by name" if PUBLIC_NAME.match(name) else "shorter than %d characters" % MIN_SECRET if len(v) < MIN_SECRET else None
+        if why:
+            skipped[why] = skipped.get(why, 0) + 1
+        else:
+            kept[name] = v
+    return kept, skipped
+
+
+def _findings(text, secrets):
+    out = ["contains %s" % label for label, hit in SHAPES if hit(text)]
+    out += ["contains the value of stored secret %s" % name if name else "contains the value of a stored secret"
+            for name, v in secrets if v in text]
+    return out
 
 
 def check(doc, secret_values=()):
     """A list of problems (empty = fine). A problem names the entry and the kind of finding,
-    never the text that matched."""
+    never the text that matched. Every string that would be published is scanned: the date,
+    each ref, each text, each written_for. secret_values is {name: value} or a list of values."""
     if not isinstance(doc, dict) or not isinstance(doc.get("entries"), dict):
         return ["the file must be {written, entries: {ref: {text, written_for}}}"]
-    problems = []
-    secrets = [v for v in secret_values if isinstance(v, str) and len(v) >= MIN_SECRET]
-    for ref, e in doc["entries"].items():
-        if not REF.match(ref):
-            problems.append("%r is not a resource ref (Kind/namespace/name)" % ref[:60]); continue
+    pairs = list(secret_values.items()) if isinstance(secret_values, dict) else [(None, v) for v in secret_values]
+    secrets = [(n, v) for n, v in pairs if isinstance(v, str) and len(v) >= MIN_SECRET]
+    problems = ["unknown top-level key %r" % str(k)[:40] for k in doc if k not in ("written", "entries")]
+    if not (isinstance(doc.get("written"), str) and DATE.match(doc["written"])):
+        problems.append("written must be a date, YYYY-MM-DD")
+    for n, (ref, e) in enumerate(doc["entries"].items(), 1):
+        if not (isinstance(ref, str) and REF.match(ref)):
+            problems.append("entry %d: its key is not a resource ref (Kind/namespace/name)" % n); continue
+        problems += ["entry %d: its key %s" % (n, f) for f in _findings(ref, secrets) if "encoded" not in f]
         if not (isinstance(e, dict) and isinstance(e.get("text"), str) and e["text"].strip() and isinstance(e.get("written_for", ""), str)):
             problems.append("%s: needs a non-empty text and a written_for string" % ref); continue
+        problems += ["%s: unknown key %r" % (ref, str(k)[:40]) for k in e if k not in ("text", "written_for")]
+        if not HASH.match(e.get("written_for", "")):
+            problems.append("%s: written_for must be empty or 16 hex characters" % ref)
         if len(e["text"]) > 1000:
             problems.append("%s: longer than 1000 characters" % ref)
-        for label, rx in SHAPES:
-            if rx.search(e["text"]):
-                problems.append("%s: contains %s" % (ref, label))
-        if any(v in e["text"] for v in secrets):
-            problems.append("%s: contains the value of a stored secret" % ref)
+        problems += ["%s: %s" % (ref, f) for f in _findings(e["text"], secrets)]
     return problems
+
+
+def clean(doc):
+    """Only the fields that check() validated, for publishing."""
+    return {"written": doc["written"], "entries": {r: {"text": e["text"], "written_for": e.get("written_for", "")} for r, e in doc["entries"].items()}}
 
 
 def stamp(doc, hashes, today=None):
@@ -70,7 +114,10 @@ def _run(*cmd, stdin=None):
 
 
 def doppler_values():
-    return [v for v in json.loads(_run("doppler", "secrets", "download", "-p", "portfolio", "-c", "prd", "--no-file", "--format", "json")).values() if isinstance(v, str)]
+    """{name: value} of the stored secrets worth comparing; says how many were left out and why."""
+    kept, skipped = comparable(json.loads(_run("doppler", "secrets", "download", "-p", "portfolio", "-c", "prd", "--no-file", "--format", "json")))
+    print("comparing against %d stored secrets (not compared: %s)" % (len(kept), ", ".join("%d %s" % (n, w) for w, n in sorted(skipped.items())) or "none"))
+    return kept
 
 
 def live_hashes():
@@ -96,7 +143,7 @@ def apply(path, run=_run, secret_values=None):
         print("not applied:\n  " + "\n  ".join(problems))
         return 1
     manifest = json.dumps({"apiVersion": "v1", "kind": "ConfigMap", "metadata": {"name": "cluster-index-purposes", "namespace": "cluster-index"},
-                           "data": {"purposes.json": json.dumps(doc, indent=1, sort_keys=True)}})
+                           "data": {"purposes.json": json.dumps(clean(doc), indent=1, sort_keys=True)}})
     run("kubectl", "apply", "-f", "-", stdin=manifest)
     print("applied %d statements" % len(doc["entries"]))
     return 0

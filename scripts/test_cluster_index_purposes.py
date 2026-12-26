@@ -60,3 +60,38 @@ def test_apply_refuses_when_check_fails(tmp_path):
     p.write_text(json.dumps(doc(Namespace__a="Helpers.")))
     assert cp.apply(str(p), run=lambda *a, **k: ran.append(a) or "ok", secret_values=[]) == 0
     assert len(ran) == 1
+
+
+def test_check_refuses_password_with_empty_user_or_slash():
+    assert cp.check(doc(Namespace__a="Cache at redis://:" + "s3cretpw" + "@cache.example.org."))
+    assert cp.check(doc(Namespace__a="Db at postgres://app:" + "ab/cd/ef" + "@db.example.org/x."))
+
+
+def test_check_scans_every_string_that_is_published():
+    hexy = "ab12" * 8
+    assert cp.check({"written": hexy, "entries": {"Namespace/a": {"text": "Fine.", "written_for": ""}}})
+    assert cp.check({"written": "2026-12-26", "entries": {"Namespace/" + hexy: {"text": "Fine.", "written_for": ""}}})
+    assert cp.check({"written": "2026-12-26", "entries": {"Namespace/a": {"text": "Fine.", "written_for": "not-a-hash"}}})
+    assert cp.check({"written": "2026-12-26", "entries": {"Namespace/a": {"text": "Fine.", "written_for": "", "extra": "x"}}})
+    assert cp.check({"written": "2026-12-26", "extra": "x", "entries": {"Namespace/a": {"text": "Fine.", "written_for": ""}}})
+    assert cp.check({"written": "2026-12-26", "entries": {"Namespace/a": {"text": "Fine.", "written_for": "0123456789abcdef"}}}) == []
+
+
+def test_check_names_the_secret_key_not_its_value():
+    problems = cp.check(doc(Namespace__a="The password is correct-horse here."), secret_values={"SHOP_DB_PASSWORD": "correct-horse"})
+    assert problems == ["Namespace/a: contains the value of stored secret SHOP_DB_PASSWORD"]
+
+
+def test_comparable_secrets_skips_public_and_short_values():
+    kept, skipped = cp.comparable({"DOPPLER_PROJECT": "portfolio", "VITE_INDEX_NAME": "site-index", "DB_PASSWORD": "correct-horse", "PORT": "8080", "N": 5})
+    assert kept == {"DB_PASSWORD": "correct-horse"}
+    assert skipped == {"public by name": 2, "shorter than 8 characters": 1}
+
+
+def test_apply_publishes_only_validated_fields(tmp_path):
+    p = tmp_path / "purposes.json"
+    p.write_text(json.dumps(doc(Namespace__a="Helpers.")))
+    sent = []
+    assert cp.apply(str(p), run=lambda *a, **k: sent.append(k["stdin"]) or "ok", secret_values={}) == 0
+    cm = json.loads(sent[0])
+    assert json.loads(cm["data"]["purposes.json"]) == {"written": "2026-12-26", "entries": {"Namespace/a": {"text": "Helpers.", "written_for": ""}}}
