@@ -796,6 +796,10 @@ kube-prometheus-stack:
         enabled: true
         defaultDatasourceEnabled: false
         resource: configmap
+        # 2026-12-26: k8s-sidecar 2.19 starts a health server on port 8080 in EVERY sidecar;
+        # two in one pod collide and the second logs an error at start. Nothing probes it.
+        env:
+          HEALTH_PORT: "8081"
 
     # 2026-12-25: the chart's own ClusterRole grants configmaps AND secrets
     # cluster-wide with no switch for it. Grafana is reachable from the
