@@ -87,13 +87,16 @@ def check(doc, secret_values=()):
     if not (isinstance(doc.get("written"), str) and DATE.match(doc["written"])):
         problems.append("written must be a date, YYYY-MM-DD")
     for n, (ref, e) in enumerate(doc["entries"].items(), 1):
-        if not (isinstance(ref, str) and REF.match(ref)):
+        if not (isinstance(ref, str) and REF.match(ref)) or "://" in ref:
             problems.append("entry %d: its key is not a resource ref (Kind/namespace/name)" % n); continue
         # Scanned part by part: the slashes of a ref would otherwise join it into one long run.
         # Shapes part by part (the slashes of a ref would otherwise join it into one long run);
         # stored values against the whole ref, so a value that spans a slash is still found.
         problems += ["entry %d: its key %s" % (n, f) for f in dict.fromkeys(
-            [f for part in ref.split("/") for f in _findings(part, ())] + _findings(ref, secrets)[len(_findings(ref, ())):])]
+            [f for part in ref.split("/") for f in _findings(part, ())]
+            # the shapes that do not depend on slashes, against the whole ref as well
+            + [f for f in _findings(ref, ()) if "encoded" not in f]
+            + _findings(ref, secrets)[len(_findings(ref, ())):])]
         if not (isinstance(e, dict) and isinstance(e.get("text"), str) and e["text"].strip() and isinstance(e.get("written_for", ""), str)):
             problems.append("%s: needs a non-empty text and a written_for string" % ref); continue
         problems += ["%s: unknown key %r" % (ref, str(k)[:40]) for k in e if k not in ("text", "written_for")]

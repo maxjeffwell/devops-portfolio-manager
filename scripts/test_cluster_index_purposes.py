@@ -140,3 +140,10 @@ def test_stale_lists_statements_whose_application_changed():
 def test_statement_for_a_resource_with_slashes_in_its_name():
     d = {"written": "2026-12-26", "entries": {"Endpoint/192.168.1.5:/volume1/media": {"text": "The media share on the NAS.", "written_for": ""}}}
     assert cp.check(d) == []
+
+
+def test_ref_with_a_url_password_spread_over_slashes_is_refused():
+    bad = "Endpoint/db/postgres://app:" + "hunter22" + "@db.example.org/shop"
+    got = cp.check({"written": "2026-12-26", "entries": {bad: {"text": "Fine.", "written_for": ""}}})
+    assert got and all("hunter22" not in g for g in got)
+    assert cp.check({"written": "2026-12-26", "entries": {"Endpoint/192.168.1.5:/volume1/media": {"text": "The media share.", "written_for": ""}}}) == []
