@@ -34,7 +34,8 @@ import urllib.error
 import urllib.request
 
 CATEGORIES = ("purpose", "dependency", "exposure", "where-is", "naming")
-REF = re.compile(r"^[A-Z][A-Za-z]+(/[^/\s]+){1,2}$")
+# The name part may itself contain slashes (an NFS export is Endpoint/<server>:/<path>).
+REF = re.compile(r"^[A-Z][A-Za-z]+(/[^/\s]+)(/\S+)?$")
 PHOENIX = os.environ.get("PHOENIX_URL", "https://phoenix.el-jefe.me")
 INDEX = os.environ.get("CLUSTER_INDEX_URL", "http://192.168.50.60:8013/mcp")
 DATASET = "cluster-index-questions"
@@ -44,6 +45,26 @@ DOC_CHARS = 1200       # per result, as shown to the judge
 
 
 # -- pure functions (tested) -----------------------------------------------------
+def _credential_findings(text):
+    """What the purposes helper's credential shapes find in a text (labels only, never the match).
+    Questions are stored in Phoenix and sent to the judge, so they get the same check."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("cluster_index_purposes", os.path.join(os.path.dirname(os.path.abspath(__file__)), "cluster-index-purposes.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return [label for label, hit in mod.SHAPES if hit(text)]
+
+
+def top5_text(refs):
+    """The first results as one string for Phoenix's `contains`. Each ref is bracketed, so
+    Deployment/default/litellm is not found inside Deployment/default/litellm-valkey."""
+    return "".join("[%s]" % r for r in refs)
+
+
+def words_text(refs):
+    return ",".join("[%s]" % r for r in refs)
+
+
 def load_questions(path):
     qs = json.load(open(path))["questions"]
     seen = set()
@@ -58,6 +79,9 @@ def load_questions(path):
                 raise ValueError("%s: %r is not a resource ref (Kind/namespace/name)" % (q.get("id"), r))
         if not q.get("id") or q["id"] in seen or not q.get("question"):
             raise ValueError("question ids must be present and unique, with a question: %r" % q.get("id"))
+        found = _credential_findings("%s %s" % (q["id"], q["question"]))
+        if found:
+            raise ValueError("question %d: %s" % (len(seen) + 1, "; ".join("contains %s" % f for f in found)))
         seen.add(q["id"])
     return qs
 
@@ -89,11 +113,13 @@ def score(expected_any, expected_all, returned_refs, known_refs, k=5):
 
 
 def summarize(rows):
+    """Stale questions and questions that could not be asked (status error) are counted apart
+    and left out of every rate."""
     def part(rs):
-        live = [r for r in rs if r["status"] != "stale"]
+        live = [r for r in rs if r["status"] in ("hit", "miss")]
         judged = [r["judge"] for r in live if r.get("judge") is not None]
         return {
-            "questions": len(rs), "stale": len(rs) - len(live),
+            "questions": len(rs), "stale": sum(r["status"] == "stale" for r in rs), "errors": sum(r["status"] == "error" for r in rs),
             "hit_at_5": (sum(r["status"] == "hit" for r in live) / len(live)) if live else None,
             "mean_reciprocal_rank": (sum(1.0 / r["rank"] if r["rank"] else 0.0 for r in live) / len(live)) if live else None,
             "judged": len(judged), "judge_relevant": (sum(judged) / len(judged)) if judged else None,
@@ -101,6 +127,64 @@ def summarize(rows):
     s = part(rows)
     s["by_category"] = {c: part([r for r in rows if r["category"] == c]) for c in sorted({r["category"] for r in rows})}
     return s
+
+
+def run_questions(questions, exist, search, ph, exp, example_of, contains, judge, limit, log=print):
+    """Ask every question and, when `ph` is given, record and score it in Phoenix.
+    Returns (rows, problems). One question's failure never ends the run: a search that fails
+    makes the question an error; a Phoenix or judge failure leaves that one score out (missing,
+    never zero) and is listed in problems."""
+    now = lambda: time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime())
+    rows, problems = [], []
+    for q in questions:
+        any_, all_ = q.get("expected_any") or [], q.get("expected_all") or []
+        row = {"id": q["id"], "category": q["category"], "status": "error", "rank": None, "judge": None}
+        rows.append(row)
+        t0 = now()
+        try:
+            results = search(q["question"], limit)
+        except Exception as e:
+            problems.append("%s: search failed (%s)" % (q["id"], str(e)[:120]))
+            log("  %-28s error" % q["id"][:28])
+            continue
+        refs = [r for r, _ in results]
+        sc = score(any_, all_, refs, exist)
+        row.update(status=sc["status"], rank=sc["rank"])
+        if ph and sc["status"] != "stale":
+            try:
+                out = {"top5": top5_text(refs[:5]), "refs": refs, "documents": [{"ref": r, "content": t[:DOC_CHARS]} for r, t in results[:5]]}
+                run = ph.rest("POST", "/v1/experiments/%s/runs" % exp, {"dataset_example_id": example_of[q["id"]], "output": out, "repetition_number": 1,
+                                                                     "start_time": t0, "end_time": now()})["data"]["id"]
+                ctx = {"input": q["question"], "output": out, "reference": {"all": words_text(all_), "any": words_text(any_)}, "metadata": {}}
+            except Exception as e:
+                problems.append("%s: could not record the run (%s)" % (q["id"], str(e)[:120]))
+                continue
+            # Phoenix's built-in `contains`: every expected_all ref, and any one expected_any ref, in the top five.
+            try:
+                verdicts = []
+                for key, require_all in (("all", True), ("any", False)):
+                    if ctx["reference"][key]:
+                        a, err = ph.preview({"builtInEvaluatorId": contains}, {"text": "output.top5", "words": "reference." + key}, {"require_all": require_all, "case_sensitive": True}, ctx)
+                        if a is None:
+                            raise RuntimeError(err)
+                        verdicts.append(bool(a.get("score")))
+                ok = bool(verdicts) and all(verdicts)
+                ph.record(run, "expected_in_top5", "CODE", label="true" if ok else "false", score=1.0 if ok else 0.0)
+                if ok != (sc["status"] == "hit"):
+                    problems.append("%s: Phoenix's top-5 check (%s) and the local one (%s) disagree; the table uses the local one" % (q["id"], ok, sc["status"]))
+            except Exception as e:
+                problems.append("%s: top-5 check not recorded in Phoenix (%s)" % (q["id"], str(e)[:120]))
+            try:
+                ph.record(run, "reciprocal_rank", "CODE", score=(1.0 / sc["rank"]) if sc["rank"] else 0.0)
+                a, err = ph.preview(judge, {"input": "input", "context": "output.documents[*].content"}, {}, ctx)
+                if a is None:
+                    raise RuntimeError(err)
+                row["judge"] = a.get("score")
+                ph.record(run, "retrieval_relevance", "LLM", label=a.get("label"), score=a.get("score"), explanation=a.get("explanation"))
+            except Exception as e:
+                problems.append("%s: no judge score (%s)" % (q["id"], str(e)[:120]))
+        log("  %-28s %-5s rank %-4s judge %s" % (q["id"][:28], sc["status"], sc["rank"], row["judge"]))
+    return rows, problems
 
 
 # -- talking to the index and to Phoenix ------------------------------------------
@@ -112,7 +196,7 @@ def retry(fn, tries=4, wait=3):
         except urllib.error.HTTPError as e:
             if e.code not in (502, 503, 504) or i == tries - 1:
                 raise
-        except urllib.error.URLError:
+        except (urllib.error.URLError, TimeoutError, ConnectionError):
             if i == tries - 1:
                 raise
         time.sleep(wait)
@@ -232,10 +316,10 @@ class Phoenix:
 def table(name, s):
     pct = lambda v: "  n/a" if v is None else "%4.0f%%" % (100 * v)
     lines = ["### %s (%s UTC)" % (name, time.strftime("%Y-%m-%d %H:%M", time.gmtime())), "",
-             "| Category | Questions | Stale | Hit at 5 | Mean reciprocal rank | Judged relevant |", "|---|---|---|---|---|---|"]
+             "| Category | Questions | Stale | Errors | Hit at 5 | Mean reciprocal rank | Judged relevant |", "|---|---|---|---|---|---|---|"]
     for label, p in [("all", s)] + sorted(s["by_category"].items()):
         mrr = "n/a" if p["mean_reciprocal_rank"] is None else "%.2f" % p["mean_reciprocal_rank"]
-        lines.append("| %s | %d | %d | %s | %s | %s (%d judged) |" % (label, p["questions"], p["stale"], pct(p["hit_at_5"]), mrr, pct(p["judge_relevant"]), p["judged"]))
+        lines.append("| %s | %d | %d | %d | %s | %s | %s (%d judged) |" % (label, p["questions"], p["stale"], p["errors"], pct(p["hit_at_5"]), mrr, pct(p["judge_relevant"]), p["judged"]))
     return "\n".join(lines) + "\n"
 
 
@@ -254,42 +338,18 @@ def main():
         ds, example_of = ph.dataset(questions)
         contains, judge = ph.evaluators()
         exp = ph.rest("POST", "/v1/datasets/%s/experiments" % ds, {"name": args.name, "description": "search limit %d" % args.limit, "metadata": {"limit": args.limit}})["data"]["id"]
-    rows, judge_errors = [], 0
-    for q in questions:
-        t0 = time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime())
-        results = index_search(token, q["question"], args.limit)
-        refs = [r for r, _ in results]
-        sc = score(q.get("expected_any") or [], q.get("expected_all") or [], refs, exist)
-        row = {"id": q["id"], "category": q["category"], "status": sc["status"], "rank": sc["rank"], "judge": None}
-        if ph and sc["status"] != "stale":
-            out = {"top5": ", ".join(refs[:5]), "refs": refs, "documents": [{"ref": r, "content": t[:DOC_CHARS]} for r, t in results[:5]]}
-            run = ph.rest("POST", "/v1/experiments/%s/runs" % exp, {"dataset_example_id": example_of[q["id"]], "output": out, "repetition_number": 1,
-                                                                 "start_time": t0, "end_time": time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime())})["data"]["id"]
-            ctx = {"input": q["question"], "output": out, "reference": {"all": ", ".join(q.get("expected_all") or []), "any": ", ".join(q.get("expected_any") or [])}, "metadata": {}}
-            # Phoenix's built-in `contains`: every expected_all ref, and any one expected_any ref, in the top five.
-            verdicts = []
-            for words, require_all in (("reference.all", True), ("reference.any", False)):
-                if ctx["reference"][words.split(".")[1]]:
-                    a, err = ph.preview({"builtInEvaluatorId": contains}, {"text": "output.top5", "words": words}, {"require_all": require_all, "case_sensitive": True}, ctx)
-                    verdicts.append(bool(a and a.get("score")))
-            ok = all(verdicts) if verdicts else False
-            ph.record(run, "expected_in_top5", "CODE", label="true" if ok else "false", score=1.0 if ok else 0.0)
-            ph.record(run, "reciprocal_rank", "CODE", score=(1.0 / sc["rank"]) if sc["rank"] else 0.0)
-            a, err = ph.preview(judge, {"input": "input", "context": "output.documents[*].content"}, {}, ctx)
-            if a:
-                row["judge"] = a.get("score")
-                ph.record(run, "retrieval_relevance", "LLM", label=a.get("label"), score=a.get("score"), explanation=a.get("explanation"))
-            else:
-                judge_errors += 1
-            if ok != (sc["status"] == "hit"):
-                print("  note: Phoenix's check and the local check disagree on %s" % q["id"])
-        rows.append(row)
-        print("  %-28s %-5s rank %-4s judge %s" % (q["id"][:28], sc["status"], sc["rank"], row["judge"]))
+    if not ph:
+        exp = example_of = contains = judge = None
+    rows, problems = run_questions(questions, exist, lambda question, limit: index_search(token, question, limit),
+                                   ph, exp, example_of, contains, judge, args.limit)
     s = summarize(rows)
     text = table(args.name + (" (dry run)" if args.dry_run else ""), s)
     print("\n" + text)
-    if judge_errors:
-        print("judge unavailable for %d question(s): their relevance is missing, not zero" % judge_errors)
+    if problems:
+        print("%d problem(s); a score that could not be made is missing, not zero:\n  %s" % (len(problems), "\n  ".join(problems)))
+    errors = [r["id"] for r in rows if r["status"] == "error"]
+    if errors:
+        print("questions that could not be asked (left out of the rates):", ", ".join(errors))
     missed = [r["id"] for r in rows if r["status"] == "miss"]
     stale = [r["id"] for r in rows if r["status"] == "stale"]
     if stale:

@@ -521,7 +521,9 @@ def role_of(n):
         t = first("mounted by")
         return "storage for %s" % t if t else None
     if kind in ("Ingress", "IngressRoute"):
-        return "the route for %s" % ", ".join(f["hosts"][:3]) if f.get("hosts") else None
+        # An Ingress has `hosts`; an IngressRoute has match rules such as Host(`a.example.org`) && PathPrefix(`/x`).
+        hosts = list(f.get("hosts") or []) or sorted({h for m in f.get("matches") or [] for h in re.findall(r"Host(?:SNI)?\(`([^`]+)`\)", str(m))})
+        return "the route for %s" % ", ".join(hosts[:3]) if hosts else None
     if kind == "NetworkPolicy":
         return "a network rule for pods %s" % f["selects"] if f.get("selects") else None
     if kind in ("ServiceMonitor", "PodMonitor"):

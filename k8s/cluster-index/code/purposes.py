@@ -12,7 +12,7 @@ statement can be reported as stale when the application's parts change.
 
 A purpose is stored on the node beside `facts`, never inside it: facts feed the configuration
 fingerprint that memories compare, and wording must not make a memory look changed."""
-import hashlib, json
+import hashlib, json, re
 
 MAX_ENTRIES = 2000
 MAX_TEXT = 1000
@@ -52,13 +52,27 @@ def ref_of(key):
     return "/".join(x for x in key if x)
 
 
+# kustomize's configMapGenerator and secretGenerator end a name with "-" and ten characters that
+# change with the content. Every deploy of such an application renamed one of its parts, and
+# its statement showed as stale for a change nobody needs to reread it for.
+_GENERATED = re.compile(r"-(?=[a-z0-9]{10}$)(?=[a-z0-9]*[0-9])(?=[a-z0-9]*[a-z])[a-z0-9]{10}$")
+
+
+def stable_ref(key):
+    kind, ns, name = key
+    if kind in ("ConfigMap", "Secret"):
+        name = _GENERATED.sub("", name)
+    return ref_of((kind, ns, name))
+
+
 def members(nodes):
-    """{application name: [refs of the resources it manages]}, for every Application node."""
+    """{application name: [refs of the resources it manages]}, for every Application node.
+    Generated name suffixes are left out (see stable_ref)."""
     out = {k[2]: [] for k in nodes if k[0] == "Application"}
     for k, n in nodes.items():
         for l in n["links"]:
             if l["rel"] == "managed by" and l["kind"] == "Application" and l["name"] in out:
-                out[l["name"]].append(ref_of(k))
+                out[l["name"]].append(stable_ref(k))
     return out
 
 

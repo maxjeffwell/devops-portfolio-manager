@@ -134,6 +134,15 @@ class Role(unittest.TestCase):
         self.assertEqual(r(n("ServiceMonitor", "shop", "web", [("scrapes", "Service", "shop", "web")])), "tells Prometheus to scrape Service web")
         self.assertEqual(r(n("PodMonitor", "shop", "web", [("scrapes", "Deployment", "shop", "web")])), "tells Prometheus to scrape Deployment web")
 
+    def test_ingressroute_built_from_a_real_object_gets_its_hosts(self):
+        route = {"kind": "IngressRoute", "metadata": {"name": "web", "namespace": "shop"}, "spec": {"entryPoints": ["websecure"], "routes": [
+            {"match": "Host(`shop.example.org`) && PathPrefix(`/api`)", "services": [{"name": "web", "port": 80}]},
+            {"match": "Host(`www.example.org`) || Host(`shop.example.org`)", "services": [{"name": "web", "port": 80}]}]}}
+        g = graph.build([route])
+        self.assertEqual(g[("IngressRoute", "shop", "web")]["role"], "the route for shop.example.org, www.example.org")
+        no_host = dict(route, spec={"routes": [{"match": "PathPrefix(`/metrics`)", "services": [{"name": "web", "port": 80}]}]})
+        self.assertNotIn("role", graph.build([no_host])[("IngressRoute", "shop", "web")])
+
     def test_no_role_without_the_link_or_for_other_kinds(self):
         for x in (n("Service", "shop", "headless"), n("Deployment", "shop", "web"), n("PersistentVolumeClaim", "shop", "orphan"), n("CronJob", "shop", "x")):
             self.assertIsNone(graph.role_of(x))

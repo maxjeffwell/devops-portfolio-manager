@@ -18,6 +18,10 @@ scripts/cluster-index-eval.py --questions <private>/cluster-index/questions.json
   `retrieval_relevance` (Phoenix's template, judged by `groq-llama` through LiteLLM).
 - The judge is lenient: it says "relevant" for results that are on topic. The top-5 check is
   the strict number. A judge call that fails is counted as missing, not as zero.
+- A question that cannot be asked, or a score Phoenix cannot make, is listed under problems and
+  left out; the run always finishes and prints its table.
+- The printed table uses the runner's own top-5 check. Phoenix's `contains` verdict is recorded
+  beside it; a disagreement is listed under problems.
 - A question whose expected resource no longer exists is reported as stale: fix the question.
 
 ## Add or change a question
@@ -40,13 +44,14 @@ scripts/cluster-index-purposes.py stamp --file <private>/cluster-index/purposes.
 scripts/cluster-index-purposes.py apply --file <private>/cluster-index/purposes.json
 ```
 
-- `check` refuses anything shaped like a credential and any value equal to a stored secret.
-- `stamp` records which parts each application has now, so a statement can be reported stale.
+- `check` refuses a URL with a password, long hex or encoded strings, and any value equal to a
+  stored secret. A short password that is not in Doppler would pass: do not write credentials in.
+- `stamp` records, for statements not stamped yet, which parts each application has now. A
+  statement whose application has changed since is listed as stale and left alone: reread it,
+  correct it if needed, then stamp it with `--ref Application/argocd/<name>` (`--all` for every one).
 - `apply` writes ConfigMap `cluster-index/cluster-index-purposes`. The next indexer run (every
   15 minutes) rewrites the affected resources; a full rewrite takes about nine minutes.
 - When a new application is deployed, add its statement, then stamp and apply.
-- Stamp again after deploying the index's own code: the deploy renames its code ConfigMap,
-  which makes the `cluster-index` application show as stale.
 
 ## Read coverage
 

@@ -6,8 +6,9 @@ k8s/cluster-index/code/purposes.py for its format).
 
   check  --file PATH   validate the shape; refuse any statement that contains something shaped
                        like a credential, or a value equal to a Doppler secret
-  stamp  --file PATH   record, for each application's statement, which parts the application
-                       has now (so the index can say when a statement has gone stale)
+  stamp  --file PATH   record, for each application statement not stamped yet, which parts the
+                       application has now. A stale statement is listed and left alone until it
+                       is named with --ref (or --all) after someone has reread it
   apply  --file PATH   check, then create or replace ConfigMap cluster-index/cluster-index-purposes
 
 Standard library only. Secret values are compared in memory and never printed.
@@ -20,7 +21,8 @@ import subprocess
 import sys
 import time
 
-REF = re.compile(r"^[A-Z][A-Za-z]+(/[^/\s]+){1,2}$")
+# The name part may itself contain slashes (an NFS export is Endpoint/<server>:/<path>).
+REF = re.compile(r"^[A-Z][A-Za-z]+(/[^/\s]+)(/\S+)?$")
 DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 HASH = re.compile(r"^([0-9a-f]{16})?$")
 _ENCODED = re.compile(r"(?<![A-Za-z0-9+/=_-])[A-Za-z0-9+/_-]{28,}={0,2}(?![A-Za-z0-9+/=_-])")
@@ -108,13 +110,34 @@ def clean(doc):
     return {"written": doc["written"], "entries": {r: {"text": e["text"], "written_for": e.get("written_for", "")} for r, e in doc["entries"].items()}}
 
 
-def stamp(doc, hashes, today=None):
-    """A copy with written_for set for every application statement whose application exists now."""
+def _app(ref):
+    parts = ref.split("/")
+    return parts[2] if parts[0] == "Application" and len(parts) == 3 else None
+
+
+def stale(doc, hashes):
+    """Refs of application statements that were written against different parts than the
+    application has now. These need rereading before they are stamped again."""
+    return sorted(r for r, e in doc["entries"].items()
+                  if _app(r) in hashes and e.get("written_for") and e["written_for"] != hashes[_app(r)])
+
+
+def stamp(doc, hashes, today=None, refs=(), all_=False):
+    """A copy with written_for set for application statements that have none yet. A statement
+    that is already stamped is left alone, so a stale one stays visibly stale until someone has
+    reread it: name it in `refs` (or pass all_) to stamp it again."""
     out = copy.deepcopy(doc)
+    changed = False
     for ref, e in out["entries"].items():
-        parts = ref.split("/")
-        e["written_for"] = hashes.get(parts[2], "") if parts[0] == "Application" and len(parts) == 3 else ""
-    out["written"] = today or time.strftime("%Y-%m-%d", time.gmtime())
+        app = _app(ref)
+        if app is None:
+            e["written_for"] = ""
+        elif all_ or ref in refs or not e.get("written_for"):
+            new = hashes.get(app, "")
+            changed = changed or new != e.get("written_for", "")
+            e["written_for"] = new
+    if changed or not out.get("written"):
+        out["written"] = today or time.strftime("%Y-%m-%d", time.gmtime())
     return out
 
 
@@ -165,6 +188,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("command", choices=("check", "stamp", "apply"))
     ap.add_argument("--file", required=True)
+    ap.add_argument("--ref", action="append", help="stamp: also stamp this already-stamped statement again (after rereading it)")
+    ap.add_argument("--all", action="store_true", help="stamp: stamp every application statement again")
     a = ap.parse_args()
     if a.command == "apply":
         return apply(a.file)
@@ -173,12 +198,22 @@ def main():
         problems = check(doc, doppler_values())
         print("\n".join(problems) if problems else "ok: %d statements" % len(doc["entries"]))
         return 1 if problems else 0
+    problems = check(doc, {})
+    if problems:
+        print("not stamped:\n  " + "\n  ".join(problems))
+        return 1
     hashes = live_hashes()
-    out = stamp(doc, hashes)
-    json.dump(out, open(a.file, "w"), indent=1, sort_keys=True)
-    apps = [r.split("/")[2] for r in out["entries"] if r.startswith("Application/")]
-    print("stamped %d application statements; applications without a statement: %s" % (
-        sum(1 for x in apps if x in hashes), ", ".join(sorted(set(hashes) - set(apps))) or "none"))
+    out = stamp(doc, hashes, refs=a.ref or (), all_=a.all)
+    text = json.dumps(out, indent=1, sort_keys=True)
+    with open(a.file, "w") as f:
+        f.write(text)
+    apps = [_app(r) for r in out["entries"] if _app(r)]
+    print("stamped: %d application statements are current; applications without a statement: %s" % (
+        sum(1 for r, e in out["entries"].items() if _app(r) in hashes and e["written_for"] == hashes[_app(r)]),
+        ", ".join(sorted(set(hashes) - set(apps))) or "none"))
+    still = stale(out, hashes)
+    if still:
+        print("stale, NOT stamped (the application's parts changed; reread, then stamp with --ref):\n  " + "\n  ".join(still))
     unknown = sorted(set(apps) - set(hashes))
     if unknown:
         print("statements for applications that do not exist: %s" % ", ".join(unknown))
