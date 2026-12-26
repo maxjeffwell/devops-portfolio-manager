@@ -95,7 +95,8 @@ spec:
     - {name: webui, port: 8265, targetPort: webui}
     - {name: server, port: 8266, targetPort: server}
 ---
-# The ASUSTOR's Tdarr node is outside the cluster: it connects to 192.168.50.110:30266.
+# The ASUSTOR's Tdarr node is outside the cluster: it connects to 10.0.0.8:30266 (neonmarmoset's
+# WireGuard address; the NetworkPolicy admits only the NAS's WireGuard address).
 # Local traffic policy keeps the caller's address so the NetworkPolicy can limit it to the NAS.
 apiVersion: v1
 kind: Service

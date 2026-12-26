@@ -19,7 +19,7 @@ services:
       PGID: "999"
       UMASK_SET: "002"
       nodeName: asustor-qsv
-      serverIP: 192.168.50.110    # neonmarmoset, NodePort Service tdarr-node-port
+      serverIP: 10.0.0.8          # neonmarmoset over the WireGuard mesh (wg0), NodePort Service tdarr-node-port
       serverPort: "30266"
       inContainer: "true"
       ffmpegVersion: "7"

@@ -14,10 +14,10 @@ spec:
   ingress:
     - from:
         - podSelector: {}
-    # 2026-12-26: the Tdarr node running on the ASUSTOR (its two LAN addresses), node port only.
-    # Tdarr's own authentication is on as well (see server.yaml).
+    # 2026-12-26: the Tdarr node running on the ASUSTOR, node port only, and only over the
+    # WireGuard mesh (NAS wg0 = 10.0.0.4 -> neonmarmoset wg0 = 10.0.0.8) so the API key and the
+    # job traffic are not sent in clear text on the LAN. Tdarr's own authentication is on as well.
     - from:
-        - ipBlock: {cidr: 192.168.50.149/32}
-        - ipBlock: {cidr: 192.168.50.142/32}
+        - ipBlock: {cidr: 10.0.0.4/32}
       ports:
         - {port: 8266, protocol: TCP}
