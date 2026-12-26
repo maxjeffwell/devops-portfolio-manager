@@ -53,3 +53,6 @@ spec:
       ports:
         - port: 5000
           protocol: TCP
+        # 2026-12-26: the same VIP through PgBouncer (pooler test). 5000 stays as the way back.
+        - port: 6432
+          protocol: TCP
