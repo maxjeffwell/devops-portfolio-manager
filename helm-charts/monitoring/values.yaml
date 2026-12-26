@@ -128,7 +128,8 @@ tempoRedis:
   image:
     repository: docker.dragonflydb.io/dragonflydb/dragonfly
     # pinned 2026-10-07 (was latest); v2.0.0 = running digest 7426fdb3
-    tag: "v2.0.0"
+    # 2026-12-25: v2.0.0 -> v2.2.1 (security hardening in 2.2.0; cache only, no persistence).
+    tag: "v2.2.1"
   # No node pin (2026-10-02): no local volume, scheduler places it.
   nodeSelector: {}
   resources:
