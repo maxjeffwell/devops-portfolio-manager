@@ -1,0 +1,177 @@
+# Arize Phoenix (LLM tracing, https://github.com/Arize-ai/phoenix), 2026-12-26.
+#
+# A TRIAL beside Lunary: LiteLLM sends every request to both (callback "arize_phoenix" in
+# shared-ai-gateway k8s/litellm.yaml). Lunary is unchanged and stays the system of record.
+# Phoenix sees only what passes through LiteLLM; the AI gateway's direct Lunary calls and the
+# Claude Code export hook do not reach it.
+#
+# Stateless pod: everything is in Patroni (db/role phoenix, HAProxy primary port 5000,
+# verify-full). It stores full prompts and responses, so it is reachable from home and the
+# tailnet only, with Phoenix's own login on top. No calls home (telemetry and external
+# resources off, and the NetworkPolicy allows no internet egress).
+#
+# To remove the trial: revert the LiteLLM callback commit, delete this directory and
+# gitops/applications/phoenix.yaml and k8s/network-policies/allow-litellm-to-phoenix.yaml,
+# then on the Patroni leader: DROP DATABASE phoenix; DROP ROLE phoenix; and delete the four
+# PHOENIX_* secrets (plus PHOENIX_API_KEY) from Doppler portfolio/prd.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: phoenix
+  namespace: phoenix
+  labels:
+    app: phoenix
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: phoenix
+  template:
+    metadata:
+      labels:
+        app: phoenix
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: phoenix
+          image: arizephoenix/phoenix:version-23.3.0-nonroot@sha256:f1375228d1895e5f39b67966aad718450dd4beb791bf8bfcb2ddc92f50113786
+          ports:
+            - name: http
+              containerPort: 6006
+          env:
+            - name: PHOENIX_SQL_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: phoenix-secrets
+                  key: PHOENIX_DATABASE_URL
+            - name: PHOENIX_ENABLE_AUTH
+              value: "true"
+            - name: PHOENIX_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: phoenix-secrets
+                  key: PHOENIX_SECRET
+            # Bearer token that acts as the first system user. Used once, to create the system
+            # API key LiteLLM sends with; LiteLLM itself never holds it.
+            - name: PHOENIX_ADMIN_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: phoenix-secrets
+                  key: PHOENIX_ADMIN_SECRET
+            # Password of the built-in admin@localhost account until it is changed in the UI.
+            - name: PHOENIX_DEFAULT_ADMIN_INITIAL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: phoenix-secrets
+                  key: PHOENIX_ADMIN_INITIAL_PASSWORD
+            - name: PHOENIX_ROOT_URL
+              value: "https://phoenix.el-jefe.me"
+            - name: PHOENIX_CSRF_TRUSTED_ORIGINS
+              value: "https://phoenix.el-jefe.me"
+            - name: PHOENIX_USE_SECURE_COOKIES
+              value: "true"
+            - name: PHOENIX_TELEMETRY_ENABLED
+              value: "false"
+            - name: PHOENIX_ALLOW_EXTERNAL_RESOURCES
+              value: "false"
+            - name: PHOENIX_WORKING_DIR
+              value: "/phoenix-work"
+          volumeMounts:
+            - name: work
+              mountPath: /phoenix-work
+            - name: tmp
+              mountPath: /tmp
+            - name: pg-ha-ca
+              mountPath: /etc/pg-ha
+              readOnly: true
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 30
+            failureThreshold: 4
+          resources:
+            requests:
+              cpu: 100m
+              memory: 512Mi
+            limits:
+              memory: 1536Mi
+      volumes:
+        - name: work
+          emptyDir:
+            sizeLimit: 1Gi
+        - name: tmp
+          emptyDir:
+            sizeLimit: 256Mi
+        - name: pg-ha-ca
+          secret:
+            secretName: pg-ha-ca
+            items:
+              - key: ca.crt
+                path: ca.crt
+            defaultMode: 0444
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: phoenix
+  namespace: phoenix
+spec:
+  selector:
+    app: phoenix
+  ports:
+    - name: http
+      port: 6006
+      targetPort: http
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: phoenix
+  namespace: phoenix
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod-dns
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.middlewares: kube-system-home-and-tailnet-only@kubernetescrd,kube-system-crowdsec-bouncer@kubernetescrd
+    traefik.ingress.kubernetes.io/router.tls: "true"
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts:
+        - phoenix.el-jefe.me
+      secretName: phoenix-tls
+  rules:
+    - host: phoenix.el-jefe.me
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: phoenix
+                port:
+                  number: 6006

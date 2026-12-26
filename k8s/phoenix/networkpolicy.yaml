@@ -1,0 +1,55 @@
+# Who may talk to Phoenix, and what it may reach. 2026-12-26.
+# Without this any pod in the cluster could reach the Service directly, bypassing the
+# home-and-tailnet-only ingress middleware.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: phoenix
+  namespace: phoenix
+spec:
+  podSelector:
+    matchLabels:
+      app: phoenix
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    # The web interface, through Traefik only.
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: traefik
+      ports:
+        - port: 6006
+          protocol: TCP
+    # Traces from LiteLLM (OTLP over HTTP, /v1/traces on the same port; needs an API key).
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: default
+          podSelector:
+            matchLabels:
+              app: litellm
+      ports:
+        - port: 6006
+          protocol: TCP
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    # Patroni through HAProxy's primary port on the VIP. Nothing else: no internet.
+    - to:
+        - ipBlock:
+            cidr: 192.168.50.60/32
+      ports:
+        - port: 5000
+          protocol: TCP

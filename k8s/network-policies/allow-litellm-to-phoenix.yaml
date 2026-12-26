@@ -1,0 +1,28 @@
+# LiteLLM may send traces to Phoenix (trial beside Lunary, 2026-12-26; see k8s/phoenix).
+# DNS and the rest of LiteLLM's egress are already covered by allow-litellm-to-lunary.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  labels:
+    app: litellm
+    component: ai-proxy
+    tier: ai
+  name: allow-litellm-to-phoenix
+  namespace: default
+spec:
+  egress:
+  - ports:
+    - port: 6006
+      protocol: TCP
+    to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: phoenix
+      podSelector:
+        matchLabels:
+          app: phoenix
+  podSelector:
+    matchLabels:
+      app: litellm
+  policyTypes:
+  - Egress
