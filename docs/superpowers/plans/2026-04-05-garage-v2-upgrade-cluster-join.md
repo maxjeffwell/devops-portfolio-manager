@@ -77,16 +77,16 @@ Expected: No `data-garage-0` PVC.
 - [ ] **Step 1: Update GARAGE_RPC_SECRET in Doppler**
 
 In Doppler dashboard, `portfolio/prd`:
-- `GARAGE_RPC_SECRET` → `cc150913736065610044a58feceac3cf1b5a23f2702b42055edf3214959a2e41` (cluster-wide value)
+- `GARAGE_RPC_SECRET` → the value of Doppler `ASUSTOR_GARAGE_RPC_SECRET` (cluster-wide value)
 
 - [ ] **Step 2: Update GARAGE_ADMIN_TOKEN in Doppler**
 
 Use the ASUSTOR admin token (same cluster):
-- `GARAGE_ADMIN_TOKEN` → `85c841...` (value of `ASUSTOR_GARAGE_ADMIN_TOKEN` in Doppler)
+- `GARAGE_ADMIN_TOKEN` → `<see Doppler>` (value of `ASUSTOR_GARAGE_ADMIN_TOKEN` in Doppler)
 
 Or use a new shared token. The external cluster has two admin tokens:
-- ASUSTOR/Synology: `85c841...` (`ASUSTOR_GARAGE_ADMIN_TOKEN`)
-- AXE-7800/AX86U Pro: `b92272...` (`GARAGE_ADMIN_TOKEN` — this is already the current Doppler key!)
+- ASUSTOR/Synology: `<see Doppler>` (`ASUSTOR_GARAGE_ADMIN_TOKEN`)
+- AXE-7800/AX86U Pro: `<see Doppler>` (`GARAGE_ADMIN_TOKEN` — this is already the current Doppler key!)
 
 Pick one. The ASUSTOR token is used by more nodes. Update if needed.
 
