@@ -270,6 +270,14 @@ affinity:
               values:
                 - "true"
 
+# 2026-12-26: at least ONE pod annotation must be declared here. With none, the chart renders an
+# empty annotations block, and every ArgoCD sync then wipes the annotation Reloader (or
+# `kubectl rollout restart`) adds: the restart is undone and a rotated Secret never reaches
+# the pods. Found while rotating GITHUB_TOKEN / CLOUDFLARE_API_TOKEN / ARGOCD_ADMIN_PASSWORD.
+# Changing this value also rolls the pods through git, which ArgoCD keeps.
+podAnnotations:
+  el-jefe.me/secrets-rotated: "2026-12-26"
+
 # Stakater Reloader (2026-12-10): roll these Deployments when a Secret they use changes
 # (e.g. External Secrets syncs a rotated Doppler value). Secrets only, not ConfigMaps.
 deploymentAnnotations:
