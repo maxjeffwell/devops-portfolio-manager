@@ -74,7 +74,9 @@ tempoMonolithic:
   enabled: true
   image:
     repository: grafana/tempo
-    tag: "2.7.2"
+    # 2026-12-26: 2.7.2 -> 2.10.11, the latest 2.x. Tempo 3.x replaces the ingesters with a new
+    # write path and needs a config migration (`tempo-cli migrate config`): not done here.
+    tag: "2.10.11"
   priorityClassName: monitoring
   # 2026-11-26: the volume is Mayastor with two copies (see persistence), so the
   # pod is no longer tied to m720q's local disk and can restart on any of the
@@ -156,7 +158,9 @@ pyroscope:
   enabled: true
   image:
     repository: grafana/pyroscope
-    tag: "1.18.1"
+    # 2026-12-26: 1.18.1 -> 1.21.1, the LAST 1.x release (2026-05). Pyroscope 2.x is a new
+    # storage architecture (segment writers, metastore) reached by a migration, not a tag bump.
+    tag: "1.21.1"
   priorityClassName: monitoring
   # History: pinned to debian-marmoset (9/27), then node-local LVM wherever it first
   # landed (10/02, in practice m720q).
