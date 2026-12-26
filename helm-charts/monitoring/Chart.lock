@@ -1,7 +1,7 @@
 dependencies:
 - name: kube-prometheus-stack
   repository: https://prometheus-community.github.io/helm-charts
-  version: 93.11.0
+  version: 96.10.0
 - name: minio
   repository: https://charts.min.io/
   version: 5.4.0
@@ -17,5 +17,5 @@ dependencies:
 - name: mimir-distributed
   repository: https://grafana.github.io/helm-charts
   version: 6.0.5
-digest: sha256:174eb5de208a280df2fb32a4d5989056db8f5f535e27e069a49adc516bd6c773
-generated: "2026-12-25T19:19:09.575254532-05:00"
+digest: sha256:17e36d8badbbaead8200af0f7acf46be1ee14b6689c3c4f0314e0f55db7844ad
+generated: "2026-12-25T20:05:00.419886426-05:00"

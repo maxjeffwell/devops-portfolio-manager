@@ -255,6 +255,10 @@ ingress:
   prometheusPort: 9090
 
 # Kube-Prometheus-Stack Configuration
+# 2026-12-26: chart 93.11.0 -> 96.10.0 (prometheus-operator v0.96.0, Prometheus v3.17.0,
+# Alertmanager distroless image and no service-account token, kube-state-metrics v2.21.0,
+# Grafana sidecars 2.19.0). The operator CRDs were applied by hand first, from the chart's
+# charts/crds/crds directory: kubectl apply --server-side --force-conflicts -f <dir>.
 kube-prometheus-stack:
   # 2026-10-02: upstream KubeHpaMaxedOut fires forever on HPAs with minReplicas == maxReplicas
   # (the portfolio servers use min=max=2 as their server-only replica knob, see
