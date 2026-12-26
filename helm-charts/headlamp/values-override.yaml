@@ -44,7 +44,10 @@ volumeMounts:
     mountPath: /build/plugins
   # writable config dir for the read-only root filesystem (see securityContext)
   - name: headlamp-config
-    mountPath: /home/headlamp/.config
+    # 2026-12-25 (chart 0.47.0): with a read-only root filesystem Headlamp 0.47 keeps its
+    # config under XDG_CONFIG_HOME=/tmp/.config, and the chart refuses the old
+    # /home/headlamp/.config mount.
+    mountPath: /tmp/.config
 volumes:
   - name: headlamp-plugins
     emptyDir: {}
