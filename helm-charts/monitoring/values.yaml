@@ -418,9 +418,10 @@ kube-prometheus-stack:
     # Patroni migrates one-way (pre-upgrade dump: ~/backups/grafana-pre-upgrade-20261122
     # on marmoset). Bump deliberately, never skip a major.
     # 2026-12-26: 13.3.1 -> 13.3.4 (same minor line; 11 CVE fixes across 13.3.2-13.3.4).
-    # 13.4.x is a separate, deliberate step (one-way database migration).
+    # 2026-12-26: 13.3.4 -> 13.4.1 (minor; database dumped first; 13.4 drops the alertId
+    # annotations query parameter, not used here).
     image:
-      tag: "13.3.4"
+      tag: "13.4.1"
 
     # 2026-10-23: Grafana state moved to the native Patroni HA Postgres (db/role `grafana`,
     # VIP 192.168.50.60:5000, verify-full). Everything else is provisioned (33 dashboards,
