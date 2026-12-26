@@ -115,3 +115,28 @@ def test_ref_parts_are_scanned_for_every_shape():
 def test_secret_spanning_ref_parts_is_found():
     got = cp.check({"written": "2026-12-26", "entries": {"Secret/correct/horse-battery": {"text": "Fine.", "written_for": ""}}}, secret_values={"DB_PASSWORD": "correct/horse-battery"})
     assert got == ["entry 1: its key contains the value of stored secret DB_PASSWORD"]
+
+
+# --- final review fixes ---------------------------------------------------------
+def test_stamp_leaves_already_stamped_statements_alone():
+    d = doc(Application__argocd__shop="The web shop.", Application__argocd__blog="The blog.")
+    d["entries"]["Application/argocd/shop"]["written_for"] = "0123456789abcdef"
+    out = cp.stamp(d, {"shop": "aaaaaaaaaaaaaaaa", "blog": "bbbbbbbbbbbbbbbb"}, today="2026-12-27")
+    assert out["entries"]["Application/argocd/shop"]["written_for"] == "0123456789abcdef"     # not re-blessed
+    assert out["entries"]["Application/argocd/blog"]["written_for"] == "bbbbbbbbbbbbbbbb"
+    again = cp.stamp(d, {"shop": "aaaaaaaaaaaaaaaa", "blog": "bbbbbbbbbbbbbbbb"}, refs=["Application/argocd/shop"])
+    assert again["entries"]["Application/argocd/shop"]["written_for"] == "aaaaaaaaaaaaaaaa"
+    everything = cp.stamp(d, {"shop": "aaaaaaaaaaaaaaaa", "blog": "bbbbbbbbbbbbbbbb"}, all_=True)
+    assert everything["entries"]["Application/argocd/shop"]["written_for"] == "aaaaaaaaaaaaaaaa"
+
+
+def test_stale_lists_statements_whose_application_changed():
+    d = doc(Application__argocd__shop="The web shop.", Application__argocd__blog="The blog.")
+    d["entries"]["Application/argocd/shop"]["written_for"] = "0123456789abcdef"
+    d["entries"]["Application/argocd/blog"]["written_for"] = "bbbbbbbbbbbbbbbb"
+    assert cp.stale(d, {"shop": "aaaaaaaaaaaaaaaa", "blog": "bbbbbbbbbbbbbbbb"}) == ["Application/argocd/shop"]
+
+
+def test_statement_for_a_resource_with_slashes_in_its_name():
+    d = {"written": "2026-12-26", "entries": {"Endpoint/192.168.1.5:/volume1/media": {"text": "The media share on the NAS.", "written_for": ""}}}
+    assert cp.check(d) == []

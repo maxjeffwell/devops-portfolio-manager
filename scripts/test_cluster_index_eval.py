@@ -103,3 +103,98 @@ def test_transient_gateway_errors_are_retried():
         raise urllib.error.HTTPError("u", 401, "Unauthorized", None, None)
     with pytest.raises(urllib.error.HTTPError):
         ev.retry(denied, wait=0)
+
+
+# --- final review fixes ---------------------------------------------------------
+class FakePhoenix:
+    def __init__(self, fail=None):
+        self.fail, self.recorded, self.runs = fail or {}, [], 0
+    def rest(self, method, path, body=None):
+        self.runs += 1
+        return {"data": {"id": "RUN%d" % self.runs}}
+    def preview(self, evaluator, mapping, literal, context):
+        kind = "judge" if "inlineLlmEvaluator" in evaluator else "contains"
+        mode = self.fail.get((kind, context["input"]))
+        if mode == "raise":
+            raise RuntimeError("Phoenix: boom")
+        if mode == "inband":
+            return None, "evaluator error"
+        if kind == "judge":
+            return {"label": "relevant", "score": 1.0, "explanation": "x"}, None
+        words = [w.strip() for w in context["reference"][mapping["words"].split(".")[1]].split(",")]
+        found = [w in context["output"]["top5"] for w in words]
+        ok = all(found) if literal["require_all"] else any(found)
+        return {"label": str(ok).lower(), "score": 1.0 if ok else 0.0}, None
+    def record(self, run_id, name, kind, label=None, score=None, explanation=None):
+        self.recorded.append((run_id, name, score))
+
+
+def _qs():
+    return [{"id": "q%d" % i, "question": "question %d" % i, "category": "purpose", "expected_any": [A], "expected_all": []} for i in range(3)]
+
+
+def _run(ph, search=None):
+    search = search or (lambda question, limit: [(A, "text a"), (B, "text b")])
+    return ev.run_questions(_qs(), KNOWN, search, ph, "EXP", {"q0": "E0", "q1": "E1", "q2": "E2"}, "CONTAINS", {"inlineLlmEvaluator": {}}, 8, log=lambda *a: None)
+
+
+def test_judge_that_raises_does_not_end_the_run():
+    ph = FakePhoenix({("judge", "question 1"): "raise"})
+    rows, problems = _run(ph)
+    assert [r["status"] for r in rows] == ["hit", "hit", "hit"]
+    assert [r["judge"] for r in rows] == [1.0, None, 1.0]
+    assert len(problems) == 1 and "q1" in problems[0]
+
+
+def test_failed_contains_check_is_not_recorded_as_zero():
+    for mode in ("inband", "raise"):
+        ph = FakePhoenix({("contains", "question 1"): mode})
+        rows, problems = _run(ph)
+        names = [(run, name) for run, name, _ in ph.recorded]
+        assert ("RUN2", "expected_in_top5") not in names, mode
+        assert ("RUN1", "expected_in_top5") in names and ("RUN3", "expected_in_top5") in names
+        assert rows[1]["status"] == "hit" and any("q1" in p for p in problems)
+
+
+def test_search_failure_marks_the_question_and_continues():
+    def search(question, limit):
+        if question == "question 0":
+            raise RuntimeError("index down")
+        return [(A, "a")]
+    rows, problems = _run(FakePhoenix(), search)
+    assert [r["status"] for r in rows] == ["error", "hit", "hit"]
+    s = ev.summarize(rows)
+    assert (s["errors"], s["hit_at_5"]) == (1, 1.0)
+
+
+def test_contains_strings_cannot_match_a_longer_name():
+    top5 = ev.top5_text(["Deployment/default/litellm-valkey", B])
+    assert ev.words_text(["Deployment/default/litellm"]) not in top5
+    assert ev.words_text(["Deployment/default/litellm-valkey"]) in top5
+    assert ev.words_text([A, B]).split(",") == ["[%s]" % A, "[%s]" % B]
+
+
+def test_retry_also_covers_timeouts():
+    calls = []
+    def slow():
+        calls.append(1)
+        if len(calls) < 2:
+            raise TimeoutError("read timed out")
+        return "ok"
+    assert ev.retry(slow, wait=0) == "ok"
+
+
+def test_questions_with_credential_shapes_are_refused(tmp_path):
+    p = tmp_path / "q.json"
+    q = {"id": "q1", "question": "what uses postgres://app:" + "hunter22" + "@db.example.org", "category": "purpose", "expected_any": [A], "expected_all": []}
+    p.write_text(json.dumps({"questions": [q]}))
+    with pytest.raises(ValueError) as e:
+        ev.load_questions(str(p))
+    assert "hunter22" not in str(e.value)
+
+
+def test_refs_may_have_slashes_in_the_name(tmp_path):
+    p = tmp_path / "q.json"
+    q = {"id": "q1", "question": "where is the media share", "category": "where-is", "expected_any": ["Endpoint/192.168.1.5:/volume1/media", "Alert/monitoring/rule/Name"], "expected_all": []}
+    p.write_text(json.dumps({"questions": [q]}))
+    assert ev.load_questions(str(p))[0]["id"] == "q1"

@@ -105,6 +105,17 @@ class Assign(unittest.TestCase):
         empty = purposes.assign(nodes(), {"written": None, "entries": {}})
         self.assertEqual((empty["covered"], empty["uncovered"]), (0, ["blog", "shop"]))
 
+    def test_generated_name_suffix_does_not_make_a_statement_stale(self):
+        def g(suffix):
+            x = nodes()
+            x[("ConfigMap", "shop", "web-code-" + suffix)] = n("ConfigMap", "shop", "web-code-" + suffix, [("managed by", "Application", "argocd", "shop")])
+            return x
+        m1, m2 = purposes.members(g("46mdtmtfkb")), purposes.members(g("c9h9gdkk64"))
+        self.assertEqual(purposes.membership_hash(m1["shop"]), purposes.membership_hash(m2["shop"]))
+        plain = nodes()
+        plain[("ConfigMap", "shop", "web-settings")] = n("ConfigMap", "shop", "web-settings", [("managed by", "Application", "argocd", "shop")])
+        self.assertIn("ConfigMap/shop/web-settings", purposes.members(plain)["shop"])
+
     def test_membership_hash_ignores_order(self):
         self.assertEqual(purposes.membership_hash(["b", "a"]), purposes.membership_hash(["a", "b"]))
         self.assertEqual(len(purposes.membership_hash(["a"])), 16)
