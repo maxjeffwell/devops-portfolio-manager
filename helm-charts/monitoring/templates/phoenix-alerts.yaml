@@ -44,8 +44,10 @@ spec:
             summary: Phoenix has blocked inserts (its database usage limit)
             description: Phoenix stops storing traces when it considers its database full. Check `database_disk_usage_ratio` and the size of the phoenix database on pg-ha.
         - alert: PhoenixGatewayExportFailing
-          expr: increase(ai_gateway_phoenix_export_failures_total[15m]) > 0
-          for: 15m
+          # One hour window and a short `for`: the gateway handles few chat requests, so a
+          # 15-minute window emptied before a 15-minute `for` could complete (review 2026-12-26).
+          expr: sum(increase(ai_gateway_phoenix_export_failures_total[1h])) > 0
+          for: 5m
           labels: {severity: warning}
           annotations:
             summary: The AI gateway cannot send its traces to Phoenix
@@ -60,6 +62,16 @@ spec:
           annotations:
             summary: Claude Code chats have not reached Phoenix for more than a day
             description: The export hook on marmoset has been failing for over 24 hours; nothing is lost, it resumes from its saved position. See ~/.local/state/claude-phoenix/export.log on marmoset (usual causes - Phoenix unreachable from the tailnet, key revoked, Doppler unreachable so redaction cannot run).
+        - alert: PhoenixChatExportMetricsMissing
+          # The hook writes its metrics file on every run. marmoset is up and scraped, but the
+          # series is gone: the file was removed or is no longer written, and then
+          # PhoenixChatExportStuck could never fire. (marmoset asleep or off = no alert.)
+          expr: up{instance="100.64.0.3:9100"} == 1 unless on(instance) claude_phoenix_export_pending_bytes
+          for: 30m
+          labels: {severity: warning}
+          annotations:
+            summary: The Claude Code export hook's metrics are missing on marmoset
+            description: /var/lib/node_exporter/textfile_collector/claude_phoenix_export.prom is absent or unreadable, so a stuck export would not be noticed. Recreate it owned by the user (see docs/runbooks/phoenix-parity-check.md) and check ~/.local/state/claude-phoenix/export.log.
         - alert: PhoenixDatabaseLarge
           # Retention is unlimited on purpose (PHOENIX_DEFAULT_RETENTION_POLICY_DAYS=0).
           expr: max(pg_database_size_bytes{datname="phoenix"}) > 5 * 1024 * 1024 * 1024
