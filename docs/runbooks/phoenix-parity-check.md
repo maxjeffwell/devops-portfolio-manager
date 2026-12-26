@@ -50,9 +50,10 @@ Removing Lunary is a separate job and starts only on the user's word.
 
 `helm-charts/monitoring/templates/phoenix-alerts.yaml`: PhoenixDown,
 PhoenixSpanIngestFailing, PhoenixInsertsBlocked, PhoenixGatewayExportFailing,
-PhoenixChatExportStuck, PhoenixChatExportMetricsMissing, PhoenixDatabaseLarge.
+PhoenixLiteLLMCallbackSilent, PhoenixChatExportStuck, PhoenixChatExportMetricsMissing,
+PhoenixDatabaseLarge.
 
-Not covered: LiteLLM's callback failing on its own, and the hook not starting at all
+Not covered: Phoenix rejecting LiteLLM's spans (a revoked key), and the hook not starting at all
 (a broken virtualenv shows as a hook error in Claude Code itself, not as an alert).
 
 The hook's metrics file must exist and belong to the user (the directory is root's):

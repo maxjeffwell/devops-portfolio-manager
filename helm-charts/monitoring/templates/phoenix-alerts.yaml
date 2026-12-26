@@ -1,9 +1,10 @@
 # Arize Phoenix (LLM tracing, namespace phoenix): nothing on the way into it may stop
 # silently. Added 2026-12-26 with the move from Lunary.
 # Senders: the Claude Code export hook on marmoset, the AI gateway (tracing.js) and LiteLLM
-# (callback "arize_phoenix"). NOT covered: a failure of LiteLLM's callback alone (LiteLLM
-# exposes no metric for it and this chart has no log-based rules); the gateway and
-# ingest alerts below fire for the failures the two have in common.
+# (callback "arize_phoenix"). LiteLLM exposes no metric for its callback, so
+# PhoenixLiteLLMCallbackSilent infers it from connection counts (Caretta). NOT covered:
+# Phoenix REJECTING LiteLLM's spans (a revoked key): bytes still flow, and Phoenix's
+# request metric has no status label.
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:
@@ -52,6 +53,19 @@ spec:
           annotations:
             summary: The AI gateway cannot send its traces to Phoenix
             description: Export calls from shared-ai-gateway to phoenix.phoenix.svc:6006 keep failing (requests themselves are unaffected). Check Phoenix, the key PHOENIX_API_KEY in ai-gateway-credentials, and the policies allow-ai-gateway-to-phoenix / phoenix.
+        - alert: PhoenixLiteLLMCallbackSilent
+          # The gateway sent chat traffic to LiteLLM in the last two hours, but LiteLLM opened
+          # no traffic to Phoenix in the same time: its callback is off, blocked or broken.
+          # Checked 2026-12-26: 12.6 kB gateway->LiteLLM went with 53.9 kB LiteLLM->Phoenix.
+          expr: |
+            sum(increase(caretta_links_observed{client_name="shared-ai-gateway", server_name="litellm"}[2h])) > 2000
+              unless
+            sum(increase(caretta_links_observed{client_name="litellm", server_name="phoenix"}[2h])) > 0
+          for: 15m
+          labels: {severity: warning}
+          annotations:
+            summary: LiteLLM is handling requests but sending nothing to Phoenix
+            description: Model calls made through LiteLLM are not being traced. Check the callbacks in shared-ai-gateway k8s/litellm.yaml (success_callback / failure_callback must list arize_phoenix), PHOENIX_COLLECTOR_HTTP_ENDPOINT and PHOENIX_API_KEY on the litellm pods, and the policies allow-litellm-to-phoenix / phoenix. LiteLLM's log shows the export error.
         - alert: PhoenixChatExportStuck
           # Written by ~/.claude/hooks/phoenix-export.py on marmoset (node_exporter textfile).
           expr: |
