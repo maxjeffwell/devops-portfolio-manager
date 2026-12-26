@@ -115,3 +115,12 @@ data:
       kinds:
       - PodMetrics
       - NodeMetrics
+    ### Local (2026-12-26): Kubescape's storage API (an aggregated API backed by SQLite). Never in
+    ### git. Listing GeneratedNetworkPolicy is computed from every ContainerProfile and has a ~20 s
+    ### limit inside Kubescape; when m920s was busy after two node drains it timed out every time,
+    ### so a freshly started application controller could not build its cluster cache and ALL
+    ### applications went to Unknown.
+    - apiGroups:
+      - spdx.softwarecomposition.kubescape.io
+      kinds:
+      - '*'
