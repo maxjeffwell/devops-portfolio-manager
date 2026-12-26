@@ -52,7 +52,7 @@ spec:
       - name: api
         # Use versioned tags for reproducible deployments
         # Update this tag when deploying new versions
-        image: maxjeffwell/devops-portfolio-api:20261121-065307-9644a87
+        image: maxjeffwell/devops-portfolio-api:20261226-185535-ea817cf
         imagePullPolicy: Always
         securityContext:
           allowPrivilegeEscalation: false
