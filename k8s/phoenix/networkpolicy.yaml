@@ -78,3 +78,16 @@ spec:
         # 2026-12-26: the same VIP through PgBouncer (pooler test). 5000 stays as the way back.
         - port: 6432
           protocol: TCP
+    # 2026-12-26: LiteLLM, so Phoenix's built-in LLM evaluators can call the judge model
+    # (groq-llama) through it. The matching ingress rule is
+    # k8s/network-policies/allow-phoenix-to-litellm.yaml.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: default
+          podSelector:
+            matchLabels:
+              app: litellm
+      ports:
+        - port: 4000
+          protocol: TCP

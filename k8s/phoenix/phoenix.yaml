@@ -118,6 +118,10 @@ spec:
             # insert). Scraped by the PodMonitor in podmonitor.yaml; alerts in the monitoring chart.
             - name: PHOENIX_ENABLE_PROMETHEUS
               value: "true"
+            # Code evaluators may use only the sandboxes that run inside Phoenix (no network, no
+            # outside sandbox provider).
+            - name: PHOENIX_ALLOWED_SANDBOX_PROVIDERS
+              value: "WASM,MONTY,DENO"
             - name: PHOENIX_TELEMETRY_ENABLED
               value: "false"
             - name: PHOENIX_ALLOW_EXTERNAL_RESOURCES
