@@ -13,7 +13,8 @@
 #  - secretsExporter stays OFF: it needs get/list/watch on every Secret in the
 #    cluster, and the certificates it would add are already probed by blackbox.
 image:
-  digest: sha256:3863f835ba95af6b8130a0ab0d8063b2a6136adc495111b017371637d0137a88
+  # 2026-12-25: 4.2.4 (sha256:3863f835…) -> 4.2.7, with chart 4.2.7.
+  digest: sha256:2b00f1cc16a0e942a91ca7e6683c796b7fcb0f599a6a5c86b585aa5557ebb92e
 
 secretsExporter:
   enabled: false

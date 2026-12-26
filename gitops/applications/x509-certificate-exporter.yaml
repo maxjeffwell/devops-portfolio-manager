@@ -19,7 +19,7 @@ spec:
   sources:
     - repoURL: https://charts.enix.io
       chart: x509-certificate-exporter
-      targetRevision: 4.2.4
+      targetRevision: 4.2.7
       helm:
         valueFiles:
           - $values/helm-charts/x509-certificate-exporter/values-override.yaml

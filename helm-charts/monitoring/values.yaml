@@ -1838,7 +1838,8 @@ mimirMonolithic:
   enabled: true
   image:
     repository: grafana/mimir
-    tag: "3.2.6"
+    # 2026-12-25: 3.2.6 -> 3.2.7 (fixes per-tenant TSDBs reloading blocks every second, a CPU cost since 3.1.0).
+    tag: "3.2.7"
   priorityClassName: monitoring
   # 2026-09-27: moved off elitedesk (spread the monitoring stack across nodes).
   # Until 2026-12-19 the PV was lvm-localpv in m920s vg0, so the pod had to stay
