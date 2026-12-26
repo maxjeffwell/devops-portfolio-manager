@@ -1,6 +1,7 @@
 # k3s etcd snapshot alerts (2026-12-01). Each server (elitedesk, m720q, m920s)
-# snapshots its embedded etcd at 05:00 and 17:00 UTC, keeps 5 on its own disk and
-# uploads a copy to the Garage bucket k3s-etcd-snapshots. Nothing watched the
+# snapshots its embedded etcd every 12 h, staggered (UTC: m720q 01/13, m920s
+# 05/17, elitedesk 09/21), keeps 14 on its own disk and uploads a copy to the
+# Garage bucket k3s-etcd-snapshots, folder = node name. Nothing watched the
 # upload: a failed or missing S3 copy was only visible in the k3s journal.
 #
 # Source: k3s_etcd_snapshot_save_*_duration_seconds (k3s supervisor metrics,
@@ -12,6 +13,12 @@
 #   - the series was there 13 h ago and has not grown since, or
 #   - an etcd node has had no success series at all for 13 h.
 # 13 h = the 12 h schedule plus an hour of slack.
+#
+# 2026-12-26: the first arm fired falsely for elitedesk. Two k3s restarts in one
+# day with one snapshot after each left the counter at 1, then absent, then 1
+# again; increase() sees a reset only when the value drops, so it counted 0.
+# Hence the "unless": the series exists now and k3s started less than 13 h ago
+# means an upload succeeded since that start.
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:
@@ -43,16 +50,24 @@ spec:
             summary: "k3s etcd snapshot upload to S3 failed on {{ $labels.node }}"
             description: |
               The snapshot is still on the node's own disk
-              (/var/lib/rancher/k3s/server/db/snapshots); only the copy in Garage is missing.
+              (/var/lib/rancher/k3s/server/etcd-snapshots); only the copy in Garage is missing.
               Check: journalctl -u k3s --since -1h | grep -i -E 'snapshot|s3'
             gotify_priority: "5"
 
         - alert: K3sEtcdSnapshotS3Stale
           expr: |
             (
-              sum by (node) (increase(k3s_etcd_snapshot_save_s3_duration_seconds_count{job="kubelet",status="success"}[13h])) < 0.5
-              and
-              sum by (node) (k3s_etcd_snapshot_save_s3_duration_seconds_count{job="kubelet",status="success"} offset 13h)
+              (
+                sum by (node) (increase(k3s_etcd_snapshot_save_s3_duration_seconds_count{job="kubelet",status="success"}[13h])) < 0.5
+                and
+                sum by (node) (k3s_etcd_snapshot_save_s3_duration_seconds_count{job="kubelet",status="success"} offset 13h)
+              )
+              unless
+              (
+                sum by (node) (k3s_etcd_snapshot_save_s3_duration_seconds_count{job="kubelet",status="success"})
+                and
+                (time() - max by (node) (process_start_time_seconds{job="kubelet",metrics_path="/metrics"})) < 13 * 3600
+              )
             )
             or
             (
@@ -67,10 +82,12 @@ spec:
           annotations:
             summary: "No k3s etcd snapshot from {{ $labels.node }} reached S3 in 13 h"
             description: |
-              Snapshots run at 05:00 and 17:00 UTC. Either the schedule did not run on
-              this node or the upload to Garage did not finish.
-              Check: kubectl get etcdsnapshotfiles.k3s.cattle.io | grep {{ $labels.node }}
-              and journalctl -u k3s on the node around the last scheduled time.
+              Each server snapshots every 12 h (UTC: m720q 01/13, m920s 05/17,
+              elitedesk 09/21). Either the schedule did not run on this node or the
+              upload to Garage did not finish.
+              Check on the node: journalctl -u k3s | grep 'S3 upload complete'
+              and k3s etcd-snapshot ls. The ETCDSnapshotFile list in the cluster
+              is not reliable for S3 copies.
             gotify_priority: "5"
 
         - alert: K3sEtcdSnapshotLocalSaveFailed
@@ -89,6 +106,6 @@ spec:
             summary: "k3s etcd snapshot could not be saved on {{ $labels.node }}"
             description: |
               Neither the local file nor the S3 copy exists for this run.
-              Check disk space in /var/lib/rancher/k3s/server/db/snapshots and
+              Check disk space in /var/lib/rancher/k3s/server/etcd-snapshots and
               journalctl -u k3s --since -1h | grep -i snapshot
             gotify_priority: "5"
