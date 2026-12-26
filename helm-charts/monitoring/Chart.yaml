@@ -26,7 +26,7 @@ dependencies:
     repository: https://grafana.github.io/helm-charts
     condition: loki.enabled
   - name: alloy
-    version: 1.13.0
+    version: 1.17.0
     repository: https://grafana.github.io/helm-charts
     condition: alloy.enabled
   # 2026-12-09: second instance of the same chart: a 2-replica clustered Deployment
@@ -34,7 +34,7 @@ dependencies:
   # on the VPS. See values `alloy-scrapers` and templates/alloy-scrapers-config.yaml.
   - name: alloy
     alias: alloy-scrapers
-    version: 1.13.0
+    version: 1.17.0
     repository: https://grafana.github.io/helm-charts
     condition: alloy-scrapers.enabled
   - name: mimir-distributed

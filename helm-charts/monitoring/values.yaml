@@ -1551,8 +1551,10 @@ alloy:
   # deprecated env() stdlib call, so templates/alloy-config.yaml now uses sys.env().
   # Validate both configs against a new tag before bumping it:
   #   kubectl run … --image=grafana/alloy:<tag> -- validate /etc/alloy/config.alloy
+  # 2026-12-25: chart 1.13.0 -> 1.17.0 and v1.22.0 -> v1.23.0 (all four configs validated
+  # with the v1.23.0 image first; none uses an argument 1.23 removed).
   image:
-    tag: v1.22.0
+    tag: v1.23.0
   # 2026-11-21: the chart's default rule list, minus `secrets`. The default lets
   # Alloy get/list/watch every Secret in the cluster ("for remote.kubernetes.*"),
   # and this DaemonSet runs with hostPID on every node, the VPS included. The
@@ -2325,7 +2327,7 @@ alloy-scrapers:
   enabled: true
   fullnameOverride: alloy-scrapers
   image:
-    tag: v1.22.0
+    tag: v1.23.0
   crds:
     create: false
   rbac:

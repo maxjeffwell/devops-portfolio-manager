@@ -10,12 +10,12 @@ dependencies:
   version: 6.52.0
 - name: alloy
   repository: https://grafana.github.io/helm-charts
-  version: 1.13.0
+  version: 1.17.0
 - name: alloy
   repository: https://grafana.github.io/helm-charts
-  version: 1.13.0
+  version: 1.17.0
 - name: mimir-distributed
   repository: https://grafana.github.io/helm-charts
   version: 6.0.5
-digest: sha256:8c2039d4d320b5f096f223144f2534b70f04a7686e7fb9a144b227b9422d3eb9
-generated: "2026-12-09T20:10:33.985747985-05:00"
+digest: sha256:174eb5de208a280df2fb32a4d5989056db8f5f535e27e069a49adc516bd6c773
+generated: "2026-12-25T19:19:09.575254532-05:00"
