@@ -34,6 +34,10 @@ spec:
         app: phoenix
     spec:
       automountServiceAccountToken: false
+      # The Service is named "phoenix", so Kubernetes would inject PHOENIX_PORT=tcp://<ip>:6006
+      # (and PHOENIX_PORT_6006_TCP...), which Phoenix reads as its own port setting and refuses
+      # to start. Service links off removes them; PHOENIX_PORT below is set explicitly as well.
+      enableServiceLinks: false
       securityContext:
         runAsNonRoot: true
         runAsUser: 65532
@@ -83,6 +87,8 @@ spec:
               value: "false"
             - name: PHOENIX_ALLOW_EXTERNAL_RESOURCES
               value: "false"
+            - name: PHOENIX_PORT
+              value: "6006"
             - name: PHOENIX_WORKING_DIR
               value: "/phoenix-work"
           volumeMounts:
