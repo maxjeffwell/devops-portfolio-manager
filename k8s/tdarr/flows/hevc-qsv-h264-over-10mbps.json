@@ -1,7 +1,7 @@
 {
   "_id": "8Z0BEiIAx",
   "name": "HEVC QSV: H.264 above 10 Mbps, and any file above 20 GB",
-  "description": "Two rules. (1) Any file larger than 20 GB with an overall bitrate above 20 Mbps is re-encoded to HEVC (QSV) at a 13 Mbps video bitrate, all audio and subtitles copied, container MKV: about 16-18 GB for a two-hour film; 4K, 10-bit and HDR10 are kept, Dolby Vision is not. The 20 Mbps test stops a finished file from being picked up again. (2) Otherwise H.264 above 10 Mbps is re-encoded at quality 18 as before. Both paths: quick health check, duration within 0.5 %, output 10-85 % of the original, then the original is REPLACED. Added 2026-12-26 at the user's request (\"do this for every file over 20gb\").",
+  "description": "Two rules. (1) Any file larger than 20 GB with an overall bitrate above 20 Mbps is re-encoded to HEVC (QSV) at a 13 Mbps video bitrate, all audio and subtitles copied, container MKV: about 16-18 GB for a two-hour film; 4K, 10-bit and HDR10 are kept, Dolby Vision is not. The 20 Mbps test stops a finished file from being picked up again. (2) Otherwise H.264 above 10 Mbps is re-encoded at quality 18 as before. Both paths: quick health check, duration within 0.5 %, output 10-85 % of the original, then the original is REPLACED. The size rule runs only on a Tdarr node tagged \"large\" (neonmarmoset-xe): on debian-marmoset a 4K encode starved the OVMS embeddings server of GPU memory. Added 2026-12-26 at the user's request (\"do this for every file over 20gb\").",
   "tags": "",
   "flowPlugins": [
     {
@@ -303,6 +303,22 @@
       },
       "fpEnabled": true,
       "inputsDB": {}
+    },
+    {
+      "name": "Only on a node tagged \"large\"",
+      "sourceRepo": "Community",
+      "pluginName": "tagsWorkerType",
+      "version": "1.0.0",
+      "id": "rjzW2cKWC",
+      "position": {
+        "x": -350,
+        "y": 300
+      },
+      "fpEnabled": true,
+      "inputsDB": {
+        "requiredWorkerType": "GPU",
+        "requiredNodeTags": "large"
+      }
     }
   ],
   "flowEdges": [
@@ -412,13 +428,6 @@
       "id": "brXOPXkWI"
     },
     {
-      "source": "D7xBWvu1o",
-      "sourceHandle": "1",
-      "target": "nVcHoWhVN",
-      "targetHandle": null,
-      "id": "kkIaSsTpN"
-    },
-    {
       "source": "nVcHoWhVN",
       "sourceHandle": "1",
       "target": "vctPOu1iO",
@@ -459,6 +468,20 @@
       "target": "pwgBMqPrA",
       "targetHandle": null,
       "id": "dtOdTFnDm"
+    },
+    {
+      "source": "D7xBWvu1o",
+      "sourceHandle": "1",
+      "target": "rjzW2cKWC",
+      "targetHandle": null,
+      "id": "Dihv85Die"
+    },
+    {
+      "source": "rjzW2cKWC",
+      "sourceHandle": "1",
+      "target": "nVcHoWhVN",
+      "targetHandle": null,
+      "id": "lRr6WdStH"
     }
   ]
 }
