@@ -1,5 +1,5 @@
 # Helm release openebs-lvm (namespace openebs), chart openebs/lvm-localpv.
-# Upgrade:  helm upgrade openebs-lvm openebs/lvm-localpv --version 1.10.0 -n openebs \
+# Upgrade:  helm upgrade openebs-lvm openebs/lvm-localpv --version 1.10.1 -n openebs \
 #             -f k8s/openebs-lvm-localpv/values.yaml --timeout 10m
 # Rollback: helm -n openebs rollback openebs-lvm 1
 crds:

@@ -54,7 +54,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: goldpinger
-          image: docker.io/bloomberg/goldpinger:3.11.2
+          image: docker.io/bloomberg/goldpinger:3.11.5
           imagePullPolicy: IfNotPresent
           securityContext:
             allowPrivilegeEscalation: false
