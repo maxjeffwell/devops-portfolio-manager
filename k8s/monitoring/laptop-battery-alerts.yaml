@@ -40,17 +40,36 @@ spec:
 
         - alert: LaptopServerBatteryLow
           # Below the 45 % start threshold by a wide margin: it is discharging, not resting.
+          #
+          # 2026-12-26: NOT while the battery is charging on AC, unless it has been low for 45 min.
+          # Both laptops had a gauge reset (dm 12/21, neon 12/25): the reading stepped from ~47 % to
+          # exactly 6 % with AC connected, then "recharged" past 30 % in about 15 minutes. That paged
+          # as critical although nothing was draining. A real problem still fires: AC offline, or
+          # low and not charging, fires after 5 minutes as before; low on AC and "charging" but not
+          # recovering fires once it has stayed under 30 % for 45 minutes.
           expr: >-
-            node_power_supply_capacity{power_supply=~"BAT.*"}
-            * on(instance) group_left(nodename) node_uname_info{nodename=~"debian-marmoset|neonmarmoset"} < 30
+            (
+              (
+                node_power_supply_capacity{power_supply=~"BAT.*"} < 30
+                unless on(instance, power_supply) (
+                  node_power_supply_info{power_supply=~"BAT.*", status="Charging"}
+                  and on(instance) node_power_supply_online{power_supply=~"AC.*"} == 1
+                )
+              )
+              or
+              max_over_time(node_power_supply_capacity{power_supply=~"BAT.*"}[45m]) < 30
+            )
+            * on(instance) group_left(nodename) node_uname_info{nodename=~"debian-marmoset|neonmarmoset"}
           for: 5m
           labels:
             severity: critical
           annotations:
             summary: "{{ $labels.nodename }} battery is at {{ $value }} %"
             description: >-
-              Normal range is 45–60 %. Below 30 % the node is draining: check AC first
-              (LaptopServerOnBattery), then whether the charger is charging at all.
+              Normal range is 45–60 %. Below 30 % and not recovering, the node is draining: check
+              AC first (LaptopServerOnBattery), then whether the charger is charging at all. A sudden
+              step to about 6 % that climbs back within minutes on AC is a gauge reset and does not
+              raise this alert.
 
         - alert: LaptopServerBatteryNotCharging
           # On AC, below the 45 % start threshold, and still not gaining charge after an hour.
