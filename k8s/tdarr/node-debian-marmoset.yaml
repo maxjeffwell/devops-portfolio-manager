@@ -1,8 +1,9 @@
-# Mapped Tdarr node on debian-marmoset's Iris Xe. /var/lib/tdarr-cache on that
-# host is an NFS mount of neonmarmoset's cache LV (fstab, nfs4, nconnect=4), so
-# server + both nodes see one cache. HostToContainer propagation lets the pod
-# pick up the NFS mount even if it is (re)mounted after the pod starts.
-# If neonmarmoset is down this node idles (cache + server live there).
+# Mapped Tdarr node on debian-marmoset's Iris Xe. Media and the shared cache are NFS volumes from
+# the ASUSTOR (storage.yaml). Since 2026-12-26: GPU type is set to "vaapi" in Tdarr (node option
+# "GPU select") so the over-20 GB rule, which requires a QSV worker, is never run here (a 4K
+# encode on this GPU starves the OVMS embeddings server); library health checks moved to the
+# servers (node-servers-healthcheck.yaml): its schedule in Tdarr has no health-check hours
+# (the healthcheckcpuWorkers value below is only the start-up default). Encodes 01:00-04:00.
 apiVersion: apps/v1
 kind: Deployment
 metadata:

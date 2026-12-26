@@ -1,0 +1,69 @@
+# Tdarr node for LIBRARY HEALTH CHECKS on the server nodes (CPU only, no GPU). 2026-12-26.
+# The user wants health checks on the servers, not on the laptops that do the GPU encodes.
+# One pod, allowed on m920s / elitedesk / m720q, m920s preferred (the CPU-heavy-work preference),
+# so it survives any one server being drained. It never transcodes (both transcode limits 0):
+# the servers reach the media through the ASUSTOR's READ-ONLY export for 192.168.50.0/24, which
+# is all a health check needs. The shared cache is exported read-write to the three servers.
+# Health checks use the "quick" type (HandBrake scan) per library.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tdarr-node-servers
+  namespace: tdarr
+  labels: {app: tdarr-node}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: tdarr-node, node: servers}}
+  template:
+    metadata:
+      labels: {app: tdarr-node, node: servers}
+    spec:
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - {key: kubernetes.io/hostname, operator: In, values: [m920s, elitedesk, m720q]}
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - {key: kubernetes.io/hostname, operator: In, values: [m920s]}
+      containers:
+        - name: tdarr-node
+          image: ghcr.io/haveagitgat/tdarr_node:3.14.00
+          env:
+            - {name: TZ, value: America/New_York}
+            - {name: PUID, value: "999"}
+            - {name: PGID, value: "999"}
+            - {name: UMASK_SET, value: "002"}
+            - {name: nodeName, value: servers-cpu}
+            - {name: serverIP, value: tdarr.tdarr.svc.cluster.local}
+            - {name: serverPort, value: "8266"}
+            - name: apiKey
+              valueFrom: {secretKeyRef: {name: tdarr-auth, key: TDARR_API_KEY}}
+            - {name: inContainer, value: "true"}
+            - {name: ffmpegVersion, value: "7"}
+            - {name: nodeType, value: mapped}
+            - {name: startPaused, value: "false"}
+            - {name: maxLogSizeMB, value: "10"}
+            - {name: transcodegpuWorkers, value: "0"}
+            - {name: transcodecpuWorkers, value: "0"}
+            - {name: healthcheckgpuWorkers, value: "0"}
+            - {name: healthcheckcpuWorkers, value: "2"}
+          resources:
+            requests: {cpu: 250m, memory: 512Mi}
+            limits: {memory: 2Gi}
+          volumeMounts:
+            - {name: configs, mountPath: /app/configs}
+            - {name: logs, mountPath: /app/logs}
+            - {name: media-movies, mountPath: /media/Movies}
+            - {name: media-tvshows, mountPath: "/media/TV Shows"}
+            - {name: cache, mountPath: /temp}
+      volumes:
+        - {name: configs, emptyDir: {}}
+        - {name: logs, emptyDir: {}}
+        - {name: media-movies, persistentVolumeClaim: {claimName: media-movies}}
+        - {name: media-tvshows, persistentVolumeClaim: {claimName: media-tvshows}}
+        - {name: cache, persistentVolumeClaim: {claimName: cache}}

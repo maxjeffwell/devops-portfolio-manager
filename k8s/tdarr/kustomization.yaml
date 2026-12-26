@@ -7,4 +7,5 @@ resources:
   - gpu-claim.yaml
   - server.yaml
   - node-debian-marmoset.yaml
+  - node-servers-healthcheck.yaml
   - networkpolicy.yaml
