@@ -26,10 +26,18 @@ HASH = re.compile(r"^([0-9a-f]{16})?$")
 _ENCODED = re.compile(r"(?<![A-Za-z0-9+/=_-])[A-Za-z0-9+/_-]{28,}={0,2}(?![A-Za-z0-9+/=_-])")
 
 
+_K8S_NAME = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
+
+
+def _plain_segment(seg):
+    return seg.isalpha() or seg.isdigit() or len(seg) <= 10
+
+
 def _encoded(text):
-    """A long run that mixes upper case, lower case and digits. Kubernetes names are long too
-    (prometheus-prometheus-kube-prometheus-prometheus) but are lower case only."""
-    return any(re.search("[A-Z]", m) and re.search("[a-z]", m) and re.search("[0-9]", m) for m in _ENCODED.findall(text))
+    """Any long run of key-like characters, unless it reads as a Kubernetes name: lower-case
+    words joined by hyphens, where no word is a long mix of letters and digits
+    (prometheus-prometheus-kube-prometheus-prometheus passes, a 32-character token does not)."""
+    return any(not (_K8S_NAME.match(m) and all(_plain_segment(x) for x in m.split("-"))) for m in _ENCODED.findall(text))
 
 
 SHAPES = [
@@ -79,7 +87,8 @@ def check(doc, secret_values=()):
     for n, (ref, e) in enumerate(doc["entries"].items(), 1):
         if not (isinstance(ref, str) and REF.match(ref)):
             problems.append("entry %d: its key is not a resource ref (Kind/namespace/name)" % n); continue
-        problems += ["entry %d: its key %s" % (n, f) for f in _findings(ref, secrets) if "encoded" not in f]
+        # Scanned part by part: the slashes of a ref would otherwise join it into one long run.
+        problems += ["entry %d: its key %s" % (n, f) for f in dict.fromkeys(f for part in ref.split("/") for f in _findings(part, secrets))]
         if not (isinstance(e, dict) and isinstance(e.get("text"), str) and e["text"].strip() and isinstance(e.get("written_for", ""), str)):
             problems.append("%s: needs a non-empty text and a written_for string" % ref); continue
         problems += ["%s: unknown key %r" % (ref, str(k)[:40]) for k in e if k not in ("text", "written_for")]

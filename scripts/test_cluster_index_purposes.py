@@ -95,3 +95,18 @@ def test_apply_publishes_only_validated_fields(tmp_path):
     assert cp.apply(str(p), run=lambda *a, **k: sent.append(k["stdin"]) or "ok", secret_values={}) == 0
     cm = json.loads(sent[0])
     assert json.loads(cm["data"]["purposes.json"]) == {"written": "2026-12-26", "entries": {"Namespace/a": {"text": "Helpers.", "written_for": ""}}}
+
+
+def test_long_lower_case_token_is_refused_but_kubernetes_names_pass():
+    assert cp.check(doc(Namespace__a="Key " + "k3x9" * 8 + " here."))                      # lower case + digits, no hyphens
+    assert cp.check(doc(Namespace__a="Key sk-" + "a1b2c3d4e5f6g7h8i9j0k1l2m3" + " here."))  # one long mixed segment
+    assert cp.check(doc(Namespace__a="Prometheus is prometheus-prometheus-kube-prometheus-prometheus, replica web-5d9f7c6b8-abcde.")) == []
+
+
+def test_ref_parts_are_scanned_for_every_shape():
+    long_name = "StatefulSet/monitoring/prometheus-prometheus-kube-prometheus-prometheus"
+    assert cp.check({"written": "2026-12-26", "entries": {long_name: {"text": "Fine.", "written_for": ""}}}) == []
+    bad = "Secret/shop/" + "Ab3dEf6hIj9kLm2nOp5qRs8tUv1wXy4z"
+    assert cp.check({"written": "2026-12-26", "entries": {bad: {"text": "Fine.", "written_for": ""}}})
+    named = cp.check({"written": "2026-12-26", "entries": {"Secret/shop/correct-horse": {"text": "Fine.", "written_for": ""}}}, secret_values={"DB_PASSWORD": "correct-horse"})
+    assert named == ["entry 1: its key contains the value of stored secret DB_PASSWORD"]
