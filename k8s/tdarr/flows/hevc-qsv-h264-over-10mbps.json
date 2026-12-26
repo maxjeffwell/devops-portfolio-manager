@@ -260,7 +260,7 @@
       }
     },
     {
-      "name": "Rate cap + look-ahead",
+      "name": "Deep probe + rate cap + look-ahead",
       "sourceRepo": "Community",
       "pluginName": "ffmpegCommandCustomArguments",
       "version": "1.0.0",
@@ -271,7 +271,7 @@
       },
       "fpEnabled": true,
       "inputsDB": {
-        "inputArguments": "",
+        "inputArguments": "-analyzeduration 100M -probesize 200M",
         "outputArguments": "-maxrate 17M -bufsize 26M -look_ahead 1 -extbrc 1"
       }
     },
