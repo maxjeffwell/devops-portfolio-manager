@@ -14,6 +14,8 @@ reduced to "host:port" (no user, password, path or query) and becomes an Endpoin
 import re
 from urllib.parse import urlsplit
 
+from . import purposes as _purposes
+
 WORKLOADS = ("Deployment", "StatefulSet", "DaemonSet", "CronJob")
 NOT_INDEXED = ("Pod", "ReplicaSet", "Job")
 INVERSE = {
@@ -152,7 +154,10 @@ WELL_KNOWN = {"53": "DNS", "80": "HTTP", "443": "HTTPS", "5432": "PostgreSQL dat
               "2379": "etcd", "6443": "Kubernetes API", "9100": "node exporter metrics", "25": "SMTP mail", "587": "SMTP mail"}
 
 
-def build(objects, resolve=None, notes=None):
+last_coverage = None        # the purposes coverage report of the most recent build()
+
+
+def build(objects, resolve=None, notes=None, purposes=None):
     """resolve: optional host -> IP function, so pg-ha.home.arpa:5000 and 192.168.50.60:5000
     become one Endpoint node instead of two that never meet.
     notes: optional {"Kind/namespace/name": "plain words"}: what a person calls the thing and
@@ -481,15 +486,48 @@ def build(objects, resolve=None, notes=None):
         if ns:
             counts.setdefault(ns, {}).setdefault(kind, 0)
             counts[ns][kind] += 1
+    global last_coverage
+    last_coverage = _purposes.assign(g.nodes, purposes)
     for k, n in g.nodes.items():
         ref = "/".join(x for x in k if x)
         if notes and notes.get(ref):
             n["facts"]["note"] = notes[ref]
         if k[0] == "Namespace":
             n["facts"]["holds"] = counts.get(k[2], {})
+        role = role_of(n)
+        if role:
+            n["role"] = role
         n["text"] = display_text(n)
         n["embed_text"] = meaning_text(n)
     return g.nodes
+
+
+def role_of(n):
+    """A phrase for what this resource does for its application, from its kind and direct links.
+    None when the kind has no fixed role or the link that would name it is missing."""
+    kind, f = n["kind"], n["facts"]
+    def first(rel, kinds=None):
+        hits = sorted((l["kind"], l["name"]) for l in n["links"] if l["rel"] == rel and (kinds is None or l["kind"] in kinds))
+        return "%s %s" % hits[0] if hits else None
+    if kind == "Service":
+        t = first("exposes")
+        return "the Service in front of %s" % t if t else None
+    if kind == "CronJob":
+        return "a scheduled job (%s)" % f["schedule"] if f.get("schedule") else None
+    if kind == "ExternalSecret":
+        t = first("creates", ("Secret",))
+        return "supplies the credentials in %s" % t if t else None
+    if kind == "PersistentVolumeClaim":
+        t = first("mounted by")
+        return "storage for %s" % t if t else None
+    if kind in ("Ingress", "IngressRoute"):
+        return "the route for %s" % ", ".join(f["hosts"][:3]) if f.get("hosts") else None
+    if kind == "NetworkPolicy":
+        return "a network rule for pods %s" % f["selects"] if f.get("selects") else None
+    if kind in ("ServiceMonitor", "PodMonitor"):
+        t = first("scrapes")
+        return "tells Prometheus to scrape %s" % t if t else None
+    return None
 
 
 def _ref(l, home_ns):

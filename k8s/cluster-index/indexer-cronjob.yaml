@@ -46,6 +46,7 @@ spec:
               volumeMounts:
                 - { name: code, mountPath: /app/clusterindex, readOnly: true }
                 - { name: notes, mountPath: /etc/cluster-index, readOnly: true }
+                - { name: purposes, mountPath: /etc/cluster-index-purposes, readOnly: true }
           volumes:
             - name: code
               configMap: { name: cluster-index-code }
@@ -53,3 +54,8 @@ spec:
             # repository: it may name network addresses. Absent = no notes.
             - name: notes
               configMap: { name: cluster-index-notes, optional: true }
+            # Optional purpose statements (what each application is for, in plain words). Not in
+            # this repository: they describe the cluster. Absent = no purposes. Applied with
+            # scripts/cluster-index-purposes.py.
+            - name: purposes
+              configMap: { name: cluster-index-purposes, optional: true }

@@ -93,6 +93,15 @@ def _items(rows):
     return (DATA_NOTE + "\n\n".join("[%s]\n%s" % (r["ref"], r["text"]) for r in rows)) if rows else "No results."
 
 
+def _purposes_line(p):
+    if not p:
+        return "purposes: none loaded\n"
+    names = lambda xs: (": " + ", ".join(xs[:60]) + (" and %d more" % (len(xs) - 60) if len(xs) > 60 else "")) if xs else ""
+    return "purposes: written %s, covered: %d of %d applications\n  uncovered (%d)%s\n  stale (%d)%s\n" % (
+        p.get("written"), p.get("covered", 0), p.get("applications", 0), len(p.get("uncovered") or []), names(p.get("uncovered") or []),
+        len(p.get("stale") or []), names(p.get("stale") or []))
+
+
 def call(name, a):
     if name == "search":
         return _items(search.search(a["query"], a.get("kinds"), a.get("namespace"), int(a.get("limit", 8))))
@@ -122,7 +131,7 @@ def call(name, a):
         return ("collection %s: %s, %d points, %d shards x %d copies\nlast run: %s ago, wrote %s, removed %s, took %ss\n%s" % (
             s["collection"], s["status"], s["points"], s["shards"], s["replicas"],
             "%d min" % (age // 60) if age is not None else "never", last.get("written"), last.get("removed"), last.get("seconds"),
-            "\n".join("  %-24s %d" % kv for kv in sorted(s["by_kind"].items(), key=lambda kv: -kv[1]))))
+            _purposes_line(s.get("purposes")) + "\n".join("  %-24s %d" % kv for kv in sorted(s["by_kind"].items(), key=lambda kv: -kv[1]))))
     raise KeyError(name)
 
 

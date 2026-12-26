@@ -16,6 +16,7 @@ configMapGenerator:
   - __init__.py=code/__init__.py
   - graph.py=code/graph.py
   - fingerprint.py=code/fingerprint.py
+  - purposes.py=code/purposes.py
   - memory.py=code/memory.py
   - memory_backup.py=code/memory_backup.py
   - kube.py=code/kube.py

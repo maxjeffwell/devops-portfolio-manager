@@ -5,7 +5,7 @@ Run: python -m clusterindex.indexer   (INDEX_DRY=1 reads and reports, writes not
 """
 import hashlib, json, os, socket, sys, time
 
-from . import graph, kube, store, fingerprint
+from . import graph, kube, store, fingerprint, purposes
 
 # Small batches on purpose: the embedding service shares one integrated GPU with other models.
 BATCH = int(os.environ.get("EMBED_BATCH", "8"))
@@ -76,7 +76,10 @@ def main():
     objs = k.everything(log)
     skipped = sorted(set(getattr(k, "skipped", [])))
     notes = load_notes()
-    nodes = graph.build(objs, resolve=resolve, notes=notes)
+    loaded = purposes.load(os.environ.get("PURPOSES_FILE", "/etc/cluster-index-purposes/purposes.json"), log)
+    nodes = graph.build(objs, resolve=resolve, notes=notes, purposes=loaded)
+    cov = graph.last_coverage
+    log("purposes: written %s, %d of %d applications covered, %d stale" % (cov["written"], cov["covered"], cov["applications"], len(cov["stale"])))
     log("read %d objects, built %d nodes, %d links, %d notes" % (len(objs), len(nodes), sum(len(n["links"]) for n in nodes.values()), len(notes)))
     want, words = {}, {}
     for (kind, ns, name), n in nodes.items():
@@ -101,7 +104,7 @@ def main():
                    "payload": {"kind": "_meta", "namespace": "", "name": "last-run", "text": "", "links": [], "facts": {},
                                "hash": "meta", "finished_at": int(time.time()), "points": len(want),
                                "written": len(changed), "removed": len(gone), "seconds": round(time.time() - t0, 1),
-                               "skipped_kinds": skipped}}])
+                               "skipped_kinds": skipped, "purposes": cov}}])
     log("done in %.0fs" % (time.time() - t0))
 
 

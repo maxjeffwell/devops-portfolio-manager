@@ -127,4 +127,5 @@ def status():
             "shards": info["config"]["params"]["shard_number"],
             "replicas": info["config"]["params"]["replication_factor"],
             "last_run": {k: last.get(k) for k in ("finished_at", "points", "written", "removed", "seconds")},
+            "purposes": last.get("purposes"),
             "by_kind": {h["value"]: h["count"] for h in kinds if h["value"] != "_meta"}}
