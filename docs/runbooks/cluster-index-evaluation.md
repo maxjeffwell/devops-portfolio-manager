@@ -1,0 +1,66 @@
+# Cluster index: measuring and improving search
+
+The cluster index (`k8s/cluster-index`) is measured with a fixed set of questions, scored
+in Phoenix. The questions, the purpose statements and the results describe the cluster
+and are kept in the private repository `k3s-cluster-config`, folder `cluster-index/`.
+Nothing from them belongs in this repository.
+
+## Run an evaluation
+
+```bash
+scripts/cluster-index-eval.py --questions <private>/cluster-index/questions.json --name <label>-<date>
+```
+
+- Each run is an experiment on the Phoenix dataset `cluster-index-questions`; compare runs there.
+- A table is printed and appended to `results.md` beside the questions file.
+- `--dry-run` searches and scores locally, records nothing and calls no judge.
+- Scores: `expected_in_top5` (Phoenix's built-in `contains`), `reciprocal_rank`, and
+  `retrieval_relevance` (Phoenix's template, judged by `groq-llama` through LiteLLM).
+- The judge is lenient: it says "relevant" for results that are on topic. The top-5 check is
+  the strict number. A judge call that fails is counted as missing, not as zero.
+- A question whose expected resource no longer exists is reported as stale: fix the question.
+
+## Add or change a question
+
+Edit `questions.json`: `id`, `question`, `category` (`purpose`, `dependency`, `exposure`,
+`where-is`, `naming`), and `expected_any` and/or `expected_all` as `Kind/namespace/name`.
+New ids are added to the Phoenix dataset on the next run. A changed question keeps its old
+example in Phoenix; give it a new id instead.
+
+## Add or correct a purpose statement
+
+A statement says in plain words what an application is for, the everyday names for it and
+what depends on it. Everything the application manages inherits it. Keys:
+`Application/argocd/<name>`, `Namespace/<name>` (for resources no application manages), or
+one resource (`StatefulSet/monitoring/<name>`) when it needs words of its own.
+
+```bash
+scripts/cluster-index-purposes.py check --file <private>/cluster-index/purposes.json
+scripts/cluster-index-purposes.py stamp --file <private>/cluster-index/purposes.json
+scripts/cluster-index-purposes.py apply --file <private>/cluster-index/purposes.json
+```
+
+- `check` refuses anything shaped like a credential and any value equal to a stored secret.
+- `stamp` records which parts each application has now, so a statement can be reported stale.
+- `apply` writes ConfigMap `cluster-index/cluster-index-purposes`. The next indexer run (every
+  15 minutes) rewrites the affected resources; a full rewrite takes about nine minutes.
+- When a new application is deployed, add its statement, then stamp and apply.
+- Stamp again after deploying the index's own code: the deploy renames its code ConfigMap,
+  which makes the `cluster-index` application show as stale.
+
+## Read coverage
+
+The `index_status` tool (or `search.status()` in the server pod) shows under `purposes`: the
+date written, how many applications are covered, which are uncovered, and which are stale.
+
+## Live judging
+
+Project `claude-code` in Phoenix has the evaluator `cluster_index_relevance`. It judges every
+`mcp__cluster-index__search` and `mcp__cluster-index__recall` span with the same template.
+
+## Cost
+
+The judge uses the LiteLLM key `phoenix-judge` (Doppler `PHOENIX_JUDGE_LITELLM_KEY`), limited
+to `groq-llama` and 0.50 per day. One evaluation run is one judge call per question.
+
+Setup details and traps: `docs/superpowers/plans/artifacts/2026-12-26-phoenix-evaluator-setup.md`.
