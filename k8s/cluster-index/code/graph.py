@@ -487,7 +487,8 @@ def build(objects, resolve=None, notes=None):
             n["facts"]["note"] = notes[ref]
         if k[0] == "Namespace":
             n["facts"]["holds"] = counts.get(k[2], {})
-        n["text"] = describe(n)
+        n["text"] = display_text(n)
+        n["embed_text"] = meaning_text(n)
     return g.nodes
 
 
@@ -496,11 +497,30 @@ def _ref(l, home_ns):
     return "%s %s%s" % (l["kind"], l["name"], ns)
 
 
-def describe(n):
-    """The text that is embedded: what the resource is, its facts, and its connections."""
-    kind, ns, name, f = n["kind"], n["namespace"], n["name"], n["facts"]
-    head = "%s %s" % (kind, name) + (" in namespace %s." % ns if ns else ".")
-    lines = [head]
+# Relations that say what the network policies would allow, not what a resource is. A busy
+# namespace gives every workload dozens of them, all alike; shown as a count.
+REACH_RELS = frozenset({"may reach", "may be reached by", "may reach into", "reachable from",
+                        "egress allowed from", "ingress allowed to"})
+
+
+def _head(n):
+    kind, ns, name = n["kind"], n["namespace"], n["name"]
+    return "%s %s" % (kind, name) + (" in namespace %s." % ns if ns else ".")
+
+
+def _meaning(n):
+    """Plain-words lines: the application's purpose and this resource's role in it."""
+    lines = []
+    if n.get("purpose"):
+        lines.append(n["purpose"])
+    if n.get("role"):
+        lines.append("Role: %s." % n["role"].rstrip("."))
+    return lines
+
+
+def _what(n):
+    """Note and the sentences particular to a kind."""
+    kind, f, lines = n["kind"], n["facts"], []
     if f.get("note"):
         lines.append(f["note"])
     if kind == "Secret":
@@ -516,8 +536,13 @@ def describe(n):
             if f.get(a): lines.append(f[a])
     if kind == "Namespace" and f.get("holds"):
         lines.append("Holds " + ", ".join("%d %s" % (c, k) for k, c in sorted(f["holds"].items())) + ".")
+    return lines
+
+
+def _facts(n):
+    lines = []
     skip = {"note", "alert", "expr", "summary", "description", "holds", "wait", "severity", "claim_templates", "type"}
-    for a, v in f.items():
+    for a, v in n["facts"].items():
         if a in skip or v in (None, "", [], {}):
             continue
         if isinstance(v, dict):
@@ -525,11 +550,37 @@ def describe(n):
         elif isinstance(v, (list, tuple)):
             v = "; ".join(str(x) for x in v[:MAX_LISTED]) + (" and %d more" % (len(v) - MAX_LISTED) if len(v) > MAX_LISTED else "")
         lines.append("%s: %s" % (a.replace("_", " "), v))
-    groups = {}
+    return lines
+
+
+def _links(n, count_reach=False):
+    groups, lines = {}, []
     for l in n["links"]:
-        groups.setdefault(l["rel"], []).append(_ref(l, ns))
+        groups.setdefault(l["rel"], []).append(_ref(l, n["namespace"]))
     for rel in sorted(groups):
         refs = sorted(groups[rel])
+        if count_reach and rel in REACH_RELS:
+            lines.append("%s %d resource%s; see neighbourhood." % (rel.capitalize(), len(refs), "" if len(refs) == 1 else "s"))
+            continue
         more = " and %d more" % (len(refs) - MAX_LISTED) if len(refs) > MAX_LISTED else ""
         lines.append("%s %s%s." % (rel.capitalize(), ", ".join(refs[:MAX_LISTED]), more))
-    return "\n".join(lines)
+    return lines
+
+
+def describe(n):
+    """The full text: what the resource is, its facts, and every connection. Used for exact-word
+    matching (the sparse vector); it is neither shown nor embedded."""
+    return "\n".join([_head(n)] + _what(n) + _facts(n) + _links(n))
+
+
+def meaning_text(n):
+    """The text that is embedded: what the resource is and is for. No connections: the lists of
+    what a workload may reach are nearly the same for every workload in a namespace, and with
+    them in the text every resource looked like its neighbours."""
+    return "\n".join([_head(n)] + _meaning(n) + _what(n) + _facts(n))
+
+
+def display_text(n):
+    """The text a search result shows: meaning first, then facts, then direct connections, with
+    reachability as counts."""
+    return "\n".join([_head(n)] + _meaning(n) + _what(n) + _facts(n) + _links(n, count_reach=True))

@@ -47,6 +47,28 @@ def to_remove(have, want, skipped):
     return [i for i, h in have.items() if i not in want and h.get("kind") not in skipped]
 
 
+def changed_ids(have, want):
+    """Points whose stored hash differs from what the cluster says now. This is the only state a
+    run reads, so a run that stopped half way is finished by the next one."""
+    return [i for i, p in want.items() if (have.get(i) or {}).get("hash") != p["hash"]]
+
+
+def write_points(want, words, changed, now, log):
+    """Embed and store the changed points in small batches. The dense vector comes from the
+    meaning text, the sparse (exact-word) vector from the full description in `words`."""
+    for s in range(0, len(changed), BATCH):
+        ids = changed[s:s + BATCH]
+        t_batch = time.time()
+        vecs = store.embed([want[i]["embed_text"] for i in ids])
+        rest = min(REST_MAX, (time.time() - t_batch) * REST_FACTOR)
+        store.upsert([{"id": i, "vector": {"dense": v, "words": store.sparse(words[i])},
+                       "payload": dict(want[i], indexed_at=now)} for i, v in zip(ids, vecs)])
+        if (s // BATCH) % 10 == 0:
+            log("  wrote %d of %d" % (min(s + BATCH, len(changed)), len(changed)))
+        if s + BATCH < len(changed):
+            time.sleep(rest)
+
+
 def main():
     t0 = time.time()
     log = lambda *a: print(*a, flush=True)
@@ -56,10 +78,12 @@ def main():
     notes = load_notes()
     nodes = graph.build(objs, resolve=resolve, notes=notes)
     log("read %d objects, built %d nodes, %d links, %d notes" % (len(objs), len(nodes), sum(len(n["links"]) for n in nodes.values()), len(notes)))
-    want = {}
+    want, words = {}, {}
     for (kind, ns, name), n in nodes.items():
         links = [dict(l, id=store.point_id(l["kind"], l["namespace"], l["name"])) for l in n["links"]]
-        payload = {"kind": kind, "namespace": ns, "name": name, "text": n["text"], "facts": n["facts"], "links": links,
+        words[store.point_id(kind, ns, name)] = graph.describe(n)
+        payload = {"kind": kind, "namespace": ns, "name": name, "text": n["text"], "embed_text": n["embed_text"],
+                   "facts": n["facts"], "links": links,
                    "config_hash": fingerprint.config_hash(n), "config_hash_version": fingerprint.CONFIG_HASH_VERSION}
         payload["hash"] = hashlib.sha256(json.dumps(payload, sort_keys=True, default=str).encode()).hexdigest()
         want[store.point_id(kind, ns, name)] = payload
@@ -67,21 +91,10 @@ def main():
         log("dry run: %d points would be current" % len(want)); return
     created = store.ensure_collection()
     have = {} if created else store.existing_hashes()
-    changed = [i for i, p in want.items() if (have.get(i) or {}).get("hash") != p["hash"]]
+    changed = changed_ids(have, want)
     gone = to_remove(have, want, skipped)
     log("collection %s: %d present, %d to write, %d to remove" % (store.COLLECTION, len(have), len(changed), len(gone)))
-    now = int(time.time())
-    for s in range(0, len(changed), BATCH):
-        ids = changed[s:s + BATCH]
-        t_batch = time.time()
-        vecs = store.embed([want[i]["text"] for i in ids])
-        rest = min(REST_MAX, (time.time() - t_batch) * REST_FACTOR)
-        store.upsert([{"id": i, "vector": {"dense": v, "words": store.sparse(want[i]["text"])},
-                       "payload": dict(want[i], indexed_at=now)} for i, v in zip(ids, vecs)])
-        if (s // BATCH) % 10 == 0:
-            log("  wrote %d of %d" % (min(s + BATCH, len(changed)), len(changed)))
-        if s + BATCH < len(changed):
-            time.sleep(rest)
+    write_points(want, words, changed, int(time.time()), log)
     store.delete(gone)
     store.upsert([{"id": store.point_id("_meta", "", "last-run"),
                    "vector": {"dense": [0.0] * (store.DIM - 1) + [1.0], "words": {"indices": [], "values": []}},

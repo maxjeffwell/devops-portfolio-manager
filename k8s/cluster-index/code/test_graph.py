@@ -119,7 +119,9 @@ class GraphTest(unittest.TestCase):
     def test_policy_is_restated_on_the_workload_it_covers(self):
         self.assertIn(("may reach", "Endpoint", "10.9.9.9:5000"), rels(self.g, ("Deployment", "shop", "web")))
         self.assertIn(("reachable from", "Deployment", "web"), rels(self.g, ("Endpoint", "", "10.9.9.9:5000")))
-        self.assertIn("10.9.9.9:5000", self.g[("Deployment", "shop", "web")]["text"])
+        d = self.g[("Deployment", "shop", "web")]
+        self.assertIn("10.9.9.9:5000", graph.describe(d))          # still matched by exact words
+        self.assertIn("May reach 1 resource;", d["text"])            # shown as a count since 2026-12-26
 
     def test_endpoint_gets_a_usual_service_and_notes_are_embedded(self):
         g = graph.build(ALL + [{"kind": "NetworkPolicy", "metadata": meta("db", "shop"), "spec": {
@@ -157,6 +159,59 @@ class GraphTest(unittest.TestCase):
 
     def test_pods_and_replicasets_are_not_indexed(self):
         self.assertFalse([k for k in self.g if k[0] in ("Pod", "ReplicaSet")])
+
+
+DESCRIBE_DEPLOY = 'Deployment web in namespace shop.\nimages: example/web:1.2\nreplicas: 2\nConnects to Endpoint pg-ha.home.arpa:5000.\nCovered by policy NetworkPolicy web-egress.\nExposed by Service web.\nManaged by Application shop in argocd.\nMay reach Endpoint 10.9.9.9:5000.\nMounts PersistentVolumeClaim web-data.\nRuns on Node node-a.\nUses config ConfigMap web-config.\nUses secret Secret web-secrets, Secret web-tls.'
+
+
+def many_links(n, rel, count):
+    n = dict(n, links=list(n["links"]) + [{"rel": rel, "kind": "Service", "namespace": "other", "name": "peer-%d" % i} for i in range(count)])
+    return n
+
+
+class TextTest(unittest.TestCase):
+    def setUp(self):
+        self.g = graph.build(ALL)
+        self.d = self.g[("Deployment", "shop", "web")]
+
+    def test_describe_is_unchanged(self):
+        self.assertEqual(graph.describe(self.d), DESCRIBE_DEPLOY)
+
+    def test_meaning_text_has_no_link_lists(self):
+        t = graph.meaning_text(many_links(self.d, "may reach", 30))
+        self.assertIn("Deployment web in namespace shop.", t)
+        self.assertIn("example/web:1.2", t)
+        for phrase in ("May reach", "Reachable from", "Covered by policy", "Mounts", "peer-3"):
+            self.assertNotIn(phrase, t)
+
+    def test_meaning_text_puts_purpose_and_role_first(self):
+        t = graph.meaning_text(dict(self.d, purpose="The web shop people buy from.", role="its web server")).splitlines()
+        self.assertEqual(t[1:3], ["The web shop people buy from.", "Role: its web server."])
+
+    def test_meaning_text_keeps_alert_summary_and_endpoint_sentence(self):
+        alert = [n for k, n in self.g.items() if k[0] == "Alert"][0]
+        t = graph.meaning_text(alert)
+        self.assertIn("Fires when:", t)
+        if alert["facts"].get("summary"):
+            self.assertIn(alert["facts"]["summary"], t)
+        ep = [n for k, n in self.g.items() if k[0] == "Endpoint"][0]
+        self.assertIn("An address outside the cluster's own resources", graph.meaning_text(ep))
+
+    def test_display_text_counts_reachability(self):
+        t = graph.display_text(many_links(self.d, "may reach", 30))
+        line = [l for l in t.splitlines() if l.startswith("May reach")]
+        self.assertEqual(len(line), 1)
+        self.assertIn(" %d resources" % (30 + sum(l["rel"] == "may reach" for l in self.d["links"])), line[0])
+        self.assertNotIn("peer-", t)
+        self.assertIn("PersistentVolumeClaim web-data", t)
+
+    def test_display_text_starts_with_purpose_and_role(self):
+        t = graph.display_text(dict(self.d, purpose="The web shop people buy from.", role="its web server")).splitlines()
+        self.assertEqual(t[1:3], ["The web shop people buy from.", "Role: its web server."])
+
+    def test_build_sets_display_and_meaning_text(self):
+        self.assertEqual(self.d["text"], graph.display_text(self.d))
+        self.assertEqual(self.d["embed_text"], graph.meaning_text(self.d))
 
 
 if __name__ == "__main__":

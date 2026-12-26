@@ -66,6 +66,12 @@ class ConfigHash(unittest.TestCase):
         self.assertEqual(n, before)
 
 
+    def test_text_fields_do_not_change_config_hash(self):
+        plain = node()
+        rich = dict(node(), purpose="The web shop.", role="its web server", text="other words", embed_text="meaning words")
+        self.assertEqual(fingerprint.config_hash(plain), fingerprint.config_hash(rich))
+
+
 
 class IndexerRemoval(unittest.TestCase):
     def test_points_of_unreadable_kinds_are_kept(self):
