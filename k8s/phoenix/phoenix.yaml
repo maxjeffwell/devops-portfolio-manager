@@ -14,6 +14,36 @@
 # gitops/applications/phoenix.yaml and k8s/network-policies/allow-litellm-to-phoenix.yaml,
 # then on the Patroni leader: DROP DATABASE phoenix; DROP ROLE phoenix; and delete the four
 # PHOENIX_* secrets (plus PHOENIX_API_KEY) from Doppler portfolio/prd.
+# Python start-up file for the Phoenix container (mounted at /opt/site, first on PYTHONPATH).
+# Why: Phoenix's image runs Python 3.13, whose default TLS context is "strict" and rejects a CA
+# certificate without a keyUsage extension. The Patroni CA has none, so the database connection
+# failed with "CA cert does not include key usage extension". Reissuing the CA would fix it for
+# every Python 3.13+ client; until then this clears that one flag for Phoenix only.
+# Verification itself is NOT weakened: the chain and the host name are still checked.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: phoenix-python-site
+  namespace: phoenix
+data:
+  sitecustomize.py: |
+    # Loaded by Python at start (PYTHONPATH). Python 3.13 turned on ssl.VERIFY_X509_STRICT in
+    # ssl.create_default_context(); that rejects a CA certificate without a keyUsage extension,
+    # which the Patroni CA ("pg-ha CA") lacks. Clear ONLY that flag. The server certificate is
+    # still verified against the CA and its host name is still checked (sslmode=verify-full).
+    import ssl
+
+    _orig_create_default_context = ssl.create_default_context
+
+
+    def _create_default_context(*args, **kwargs):
+        ctx = _orig_create_default_context(*args, **kwargs)
+        ctx.verify_flags &= ~ssl.VERIFY_X509_STRICT
+        return ctx
+
+
+    ssl.create_default_context = _create_default_context
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -87,6 +117,9 @@ spec:
               value: "false"
             - name: PHOENIX_ALLOW_EXTERNAL_RESOURCES
               value: "false"
+            # The image's own PYTHONPATH with /opt/site in front (see ConfigMap phoenix-python-site).
+            - name: PYTHONPATH
+              value: "/opt/site:/phoenix/.venv/lib/python3.13/site-packages:"
             - name: PHOENIX_PORT
               value: "6006"
             - name: PHOENIX_WORKING_DIR
@@ -96,6 +129,9 @@ spec:
               mountPath: /phoenix-work
             - name: tmp
               mountPath: /tmp
+            - name: python-site
+              mountPath: /opt/site
+              readOnly: true
             - name: pg-ha-ca
               mountPath: /etc/pg-ha
               readOnly: true
@@ -133,6 +169,9 @@ spec:
         - name: tmp
           emptyDir:
             sizeLimit: 256Mi
+        - name: python-site
+          configMap:
+            name: phoenix-python-site
         - name: pg-ha-ca
           secret:
             secretName: pg-ha-ca
