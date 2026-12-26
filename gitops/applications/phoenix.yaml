@@ -1,4 +1,4 @@
-# ArgoCD application for the Arize Phoenix (k8s/phoenix), a trial beside Lunary. 2026-12-26.
+# ArgoCD application for Arize Phoenix (k8s/phoenix), LLM tracing; replacing Lunary (parity phase since 2026-12-26).
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:

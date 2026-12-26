@@ -1,19 +1,14 @@
-# Arize Phoenix (LLM tracing, https://github.com/Arize-ai/phoenix), 2026-12-26.
+# Arize Phoenix (LLM tracing, https://github.com/Arize-ai/phoenix).
 #
-# A TRIAL beside Lunary: LiteLLM sends every request to both (callback "arize_phoenix" in
-# shared-ai-gateway k8s/litellm.yaml). Lunary is unchanged and stays the system of record.
-# Phoenix sees only what passes through LiteLLM; the AI gateway's direct Lunary calls and the
-# Claude Code export hook do not reach it.
+# Phoenix is replacing Lunary as the place LLM activity is recorded. Parity phase since
+# 2026-12-26: LiteLLM (callback "arize_phoenix"), the AI gateway (tracing.js) and the Claude
+# Code export hook on marmoset send to Phoenix AND to Lunary until the user confirms parity;
+# Lunary is removed after that. Design: docs/superpowers/specs/2026-12-26-phoenix-parity-design.md
 #
 # Stateless pod: everything is in Patroni (db/role phoenix, HAProxy primary port 5000,
 # verify-full). It stores full prompts and responses, so it is reachable from home and the
 # tailnet only, with Phoenix's own login on top. No calls home (telemetry and external
 # resources off, and the NetworkPolicy allows no internet egress).
-#
-# To remove the trial: revert the LiteLLM callback commit, delete this directory and
-# gitops/applications/phoenix.yaml and k8s/network-policies/allow-litellm-to-phoenix.yaml,
-# then on the Patroni leader: DROP DATABASE phoenix; DROP ROLE phoenix; and delete the four
-# PHOENIX_* secrets (plus PHOENIX_API_KEY) from Doppler portfolio/prd.
 # Python start-up file for the Phoenix container (mounted at /opt/site, first on PYTHONPATH).
 # Why: Phoenix's image runs Python 3.13, whose default TLS context is "strict" and rejects a CA
 # certificate without a keyUsage extension. The Patroni CA has none, so the database connection
@@ -113,6 +108,10 @@ spec:
               value: "https://phoenix.el-jefe.me"
             - name: PHOENIX_USE_SECURE_COOKIES
               value: "true"
+            # Traces are kept without limit on purpose, as Lunary did (0 = unlimited). The size
+            # alert is in helm-charts/monitoring/templates/phoenix-alerts.yaml.
+            - name: PHOENIX_DEFAULT_RETENTION_POLICY_DAYS
+              value: "0"
             - name: PHOENIX_TELEMETRY_ENABLED
               value: "false"
             - name: PHOENIX_ALLOW_EXTERNAL_RESOURCES

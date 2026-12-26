@@ -36,6 +36,17 @@ spec:
       ports:
         - port: 6006
           protocol: TCP
+    # 2026-12-26: the AI gateway sends its own traces (tracing.js)
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: default
+          podSelector:
+            matchLabels:
+              app: shared-ai-gateway
+      ports:
+        - port: 6006
+          protocol: TCP
   egress:
     - to:
         - namespaceSelector:

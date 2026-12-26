@@ -1,0 +1,28 @@
+# The AI gateway may send its own traces to Phoenix (tracing.js, 2026-12-26; see k8s/phoenix).
+# DNS is already covered by the gateway's other egress policies.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  labels:
+    app: shared-ai-gateway
+    component: ai-gateway
+    tier: ai
+  name: allow-ai-gateway-to-phoenix
+  namespace: default
+spec:
+  egress:
+  - ports:
+    - port: 6006
+      protocol: TCP
+    to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: phoenix
+      podSelector:
+        matchLabels:
+          app: phoenix
+  podSelector:
+    matchLabels:
+      app: shared-ai-gateway
+  policyTypes:
+  - Egress
