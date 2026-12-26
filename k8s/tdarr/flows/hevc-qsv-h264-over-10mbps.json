@@ -1,7 +1,7 @@
 {
   "_id": "8Z0BEiIAx",
   "name": "HEVC QSV: H.264 above 10 Mbps, and any file above 20 GB",
-  "description": "Two rules. (1) Any file larger than 20 GB with an overall bitrate above 20 Mbps is re-encoded to HEVC (QSV) at a 13 Mbps video bitrate, all audio and subtitles copied, container MKV: about 16-18 GB for a two-hour film; 4K, 10-bit and HDR10 are kept, Dolby Vision is not. The 20 Mbps test stops a finished file from being picked up again. (2) Otherwise H.264 above 10 Mbps is re-encoded at quality 18 as before. Both paths: quick health check, duration within 0.5 %, output 10-85 % of the original, then the original is REPLACED. The size rule requires a worker of hardware type QSV (\"Tags: Worker Type\" = GPU:qsv, a built-in tag that needs no Pro licence). Node option \"GPU select\" is qsv on neonmarmoset-xe and asustor-qsv and vaapi on debian-marmoset-xe, so debian-marmoset never runs it: a 4K encode there starves the OVMS embeddings server of GPU memory. Files with Dolby Vision profile 5 (no HDR10-compatible base layer) are never sent down the size rule: without the DV metadata their colours would be wrong. Added 2026-12-26 at the user's request (\"do this for every file over 20gb\").",
+  "description": "Two rules. (1) Any file larger than 20 GB with an overall bitrate above 20 Mbps is re-encoded to HEVC (QSV) at a 13 Mbps video bitrate, all audio and subtitles copied, container kept as it is (only .m2ts/.ts transport streams are moved into MKV; MP4 files stay MP4 because MKV cannot hold their mov_text subtitles): about 16-18 GB for a two-hour film; 4K, 10-bit and HDR10 are kept, Dolby Vision is not. The 20 Mbps test stops a finished file from being picked up again. (2) Otherwise H.264 above 10 Mbps is re-encoded at quality 18 as before. Both paths: quick health check, duration within 0.5 %, output 10-85 % of the original, then the original is REPLACED. The size rule requires a worker of hardware type QSV (\"Tags: Worker Type\" = GPU:qsv, a built-in tag that needs no Pro licence). Node option \"GPU select\" is qsv on neonmarmoset-xe and asustor-qsv and vaapi on debian-marmoset-xe, so debian-marmoset never runs it: a 4K encode there starves the OVMS embeddings server of GPU memory. Files with Dolby Vision profile 5 (no HDR10-compatible base layer) are never sent down the size rule: without the DV metadata their colours would be wrong. Added 2026-12-26 at the user's request (\"do this for every file over 20gb\").",
   "tags": "",
   "flowPlugins": [
     {
@@ -276,7 +276,7 @@
       }
     },
     {
-      "name": "Container MKV",
+      "name": "Container MKV (transport streams only)",
       "sourceRepo": "Community",
       "pluginName": "ffmpegCommandSetContainer",
       "version": "1.0.0",
@@ -333,6 +333,21 @@
       "fpEnabled": true,
       "inputsDB": {
         "code": "module.exports = async (args) => {\n  // Output 1: safe to re-encode. Output 2: leave the file alone.\n  // Dolby Vision profile 5 (and any DV stream whose base layer is not HDR10/SDR/HLG compatible)\n  // stores the picture in a colour space that only makes sense together with the DV metadata.\n  // This flow does not carry that metadata over, so re-encoding such a file gives wrong colours.\n  const streams = (args.inputFileObj.ffProbeData && args.inputFileObj.ffProbeData.streams) || [];\n  let blocked = false;\n  let seen = 'none';\n  for (const s of streams) {\n    for (const d of (s.side_data_list || [])) {\n      if (d.side_data_type === 'DOVI configuration record') {\n        const profile = Number(d.dv_profile);\n        const compat = Number(d.dv_bl_signal_compatibility_id);\n        seen = 'profile ' + profile + ', base-layer compatibility ' + compat;\n        if (profile === 5 || (compat === 0 && profile !== 7)) blocked = true;\n      }\n    }\n  }\n  args.jobLog('Dolby Vision: ' + seen + (blocked ? ' -> NOT re-encoding (no compatible base layer)' : ' -> ok to re-encode (DV metadata will be dropped, HDR10 kept)'));\n  return { outputFileObj: args.inputFileObj, outputNumber: blocked ? 2 : 1, variables: args.variables };\n};\n"
+      }
+    },
+    {
+      "name": "Transport stream (.m2ts/.ts)?",
+      "sourceRepo": "Community",
+      "pluginName": "checkFileExtension",
+      "version": "1.0.0",
+      "id": "74TR5esyv",
+      "position": {
+        "x": 0,
+        "y": 780
+      },
+      "fpEnabled": true,
+      "inputsDB": {
+        "extensions": "m2ts,ts"
       }
     }
   ],
@@ -457,13 +472,6 @@
       "id": "XjJDvdpq0"
     },
     {
-      "source": "LL9TaEIyw",
-      "sourceHandle": "1",
-      "target": "e3tBTJHtc",
-      "targetHandle": null,
-      "id": "fvgbGmicg"
-    },
-    {
       "source": "e3tBTJHtc",
       "sourceHandle": "1",
       "target": "ze75e4ceQ",
@@ -511,6 +519,27 @@
       "target": "uAeV40dki",
       "targetHandle": null,
       "id": "5hfrNb9RV"
+    },
+    {
+      "source": "LL9TaEIyw",
+      "sourceHandle": "1",
+      "target": "74TR5esyv",
+      "targetHandle": null,
+      "id": "KOzfQ0UJl"
+    },
+    {
+      "source": "74TR5esyv",
+      "sourceHandle": "1",
+      "target": "e3tBTJHtc",
+      "targetHandle": null,
+      "id": "Hh8mP64eK"
+    },
+    {
+      "source": "74TR5esyv",
+      "sourceHandle": "2",
+      "target": "ze75e4ceQ",
+      "targetHandle": null,
+      "id": "OqETvtYG0"
     }
   ]
 }
