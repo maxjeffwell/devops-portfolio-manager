@@ -110,3 +110,8 @@ def test_ref_parts_are_scanned_for_every_shape():
     assert cp.check({"written": "2026-12-26", "entries": {bad: {"text": "Fine.", "written_for": ""}}})
     named = cp.check({"written": "2026-12-26", "entries": {"Secret/shop/correct-horse": {"text": "Fine.", "written_for": ""}}}, secret_values={"DB_PASSWORD": "correct-horse"})
     assert named == ["entry 1: its key contains the value of stored secret DB_PASSWORD"]
+
+
+def test_secret_spanning_ref_parts_is_found():
+    got = cp.check({"written": "2026-12-26", "entries": {"Secret/correct/horse-battery": {"text": "Fine.", "written_for": ""}}}, secret_values={"DB_PASSWORD": "correct/horse-battery"})
+    assert got == ["entry 1: its key contains the value of stored secret DB_PASSWORD"]

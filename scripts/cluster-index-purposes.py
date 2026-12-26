@@ -88,7 +88,10 @@ def check(doc, secret_values=()):
         if not (isinstance(ref, str) and REF.match(ref)):
             problems.append("entry %d: its key is not a resource ref (Kind/namespace/name)" % n); continue
         # Scanned part by part: the slashes of a ref would otherwise join it into one long run.
-        problems += ["entry %d: its key %s" % (n, f) for f in dict.fromkeys(f for part in ref.split("/") for f in _findings(part, secrets))]
+        # Shapes part by part (the slashes of a ref would otherwise join it into one long run);
+        # stored values against the whole ref, so a value that spans a slash is still found.
+        problems += ["entry %d: its key %s" % (n, f) for f in dict.fromkeys(
+            [f for part in ref.split("/") for f in _findings(part, ())] + _findings(ref, secrets)[len(_findings(ref, ())):])]
         if not (isinstance(e, dict) and isinstance(e.get("text"), str) and e["text"].strip() and isinstance(e.get("written_for", ""), str)):
             problems.append("%s: needs a non-empty text and a written_for string" % ref); continue
         problems += ["%s: unknown key %r" % (ref, str(k)[:40]) for k in e if k not in ("text", "written_for")]
