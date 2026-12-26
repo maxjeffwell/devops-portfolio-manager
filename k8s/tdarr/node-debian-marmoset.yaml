@@ -34,6 +34,8 @@ spec:
             - {name: nodeName, value: debian-marmoset-xe}
             - {name: serverIP, value: tdarr.tdarr.svc.cluster.local}
             - {name: serverPort, value: "8266"}
+            - name: apiKey
+              valueFrom: {secretKeyRef: {name: tdarr-auth, key: TDARR_API_KEY}}
             - {name: inContainer, value: "true"}
             - {name: ffmpegVersion, value: "7"}
             - {name: nodeType, value: mapped}
@@ -55,10 +57,10 @@ spec:
             - {name: logs, mountPath: /app/logs}
             - {name: media-movies, mountPath: /media/Movies}
             - {name: media-tvshows, mountPath: "/media/TV Shows"}
-            - {name: cache, mountPath: /temp, mountPropagation: HostToContainer}
+            - {name: cache, mountPath: /temp}
       volumes:
         - {name: configs, emptyDir: {}}
         - {name: logs, emptyDir: {}}
         - {name: media-movies, persistentVolumeClaim: {claimName: media-movies}}
         - {name: media-tvshows, persistentVolumeClaim: {claimName: media-tvshows}}
-        - {name: cache, hostPath: {path: /var/lib/tdarr-cache, type: Directory}}
+        - {name: cache, persistentVolumeClaim: {claimName: cache}}

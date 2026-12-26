@@ -65,3 +65,34 @@ spec:
   accessModes: [ReadWriteOnce]
   storageClassName: mayastor-2-thin
   resources: {requests: {storage: 5Gi}}
+---
+# Shared transcode cache (2026-12-26). Tdarr's free tier needs every node to see the SAME cache
+# path as the server. It used to be an LV on neonmarmoset exported to debian-marmoset; it now
+# lives on the ASUSTOR's NVMe volume (/volume2/tdarr-cache, export added to S97lvm-nfs for
+# .110/.152/.153, all_squash to uid/gid 999) so the Tdarr node that runs ON the NAS uses it
+# as a local folder. The two laptops mount it over NFS, like the media.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: tdarr-cache
+spec:
+  capacity: {storage: 600Gi}
+  accessModes: [ReadWriteMany]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  mountOptions: [vers=4.1, hard, nconnect=4]
+  nfs:
+    server: 192.168.50.149
+    path: /volume2/tdarr-cache
+  claimRef: {namespace: tdarr, name: cache}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: cache
+  namespace: tdarr
+spec:
+  accessModes: [ReadWriteMany]
+  storageClassName: ""
+  volumeName: tdarr-cache
+  resources: {requests: {storage: 600Gi}}

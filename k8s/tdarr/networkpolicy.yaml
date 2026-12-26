@@ -14,3 +14,10 @@ spec:
   ingress:
     - from:
         - podSelector: {}
+    # 2026-12-26: the Tdarr node running on the ASUSTOR (its two LAN addresses), node port only.
+    # Tdarr's own authentication is on as well (see server.yaml).
+    - from:
+        - ipBlock: {cidr: 192.168.50.149/32}
+        - ipBlock: {cidr: 192.168.50.142/32}
+      ports:
+        - {port: 8266, protocol: TCP}

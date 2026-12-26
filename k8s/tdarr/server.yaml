@@ -1,9 +1,13 @@
 # Tdarr server + internal node (worker) on neonmarmoset's Iris Xe.
 # Free tier = MAPPED nodes: server and every node must see the same media and
-# transcode-cache paths. Cache = neonmarmoset-local LV /var/lib/tdarr-cache
-# (150G, openebs-vg/tdarr-cache), NFS-exported to debian-marmoset for its node.
-# Pinned to neonmarmoset because the cache is a hostPath there (a fact pin).
-# Nodes start PAUSED; flows/schedule are enabled only after the dry run.
+# transcode-cache paths. Since 2026-12-26 the cache is an NFS share on the ASUSTOR
+# (storage.yaml, claim "cache"); the old neonmarmoset LV /var/lib/tdarr-cache is unused.
+# Nodes: this internal one, debian-marmoset (node-debian-marmoset.yaml) and a Docker
+# container on the ASUSTOR itself (asustor-node/docker-compose.yml), which reaches the
+# server through the NodePort Service below.
+# Authentication is ON since 2026-12-26 (the server port is reachable from outside the
+# cluster now): Doppler TDARR_API_KEY is seeded as the API key every node presents and
+# is also the first password of the web user "admin"; TDARR_AUTH_SECRET_KEY signs logins.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -42,7 +46,13 @@ spec:
             - {name: inContainer, value: "true"}
             - {name: ffmpegVersion, value: "7"}
             - {name: nodeName, value: neonmarmoset-xe}
-            - {name: auth, value: "false"}
+            - {name: auth, value: "true"}
+            - name: seededApiKey
+              valueFrom: {secretKeyRef: {name: tdarr-auth, key: TDARR_API_KEY}}
+            - name: apiKey
+              valueFrom: {secretKeyRef: {name: tdarr-auth, key: TDARR_API_KEY}}
+            - name: authSecretKey
+              valueFrom: {secretKeyRef: {name: tdarr-auth, key: TDARR_AUTH_SECRET_KEY}}
             - {name: openBrowser, value: "false"}
             - {name: maxLogSizeMB, value: "10"}
             # Tdarr 2.94 ignores a nodeID env (fresh ID each start) but the server re-attaches
@@ -72,7 +82,7 @@ spec:
         - {name: data, persistentVolumeClaim: {claimName: tdarr-server-data}}
         - {name: media-movies, persistentVolumeClaim: {claimName: media-movies}}
         - {name: media-tvshows, persistentVolumeClaim: {claimName: media-tvshows}}
-        - {name: cache, hostPath: {path: /var/lib/tdarr-cache, type: Directory}}
+        - {name: cache, persistentVolumeClaim: {claimName: cache}}
 ---
 apiVersion: v1
 kind: Service
@@ -84,3 +94,17 @@ spec:
   ports:
     - {name: webui, port: 8265, targetPort: webui}
     - {name: server, port: 8266, targetPort: server}
+---
+# The ASUSTOR's Tdarr node is outside the cluster: it connects to 192.168.50.110:30266.
+# Local traffic policy keeps the caller's address so the NetworkPolicy can limit it to the NAS.
+apiVersion: v1
+kind: Service
+metadata:
+  name: tdarr-node-port
+  namespace: tdarr
+spec:
+  type: NodePort
+  externalTrafficPolicy: Local
+  selector: {app: tdarr}
+  ports:
+    - {name: server, port: 8266, targetPort: server, nodePort: 30266}

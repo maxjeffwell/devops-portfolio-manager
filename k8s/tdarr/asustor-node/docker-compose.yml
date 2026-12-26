@@ -1,0 +1,46 @@
+# Tdarr node on the ASUSTOR NAS (AS5402T, Celeron N5105, Intel UHD via /dev/dri). 2026-12-26.
+# NOT a Kubernetes manifest (the kustomization does not include this folder). Deployed copy:
+#   /volume1/.@root/tdarr-node/docker-compose.yml   (+ .env holding apiKey=..., mode 0600)
+# Start/update:  cd /volume1/.@root/tdarr-node && docker compose up -d
+#
+# It is a MAPPED node: same paths as the server (/media/Movies, /media/TV Shows, /temp), but
+# here they are the NAS's own disks, so nothing crosses the network for its jobs.
+# Measured on this GPU: hevc_qsv 4K 10-bit at 13 Mbps = 59 fps, HDR10 kept.
+services:
+  tdarr-node:
+    image: ghcr.io/haveagitgat/tdarr_node:3.14.00   # keep equal to the server's version
+    container_name: tdarr-node
+    restart: unless-stopped
+    network_mode: bridge
+    env_file: .env                # apiKey=<Doppler TDARR_API_KEY>
+    environment:
+      TZ: America/New_York
+      PUID: "999"
+      PGID: "999"
+      UMASK_SET: "002"
+      nodeName: asustor-qsv
+      serverIP: 192.168.50.110    # neonmarmoset, NodePort Service tdarr-node-port
+      serverPort: "30266"
+      inContainer: "true"
+      ffmpegVersion: "7"
+      nodeType: mapped
+      startPaused: "false"
+      transcodegpuWorkers: "1"
+      transcodecpuWorkers: "0"
+      healthcheckgpuWorkers: "0"
+      healthcheckcpuWorkers: "0"
+      maxLogSizeMB: "10"
+    devices:
+      - /dev/dri:/dev/dri
+    group_add:
+      - "0"                       # /dev/dri/renderD128 is root:root 0660 on ADM
+    volumes:
+      - /volume1/Movies:/media/Movies
+      - "/volume1/TV Shows:/media/TV Shows"
+      - /volume2/tdarr-cache:/temp
+      - /volume1/.@root/tdarr-node/configs:/app/configs
+      - /volume1/.@root/tdarr-node/logs:/app/logs
+    mem_limit: 4g                 # a 1 GB ffmpeg probe once OOM-killed the server pod; keep a cap
+    cpus: 3
+    labels:
+      com.centurylinklabs.watchtower.enable: "false"   # version must follow the server, by hand
