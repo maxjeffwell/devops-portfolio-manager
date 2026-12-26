@@ -158,6 +158,7 @@ nodeAgent:
   # agent's view follow the host (the host mounts are `shared`).
   # Helm replaces lists: when bumping the chart, diff this against its
   # values.yaml `nodeAgent.volumeMounts` for added or changed entries.
+  # 2026-12-25, chart 1.42.0 -> 1.43.0: the chart's list is unchanged, so is this one.
   volumeMounts:
     - mountPath: /host
       name: host
