@@ -1,0 +1,70 @@
+# Arize Phoenix (LLM tracing, namespace phoenix): nothing on the way into it may stop
+# silently. Added 2026-12-26 with the move from Lunary.
+# Senders: the Claude Code export hook on marmoset, the AI gateway (tracing.js) and LiteLLM
+# (callback "arize_phoenix"). NOT covered: a failure of LiteLLM's callback alone (LiteLLM
+# exposes no metric for it and this chart has no log-based rules); the gateway and
+# ingest alerts below fire for the failures the two have in common.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: phoenix-alerts
+  namespace: {{ .Release.Namespace }}
+  labels:
+    release: prometheus
+spec:
+  groups:
+    - name: phoenix
+      rules:
+        - alert: PhoenixDown
+          expr: |
+            kube_deployment_status_replicas_available{namespace="phoenix", deployment="phoenix"} < 1
+              or absent(kube_deployment_status_replicas_available{namespace="phoenix", deployment="phoenix"})
+              or up{namespace="phoenix", job="phoenix/phoenix"} == 0
+          for: 10m
+          labels: {severity: warning}
+          annotations:
+            summary: Phoenix (LLM tracing) is not running
+            description: Traces from the AI gateway and LiteLLM are dropped while it is down; the Claude Code export waits and catches up. Check `kubectl -n phoenix get pods` and the pod log (it needs the Patroni primary on 192.168.50.60:5000).
+        - alert: PhoenixSpanIngestFailing
+          # Spans Phoenix accepted but could not store, or refused because its queue was full.
+          expr: |
+            (increase(phoenix_bulk_loader_span_exceptions_total[15m])
+              + increase(phoenix_span_ingestion_unresolved_spans_total[15m])
+              + increase(phoenix_span_queue_rejections_total[15m])) > 0
+          for: 5m
+          labels: {severity: warning}
+          annotations:
+            summary: Phoenix is failing to store spans
+            description: Phoenix answered senders but did not write some spans to its database (or refused them, queue full). Check the pod log and the phoenix database on pg-ha. The Claude Code hook re-sends by itself; gateway and LiteLLM spans from this period are lost.
+        - alert: PhoenixInsertsBlocked
+          expr: database_insertions_blocked{namespace="phoenix"} > 0
+          for: 5m
+          labels: {severity: warning}
+          annotations:
+            summary: Phoenix has blocked inserts (its database usage limit)
+            description: Phoenix stops storing traces when it considers its database full. Check `database_disk_usage_ratio` and the size of the phoenix database on pg-ha.
+        - alert: PhoenixGatewayExportFailing
+          expr: increase(ai_gateway_phoenix_export_failures_total[15m]) > 0
+          for: 15m
+          labels: {severity: warning}
+          annotations:
+            summary: The AI gateway cannot send its traces to Phoenix
+            description: Export calls from shared-ai-gateway to phoenix.phoenix.svc:6006 keep failing (requests themselves are unaffected). Check Phoenix, the key PHOENIX_API_KEY in ai-gateway-credentials, and the policies allow-ai-gateway-to-phoenix / phoenix.
+        - alert: PhoenixChatExportStuck
+          # Written by ~/.claude/hooks/phoenix-export.py on marmoset (node_exporter textfile).
+          expr: |
+            claude_phoenix_export_pending_bytes > 0
+              and (time() - claude_phoenix_export_oldest_pending_timestamp_seconds) > 86400
+          for: 15m
+          labels: {severity: warning}
+          annotations:
+            summary: Claude Code chats have not reached Phoenix for more than a day
+            description: The export hook on marmoset has been failing for over 24 hours; nothing is lost, it resumes from its saved position. See ~/.local/state/claude-phoenix/export.log on marmoset (usual causes - Phoenix unreachable from the tailnet, key revoked, Doppler unreachable so redaction cannot run).
+        - alert: PhoenixDatabaseLarge
+          # Retention is unlimited on purpose (PHOENIX_DEFAULT_RETENTION_POLICY_DAYS=0).
+          expr: max(pg_database_size_bytes{datname="phoenix"}) > 5 * 1024 * 1024 * 1024
+          for: 1h
+          labels: {severity: warning}
+          annotations:
+            summary: The phoenix database is larger than 5 GiB
+            description: Traces are kept without limit. Decide on a retention period (Phoenix Settings > Data Retention, or PHOENIX_DEFAULT_RETENTION_POLICY_DAYS in k8s/phoenix/phoenix.yaml) or raise this threshold.
