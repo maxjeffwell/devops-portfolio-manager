@@ -1,0 +1,17 @@
+# Prometheus scrapes Phoenix's own metrics (PHOENIX_ENABLE_PROMETHEUS, port 9090). 2026-12-26.
+# Alerts built on them: helm-charts/monitoring/templates/phoenix-alerts.yaml.
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: phoenix
+  namespace: phoenix
+  labels:
+    release: prometheus
+spec:
+  selector:
+    matchLabels:
+      app: phoenix
+  podMetricsEndpoints:
+    - port: metrics
+      path: /metrics
+      interval: 60s

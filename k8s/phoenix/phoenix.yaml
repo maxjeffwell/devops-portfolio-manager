@@ -76,6 +76,8 @@ spec:
           ports:
             - name: http
               containerPort: 6006
+            - name: metrics
+              containerPort: 9090
           env:
             - name: PHOENIX_SQL_DATABASE_URL
               valueFrom:
@@ -112,6 +114,10 @@ spec:
             # alert is in helm-charts/monitoring/templates/phoenix-alerts.yaml.
             - name: PHOENIX_DEFAULT_RETENTION_POLICY_DAYS
               value: "0"
+            # Phoenix's own Prometheus metrics on :9090 (span inserts that failed, last successful
+            # insert). Scraped by the PodMonitor in podmonitor.yaml; alerts in the monitoring chart.
+            - name: PHOENIX_ENABLE_PROMETHEUS
+              value: "true"
             - name: PHOENIX_TELEMETRY_ENABLED
               value: "false"
             - name: PHOENIX_ALLOW_EXTERNAL_RESOURCES

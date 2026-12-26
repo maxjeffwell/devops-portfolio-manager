@@ -137,6 +137,9 @@ spec:
     staticConfig:
       static:
         - https://vaultwarden.el-jefe.me
+        # 2026-12-26: Phoenix (LLM tracing) has no public DNS record, so only this home
+        # prober can reach it. /healthz answers 200 without a login.
+        - https://phoenix.el-jefe.me/healthz
       labels:
         probe_type: http
         tier: ops

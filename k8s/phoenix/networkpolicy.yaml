@@ -47,6 +47,17 @@ spec:
       ports:
         - port: 6006
           protocol: TCP
+    # 2026-12-26: Prometheus scrapes Phoenix's own metrics
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: prometheus
+      ports:
+        - port: 9090
+          protocol: TCP
   egress:
     - to:
         - namespaceSelector:
