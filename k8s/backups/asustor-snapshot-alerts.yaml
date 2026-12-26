@@ -1,0 +1,52 @@
+# Daily btrfs snapshot of the ASUSTOR's NVMe volume (added 2026-12-26).
+#
+# /usr/local/bin/btrfs-snapshots.sh runs from root cron on the ASUSTOR at 12:00 (moved from 04:00 on
+# 2026-12-26 so that it no longer catches Tdarr's half-written encodes in /volume2/tdarr-cache; Tdarr
+# encodes 23:00-09:00). It keeps 7 daily and 4 weekly snapshots. Nothing noticed if it stopped.
+# The newest snapshot's age is measured on the ASUSTOR (asustor-observability-stack,
+# scripts/nas-snapshot-age, root cron every 15 minutes, job asustor-textfile):
+#   nas_snapshot_last_timestamp_seconds{volume}   nas_snapshot_count{volume,kind}
+#   nas_snapshot_check_timestamp_seconds
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: asustor-snapshot
+  namespace: monitoring
+  labels:
+    app: asustor-snapshot
+    release: prometheus
+    role: alert-rules
+spec:
+  groups:
+    - name: asustor-snapshot
+      rules:
+        - alert: AsustorVolumeSnapshotStale
+          # Runs daily at 12:00 and takes seconds; 26 h allows one late run.
+          expr: 'time() - nas_snapshot_last_timestamp_seconds{volume="volume2"} > 26 * 3600'
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "the ASUSTOR's NVMe volume has had no new daily snapshot for {{ $value | humanizeDuration }}"
+            description: >-
+              /usr/local/bin/btrfs-snapshots.sh (root cron on the ASUSTOR, daily 12:00) did not create a
+              snapshot in /volume2/.@snapshots. Usual causes: the cron entry was lost (an ADM update can
+              rewrite root's crontab), the volume is full, or the script failed; see
+              /var/log/btrfs-snapshots.log on the ASUSTOR.
+        - alert: AsustorVolumeSnapshotsNotPruned
+          # The job keeps 7 daily snapshots; more means the pruning step is failing and space is being held.
+          expr: 'nas_snapshot_count{volume="volume2",kind="daily"} > 9'
+          for: 2h
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $value }} daily snapshots of the ASUSTOR's NVMe volume exist (7 are kept)"
+            description: "Old snapshots are not being deleted by /usr/local/bin/btrfs-snapshots.sh; see /var/log/btrfs-snapshots.log on the ASUSTOR."
+        - alert: AsustorSnapshotCheckStale
+          expr: 'time() - nas_snapshot_check_timestamp_seconds > 3600 or absent(nas_snapshot_last_timestamp_seconds{volume="volume2"})'
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            summary: "the snapshot age check on the ASUSTOR is not reporting"
+            description: "Root cron on the ASUSTOR runs /usr/local/bin/nas-snapshot-age every 15 minutes; snapshots are expected in /volume2/.@snapshots."
