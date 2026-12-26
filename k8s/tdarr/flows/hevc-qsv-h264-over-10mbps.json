@@ -1,7 +1,7 @@
 {
   "_id": "8Z0BEiIAx",
-  "name": "HEVC QSV: H.264 above 10 Mbps",
-  "description": "2026-10-07. Only H.264 with overall bitrate > 10 Mbps (older Rokus lack HEVC; typical ~8 Mbps web releases stay H.264 for direct play). hevc_qsv global_quality 18 (user-approved after q25/q22/q20/q18 tests on Homeland S07E02) preset slow, all audio/subtitle streams copied. Output must match duration within 0.5% (else fail, original kept) and be 10-85% of the original size: >85% = not worth it, flow ends, original kept; <10% = suspicious, fail. Then replace original.",
+  "name": "HEVC QSV: H.264 above 10 Mbps, and any file above 20 GB",
+  "description": "Two rules. (1) Any file larger than 20 GB with an overall bitrate above 20 Mbps is re-encoded to HEVC (QSV) at a 13 Mbps video bitrate, all audio and subtitles copied, container MKV: about 16-18 GB for a two-hour film; 4K, 10-bit and HDR10 are kept, Dolby Vision is not. The 20 Mbps test stops a finished file from being picked up again. (2) Otherwise H.264 above 10 Mbps is re-encoded at quality 18 as before. Both paths: quick health check, duration within 0.5 %, output 10-85 % of the original, then the original is REPLACED. Added 2026-12-26 at the user's request (\"do this for every file over 20gb\").",
   "tags": "",
   "flowPlugins": [
     {
@@ -27,7 +27,7 @@
       "version": "1.0.0",
       "id": "uAeV40dki",
       "position": {
-        "x": 400,
+        "x": 450,
         "y": 120
       },
       "fpEnabled": true,
@@ -42,7 +42,7 @@
       "version": "1.0.0",
       "id": "HoVhQoYdF",
       "position": {
-        "x": 400,
+        "x": 450,
         "y": 240
       },
       "fpEnabled": true,
@@ -59,7 +59,7 @@
       "version": "1.0.0",
       "id": "X0u7p8Pv5",
       "position": {
-        "x": 400,
+        "x": 450,
         "y": 360
       },
       "fpEnabled": true
@@ -71,7 +71,7 @@
       "version": "1.0.0",
       "id": "2pS6sjb6K",
       "position": {
-        "x": 400,
+        "x": 450,
         "y": 480
       },
       "fpEnabled": true,
@@ -94,7 +94,7 @@
       "version": "1.0.0",
       "id": "NAikqY5TM",
       "position": {
-        "x": 400,
+        "x": 450,
         "y": 600
       },
       "fpEnabled": true
@@ -106,7 +106,7 @@
       "version": "1.0.0",
       "id": "pwgBMqPrA",
       "position": {
-        "x": 400,
+        "x": 450,
         "y": 720
       },
       "fpEnabled": true,
@@ -122,7 +122,7 @@
       "version": "1.0.0",
       "id": "BT4sLDt0Q",
       "position": {
-        "x": 400,
+        "x": 450,
         "y": 840
       },
       "fpEnabled": true,
@@ -138,7 +138,7 @@
       "version": "2.0.0",
       "id": "hFvtRYm7F",
       "position": {
-        "x": 400,
+        "x": 450,
         "y": 960
       },
       "fpEnabled": true,
@@ -154,7 +154,7 @@
       "version": "1.0.0",
       "id": "WRwXaUW0T",
       "position": {
-        "x": 400,
+        "x": 450,
         "y": 1080
       },
       "fpEnabled": true
@@ -166,20 +166,146 @@
       "version": "1.0.0",
       "id": "78PFSW9ED",
       "position": {
-        "x": 750,
+        "x": 800,
         "y": 960
       },
       "fpEnabled": true
+    },
+    {
+      "name": "Larger than 20 GB?",
+      "sourceRepo": "Community",
+      "pluginName": "checkFileSize",
+      "version": "1.0.0",
+      "id": "VaSYp8Fo2",
+      "position": {
+        "x": 0,
+        "y": 120
+      },
+      "fpEnabled": true,
+      "inputsDB": {
+        "unit": "GB",
+        "greaterThan": "20",
+        "lessThan": "100000"
+      }
+    },
+    {
+      "name": "Overall bitrate > 20 Mbps?",
+      "sourceRepo": "Community",
+      "pluginName": "checkOverallBitrate",
+      "version": "1.0.0",
+      "id": "D7xBWvu1o",
+      "position": {
+        "x": 0,
+        "y": 240
+      },
+      "fpEnabled": true,
+      "inputsDB": {
+        "unit": "mbps",
+        "greaterThan": "20",
+        "lessThan": "100000"
+      }
+    },
+    {
+      "name": "Begin Command (size cap)",
+      "sourceRepo": "Community",
+      "pluginName": "ffmpegCommandStart",
+      "version": "1.0.0",
+      "id": "nVcHoWhVN",
+      "position": {
+        "x": 0,
+        "y": 360
+      },
+      "fpEnabled": true,
+      "inputsDB": {}
+    },
+    {
+      "name": "HEVC via QSV, bitrate mode (Iris Xe)",
+      "sourceRepo": "Community",
+      "pluginName": "ffmpegCommandSetVideoEncoder",
+      "version": "1.0.0",
+      "id": "vctPOu1iO",
+      "position": {
+        "x": 0,
+        "y": 480
+      },
+      "fpEnabled": true,
+      "inputsDB": {
+        "outputCodec": "hevc",
+        "ffmpegPresetEnabled": "true",
+        "ffmpegPreset": "slow",
+        "ffmpegQualityEnabled": "false",
+        "ffmpegQuality": "18",
+        "hardwareEncoding": "true",
+        "hardwareType": "qsv",
+        "hardwareDecoding": "true",
+        "forceEncoding": "true"
+      }
+    },
+    {
+      "name": "Video 13 Mbps",
+      "sourceRepo": "Community",
+      "pluginName": "ffmpegCommandSetVideoBitrate",
+      "version": "1.0.0",
+      "id": "JnhHAYeme",
+      "position": {
+        "x": 0,
+        "y": 600
+      },
+      "fpEnabled": true,
+      "inputsDB": {
+        "useInputBitrate": "false",
+        "targetBitratePercent": "50",
+        "fallbackBitrate": "13000",
+        "bitrate": "13000"
+      }
+    },
+    {
+      "name": "Rate cap + look-ahead",
+      "sourceRepo": "Community",
+      "pluginName": "ffmpegCommandCustomArguments",
+      "version": "1.0.0",
+      "id": "LL9TaEIyw",
+      "position": {
+        "x": 0,
+        "y": 720
+      },
+      "fpEnabled": true,
+      "inputsDB": {
+        "inputArguments": "",
+        "outputArguments": "-maxrate 17M -bufsize 26M -look_ahead 1 -extbrc 1"
+      }
+    },
+    {
+      "name": "Container MKV",
+      "sourceRepo": "Community",
+      "pluginName": "ffmpegCommandSetContainer",
+      "version": "1.0.0",
+      "id": "e3tBTJHtc",
+      "position": {
+        "x": 0,
+        "y": 840
+      },
+      "fpEnabled": true,
+      "inputsDB": {
+        "container": "mkv",
+        "forceConform": "false"
+      }
+    },
+    {
+      "name": "Execute (size cap)",
+      "sourceRepo": "Community",
+      "pluginName": "ffmpegCommandExecute",
+      "version": "1.0.0",
+      "id": "ze75e4ceQ",
+      "position": {
+        "x": 0,
+        "y": 960
+      },
+      "fpEnabled": true,
+      "inputsDB": {}
     }
   ],
   "flowEdges": [
-    {
-      "source": "BSM0OVy3i",
-      "sourceHandle": "1",
-      "target": "uAeV40dki",
-      "targetHandle": null,
-      "id": "XfnqNqA7q"
-    },
     {
       "source": "uAeV40dki",
       "sourceHandle": "1",
@@ -256,6 +382,83 @@
       "target": "78PFSW9ED",
       "targetHandle": null,
       "id": "WmfZ6hgvZ"
+    },
+    {
+      "source": "BSM0OVy3i",
+      "sourceHandle": "1",
+      "target": "VaSYp8Fo2",
+      "targetHandle": null,
+      "id": "Bo94fNnrP"
+    },
+    {
+      "source": "VaSYp8Fo2",
+      "sourceHandle": "2",
+      "target": "uAeV40dki",
+      "targetHandle": null,
+      "id": "s3I0cWJVc"
+    },
+    {
+      "source": "VaSYp8Fo2",
+      "sourceHandle": "1",
+      "target": "D7xBWvu1o",
+      "targetHandle": null,
+      "id": "RMH0RGYYX"
+    },
+    {
+      "source": "D7xBWvu1o",
+      "sourceHandle": "2",
+      "target": "uAeV40dki",
+      "targetHandle": null,
+      "id": "brXOPXkWI"
+    },
+    {
+      "source": "D7xBWvu1o",
+      "sourceHandle": "1",
+      "target": "nVcHoWhVN",
+      "targetHandle": null,
+      "id": "kkIaSsTpN"
+    },
+    {
+      "source": "nVcHoWhVN",
+      "sourceHandle": "1",
+      "target": "vctPOu1iO",
+      "targetHandle": null,
+      "id": "UWACa1jgT"
+    },
+    {
+      "source": "vctPOu1iO",
+      "sourceHandle": "1",
+      "target": "JnhHAYeme",
+      "targetHandle": null,
+      "id": "tAmjDiXvm"
+    },
+    {
+      "source": "JnhHAYeme",
+      "sourceHandle": "1",
+      "target": "LL9TaEIyw",
+      "targetHandle": null,
+      "id": "XjJDvdpq0"
+    },
+    {
+      "source": "LL9TaEIyw",
+      "sourceHandle": "1",
+      "target": "e3tBTJHtc",
+      "targetHandle": null,
+      "id": "fvgbGmicg"
+    },
+    {
+      "source": "e3tBTJHtc",
+      "sourceHandle": "1",
+      "target": "ze75e4ceQ",
+      "targetHandle": null,
+      "id": "kKs7JXkjQ"
+    },
+    {
+      "source": "ze75e4ceQ",
+      "sourceHandle": "1",
+      "target": "pwgBMqPrA",
+      "targetHandle": null,
+      "id": "dtOdTFnDm"
     }
   ]
 }
