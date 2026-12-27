@@ -91,14 +91,17 @@ spec:
             # prometheusrule.yaml. All pods share this list, so every target must
             # answer from all six nodes: checked 2026-12-26 with nc from a pod on
             # each. Left out on purpose: ASUSTOR Garage RPC (.149/.142:3901),
-            # which the VPS cannot reach.
+            # which the VPS cannot reach. Also left out since 2026-12-26: Synology
+            # iSCSI (.109:3260) and Garage RPC (.109:3901). A dial that closes
+            # without speaking is logged there as an error (Garage "Handshake
+            # error: unexpected end of file", kernel "iscsi_login_rx_data"), 12
+            # lines a minute each, which set off the log-error alert. Garage peer
+            # reachability is in its own cluster_connected_nodes metric.
             #   192.168.50.149:2049  ASUSTOR NFS (the address the NFS PVs use)
             #   192.168.50.142:2049  ASUSTOR NFS, other interface
             #   192.168.50.109:2049  Synology NFS
-            #   192.168.50.109:3260  Synology iSCSI
-            #   192.168.50.109:3901  Synology Garage RPC
             - name: TCP_TARGETS
-              value: "192.168.50.149:2049 192.168.50.142:2049 192.168.50.109:2049 192.168.50.109:3260 192.168.50.109:3901"
+              value: "192.168.50.149:2049 192.168.50.142:2049 192.168.50.109:2049"
             # Default 500 ms; the VPS dials these across the internet (see the
             # PING_TIMEOUT note above).
             - name: TCP_TARGETS_TIMEOUT

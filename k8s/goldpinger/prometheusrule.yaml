@@ -110,7 +110,8 @@ spec:
               and starved its local CoreDNS replica.
 
     # 2026-12-26: NAS service ports (TCP_TARGETS in daemonset.yaml), dialled from
-    # every node each 30 s, so about 10 dials per 5 minutes.
+    # every node each 30 s, so about 10 dials per 5 minutes. NFS (2049) only:
+    # see the daemonset.yaml note on why iSCSI and Garage are not dialled.
     # Labels (goldpinger 3.11.5 source): goldpinger_instance = the node that
     # dialled, host = "<ip>:<port>". The counter only exists once a dial has
     # failed, so "no data" is the healthy state here; increase() cannot see the
@@ -134,7 +135,7 @@ spec:
               are failing or taking longer than 2 s. If only this node reports it, look at
               the node's own path to the NAS (its NIC, switch port, MoCA hop). If
               GoldpingerNasPortDown fires too, the NAS side is at fault.
-              Ports: 2049 NFS, 3260 iSCSI, 3901 Garage. 192.168.50.142 and .149 are the
+              Port 2049 is NFS. 192.168.50.142 and .149 are the
               ASUSTOR, .109 is the Synology. The goldpinger UI shows the whole matrix.
 
         - alert: GoldpingerNasPortDown
@@ -151,5 +152,5 @@ spec:
             summary: "NAS port {{ $labels.host }} is unreachable from {{ $value }} nodes"
             description: |
               {{ $value }} nodes cannot open {{ $labels.host }}. The service on the NAS is
-              down (NFS, iSCSI or Garage, by port), the NAS is off the network, or the
+              down (NFS), the NAS is off the network, or the
               switch in front of it is. Workloads with volumes there will hang or fail.
