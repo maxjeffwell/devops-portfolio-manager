@@ -117,3 +117,36 @@ def test_suspended_member_does_not_fail_grouped_check():
     )
     check = Check("grp", "cronjobs", ("default/a", "default/b"), 24, 0)
     assert _judge(check, client, NOW).ok
+
+
+def test_a_member_can_carry_its_own_window_inside_a_daily_group():
+    # A weekly job in a daily group: stale by the group's 24 h, fine by its own 192 h.
+    client = FakeClient(
+        cronjobs={
+            ("default", "daily"): NOW - timedelta(hours=2),
+            ("default", "weekly"): NOW - timedelta(hours=150),
+        }
+    )
+    check = Check("grp", "cronjobs", ("default/daily", ("default/weekly", 192)), 24, 0)
+    assert _judge(check, client, NOW).ok is True
+
+
+def test_a_member_with_its_own_window_still_fails_when_it_exceeds_it():
+    client = FakeClient(
+        cronjobs={
+            ("default", "daily"): NOW - timedelta(hours=2),
+            ("default", "weekly"): NOW - timedelta(hours=200),
+        }
+    )
+    check = Check("grp", "cronjobs", ("default/daily", ("default/weekly", 192)), 24, 0)
+    verdict = _judge(check, client, NOW)
+    assert verdict.ok is False and "weekly" in verdict.reason and "192h" in verdict.reason
+
+
+def test_every_registered_cronjob_target_is_well_formed():
+    for check in CHECKS:
+        if check.kind != "cronjobs":
+            continue
+        for target in check.targets:
+            name, window = target if isinstance(target, tuple) else (target, check.window_hours)
+            assert name.count("/") == 1 and window > 0

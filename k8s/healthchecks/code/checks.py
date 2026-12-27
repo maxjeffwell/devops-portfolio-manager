@@ -20,6 +20,9 @@ VELERO_MAX_ERRORS = 10
 class Check:
     slug: str
     kind: str  # "velero" | "cronjobs"
+    # Each target is "namespace/name" (velero: a schedule name). A cronjobs
+    # target may also be ("namespace/name", window_hours) to override the
+    # check's window for that one member.
     targets: tuple
     window_hours: int
     max_errors: int
@@ -55,6 +58,9 @@ CHECKS = [
             "default/mongodb-backup-educationelly",
             "default/mongodb-backup-educationelly-graphql",
             "monitoring/influxdb-backup",
+            # 2026-12-27: weekly (Sun 05:30 America/New_York) in a daily group,
+            # so it carries its own window.
+            ("default/neon-pgdump", WEEKLY_WINDOW_HOURS),
         ),
         DAILY_WINDOW_HOURS,
         DEFAULT_MAX_ERRORS,
@@ -74,6 +80,9 @@ CHECKS = [
             "default/mongodb-restore-test",
             "default/dns-zone-restore-test",
             "default/doppler-secrets-restore-test",
+            # 2026-12-27: both weekly, like the rest of this group.
+            "default/pg-ha-dump-restore-test",
+            "velero/velero-backup-verify",
         ),
         WEEKLY_WINDOW_HOURS,
         DEFAULT_MAX_ERRORS,

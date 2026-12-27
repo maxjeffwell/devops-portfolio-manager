@@ -31,6 +31,13 @@ def _judge(check, client, now):
     else:
         members = []
         for target in check.targets:
+            # A member is "namespace/name", or ("namespace/name", window_hours)
+            # when its schedule differs from the group's (a weekly job in a
+            # daily group).
+            if isinstance(target, tuple):
+                target, window_hours = target
+            else:
+                window_hours = check.window_hours
             namespace, name = target.split("/", 1)
             members.append(
                 (
@@ -38,7 +45,7 @@ def _judge(check, client, now):
                     evaluate_cronjob(
                         client.cronjob_last_success(namespace, name),
                         now=now,
-                        window_hours=check.window_hours,
+                        window_hours=window_hours,
                         suspended=client.cronjob_suspended(namespace, name),
                     ),
                 )
