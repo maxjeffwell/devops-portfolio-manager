@@ -1338,9 +1338,16 @@ minio:
 # (Correction, same day: this was first written up as the cause of that day's slow
 # etcd probes. It was not: pausing the compactor for 13 minutes changed nothing,
 # and the jitter turned out to sit on the network hop at the router end.)
+# 2026-12-26: the pg-ha VIP's HAProxy listener garage-s3 (k3s-cluster-config
+# nodes/common/patroni/haproxy.cfg.tmpl), which spreads requests over the ASUSTOR and the
+# three servers' Garage nodes and health-checks them. Was elitedesk's node alone
+# (192.168.50.115:3900): with elitedesk down, Mimir, Tempo and Pyroscope lost their storage.
+# Same region (us-east-1) on every backend, so the clients need no change. Roll back by
+# setting ip 192.168.50.115 and port 3900.
 garageHome:
   enabled: true
-  ip: 192.168.50.115
+  ip: 192.168.50.60
+  port: 3930
 
 garage:
   enabled: true

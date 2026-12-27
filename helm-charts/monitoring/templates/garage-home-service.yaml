@@ -1,5 +1,6 @@
 {{- if .Values.garageHome.enabled }}
-# Stable in-cluster name for a HOME Garage node's S3 API. The in-cluster
+# Stable in-cluster name for the HOME Garage S3 API (clients keep using port 3900;
+# garageHome.ip/.port in values.yaml say where that goes). The in-cluster
 # `garage` Service fronts the two VPS gateway pods, so a client at home
 # (Mimir/Tempo/Pyroscope on elitedesk) would cross the WAN twice per object.
 apiVersion: v1
@@ -14,7 +15,7 @@ spec:
   ports:
     - name: s3
       port: 3900
-      targetPort: 3900
+      targetPort: {{ .Values.garageHome.port | default 3900 }}
 ---
 apiVersion: v1
 kind: Endpoints
@@ -26,5 +27,5 @@ subsets:
       - ip: {{ .Values.garageHome.ip }}
     ports:
       - name: s3
-        port: 3900
+        port: {{ .Values.garageHome.port | default 3900 }}
 {{- end }}
