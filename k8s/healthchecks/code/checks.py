@@ -44,15 +44,17 @@ CHECKS = [
     Check(
         "db-backups",
         "cronjobs",
+        # 2026-12-27: dropped four members whose CronJobs were retired (10/01:
+        # mongodb-backup-microservices, mongodb-backup-vertex-platform,
+        # vertex-platform/influxdb-backup; 12/01: postgresql-backup). One missing
+        # member fails the whole group with a 404, so this check had pinged /fail
+        # every hour since 10/01 and said nothing about the members that remain.
+        # When a CronJob listed here is removed, remove it here in the same commit.
         (
-            "default/postgresql-backup",
             "default/mongodb-backup",
             "default/mongodb-backup-educationelly",
             "default/mongodb-backup-educationelly-graphql",
-            "default/mongodb-backup-microservices",
-            "default/mongodb-backup-vertex-platform",
             "monitoring/influxdb-backup",
-            "vertex-platform/influxdb-backup",
         ),
         DAILY_WINDOW_HOURS,
         DEFAULT_MAX_ERRORS,
@@ -67,9 +69,9 @@ CHECKS = [
     Check(
         "restore-tests",
         "cronjobs",
+        # 2026-12-27: dropped postgresql-restore-test (CronJob removed 12/01).
         (
             "default/mongodb-restore-test",
-            "default/postgresql-restore-test",
             "default/dns-zone-restore-test",
             "default/doppler-secrets-restore-test",
         ),
