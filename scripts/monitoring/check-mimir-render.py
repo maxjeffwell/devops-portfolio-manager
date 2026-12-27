@@ -49,5 +49,14 @@ ep = next(d for d in docs if d.get("kind") == "Endpoints" and d["metadata"]["nam
 addr = ep["subsets"][0]["addresses"][0]["ip"]
 check(ipaddress.ip_address(addr) not in ipaddress.ip_network("100.64.0.0/10"),
       "garage-home points at overlay address %s; bucket traffic would share the tunnel with etcd" % addr)
-check(addr == "192.168.50.115", "garage-home points at %s, want elitedesk's LAN address 192.168.50.115" % addr)
+# 2026-12-27: the address is the pg-ha VIP's HAProxy listener garage-s3 (:3930),
+# which spreads requests over the ASUSTOR and the three servers' Garage nodes.
+# Was elitedesk's node alone (192.168.50.115:3900) until helm rev 425.
+port = ep["subsets"][0]["ports"][0]["port"]
+check((addr, port) == ("192.168.50.60", 3930),
+      "garage-home points at %s:%s, want the HAProxy garage-s3 listener 192.168.50.60:3930" % (addr, port))
+svc = next(d for d in docs if d.get("kind") == "Service" and d["metadata"]["name"] == "garage-home")
+sp = svc["spec"]["ports"][0]
+check((sp["port"], sp["targetPort"]) == (3900, 3930),
+      "Service garage-home is %s -> %s, want 3900 (what the clients use) -> 3930" % (sp["port"], sp["targetPort"]))
 print("OK")
