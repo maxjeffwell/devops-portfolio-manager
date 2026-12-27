@@ -4,8 +4,11 @@
 # decompressed from RAM, not read from a disk, so the rate says nothing about
 # thrashing. Measured 2026-12-26: bursts of 540-1065 faults/s whenever the
 # memory-search service is used (2.3 GB of it sits in zram), with memory pressure
-# under 1 % and 8 GB available. If another node moves its swap to zram, it needs
-# the same exclusion.
+# under 1 % and 8 GB available.
+# debian-marmoset and neonmarmoset also swap to zram only (3.8 GB each) and are NOT
+# excluded: their 7-day peaks were 228/s and 942/s and the alert never fired there.
+# Exclude one only if it starts firing with memory pressure low. The three servers
+# have no swap, so every major fault there is a read from disk.
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:
