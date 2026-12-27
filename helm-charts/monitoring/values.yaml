@@ -268,9 +268,12 @@ kube-prometheus-stack:
   # (the portfolio servers use min=max=2 as their server-only replica knob, see
   # portfolio-common). Disabled here; templates/hpa-alerts.yaml carries the same rule
   # minus the min==max HPAs.
+  # 2026-12-26: NodeMemoryMajorPagesFaults likewise: templates/node-memory-alerts.yaml
+  # carries the same rule minus marmoset, whose swap is zram.
   defaultRules:
     disabled:
       KubeHpaMaxedOut: true
+      NodeMemoryMajorPagesFaults: true
   # Prometheus Configuration
   prometheus:
     prometheusSpec:
