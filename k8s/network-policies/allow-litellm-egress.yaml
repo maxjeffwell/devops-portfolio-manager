@@ -1,7 +1,7 @@
 # NetworkPolicy default/allow-litellm-egress. 2026-12-30.
 # LiteLLM's general egress: DNS, and HTTPS to the hosted model providers (Groq etc.).
-# These two rules used to live in allow-litellm-to-lunary, which was the only policy that
-# gave LiteLLM name resolution and outbound HTTPS. They moved here before Lunary was removed.
+# This is the only policy that gives LiteLLM name resolution and outbound HTTPS: the other
+# allow-litellm-* policies each open one in-cluster destination.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:

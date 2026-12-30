@@ -41,7 +41,6 @@ spec:
         - https://showcase.el-jefe.me
         - https://vertex-platform.el-jefe.me
         - https://gateway.el-jefe.me/health           # graphql gateway; / is 404
-        # lunary + lunary-api moved to http-ops-auth 2026-12-18: home and tailnet only, 403 from outside
       labels:
         probe_type: http
         tier: public
@@ -132,8 +131,6 @@ spec:
         - https://netbox.el-jefe.me                   # 302 -> /login
         - https://jellyfin-k8s.el-jefe.me             # 302 -> /web
         - https://s3.el-jefe.me                       # 403 (anonymous S3)
-        - https://lunary.el-jefe.me                   # 403 (home and tailnet only since 2026-12-18)
-        - https://lunary-api.el-jefe.me/v1/health     # 403 (same)
       labels:
         probe_type: http
         tier: ops
