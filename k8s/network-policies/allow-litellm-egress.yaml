@@ -1,0 +1,32 @@
+# NetworkPolicy default/allow-litellm-egress. 2026-12-30.
+# LiteLLM's general egress: DNS, and HTTPS to the hosted model providers (Groq etc.).
+# These two rules used to live in allow-litellm-to-lunary, which was the only policy that
+# gave LiteLLM name resolution and outbound HTTPS. They moved here before Lunary was removed.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  labels:
+    app: litellm
+    component: ai-proxy
+    tier: ai
+  name: allow-litellm-egress
+  namespace: default
+spec:
+  egress:
+  - ports:
+    - port: 53
+      protocol: UDP
+    to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: kube-system
+  - ports:
+    - port: 443
+      protocol: TCP
+    to:
+    - namespaceSelector: {}
+  podSelector:
+    matchLabels:
+      app: litellm
+  policyTypes:
+  - Egress
