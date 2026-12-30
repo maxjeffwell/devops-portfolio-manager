@@ -202,6 +202,22 @@ spec:
       port: 6006
       targetPort: http
 ---
+# 2026-12-30: Phoenix is reachable over the tailnet only. No public address is allowed
+# (the shared home-and-tailnet-only rule also admits the home WAN address).
+# Traefik never sees a 100.64.x.x source: tailnet connections enter through the VPS
+# svclb pod and arrive from the pod network, as does the in-cluster home prober
+# (blackbox-exporter-home, /healthz). So "tailnet only" is expressed as "pod network
+# only". A request arriving on the public address keeps its real source and gets 403.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: tailnet-only
+  namespace: phoenix
+spec:
+  ipAllowList:
+    sourceRange:
+      - 10.42.0.0/16
+---
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -210,7 +226,7 @@ metadata:
   annotations:
     cert-manager.io/cluster-issuer: letsencrypt-prod-dns
     traefik.ingress.kubernetes.io/router.entrypoints: websecure
-    traefik.ingress.kubernetes.io/router.middlewares: kube-system-home-and-tailnet-only@kubernetescrd,kube-system-crowdsec-bouncer@kubernetescrd
+    traefik.ingress.kubernetes.io/router.middlewares: phoenix-tailnet-only@kubernetescrd,kube-system-crowdsec-bouncer@kubernetescrd
     traefik.ingress.kubernetes.io/router.tls: "true"
 spec:
   ingressClassName: traefik
