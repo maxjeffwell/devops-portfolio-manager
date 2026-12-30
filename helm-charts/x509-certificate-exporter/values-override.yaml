@@ -26,6 +26,14 @@ hostPathsExporter:
   resources:
     requests: {cpu: 5m, memory: 24Mi}
     limits: {memory: 64Mi}
+  # 2026-12-30: probe timeout 1 s (Kubernetes default) -> 5 s. On the VPS the
+  # host pauses the VM often enough that /healthz missed 1 s about 25 times in
+  # 13 h (the same request takes ~0.34 s there against ~0.01 s on LAN nodes).
+  # No restarts so far; this only stops the noise and the restart risk.
+  readinessProbe:
+    timeoutSeconds: 5
+  livenessProbe:
+    timeoutSeconds: 5
   daemonSets:
     # m920s, m720q, elitedesk: k3s server + agent PKI.
     servers:
