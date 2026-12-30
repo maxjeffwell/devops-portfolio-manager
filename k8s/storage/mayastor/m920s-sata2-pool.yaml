@@ -4,6 +4,8 @@
 # added here. Labels match m920s-sata-pool: tier=sata (mayastor-sata[-thin], the
 # cluster default) and media=sata (mayastor-2-sata[-thin] -- which can no longer
 # place 2 replicas, as both media=sata pools are on m920s).
+# 2026-12-30: pool rebuilt at half size (931.5 GiB LV); the other half of the
+# disk is LV garage-data3 = Garage data dir on m920s. Disk path changed with it.
 apiVersion: openebs.io/v1beta3
 kind: DiskPool
 metadata:
@@ -11,7 +13,7 @@ metadata:
   namespace: openebs
 spec:
   disks:
-  - /dev/disk/by-id/dm-uuid-LVM-oUb155qzvfHzVP2Q1KkCBM54TKeyzOhBqsrgVyEHY0Wc012Rd1XXM0x1SgiH0Crx
+  - /dev/disk/by-id/dm-uuid-LVM-oUb155qzvfHzVP2Q1KkCBM54TKeyzOhBRcqC1b2kU6Q5hs0pQZBp3Do7oj0UXhXG
   node: m920s
   topology:
     labelled:
