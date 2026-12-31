@@ -11,7 +11,14 @@
 # networkpolicy.yaml already allows (10.42.0.0/16). Same home egress IP as
 # elitedesk (97.103.12.66, checked) so Spectrum TVE is unaffected.
 # History: hostPort + hostname pin m920s 9/25 -> elitedesk 9/30 (moving it
-# meant re-pointing every client); elitedesk UHD 630 VAAPI until 2026-10-07.
+# meant re-pointing every client); elitedesk UHD 630 VAAPI until 2026-10-07;
+# debian-marmoset Iris Xe 2026-10-07 -> 2026-12-31.
+#
+# 2026-12-31: BACK ON elitedesk (UHD 630 through the same Intel GPU DRA claim).
+# A standby capped at ~3 streams does not need the Iris Xe, debian-marmoset is
+# the tightest node on memory requests and is kept for the models, and the
+# client address already lives on elitedesk, so traffic no longer takes a hop.
+# The paragraph above describes the 10/07 arrangement; the Service is unchanged.
 #
 # Pod network, no hostNetwork: networkpolicy.yaml is enforced. Trade-off: no
 # bonjour/mDNS discovery (upstream docker docs use --net=host purely for that).
@@ -48,17 +55,11 @@ spec:
         # daily backup as every later item hit the exhausted context.
         backup.velero.io/backup-volumes-excludes: primary,recordings
     spec:
-      # debian-marmoset: Iris Xe via DRA (shared with immich-ml/ovms-llm/
-      # tdarr-node through adminAccess claims), Mayastor csi node, ASUSTOR NFS
-      # exports cover 192.168.50.0/24. The client address stays on elitedesk
-      # (service.yaml), so this pin is placement only, not an address.
+      # elitedesk (2026-12-31): UHD 630 via DRA (adminAccess claim), Mayastor csi
+      # node, ASUSTOR NFS exports cover 192.168.50.0/24. The client address is on
+      # elitedesk too (service.yaml), but the pin is placement only, not an address.
       nodeSelector:
-        kubernetes.io/hostname: debian-marmoset
-      tolerations:
-        - key: gpu-priority
-          operator: Equal
-          value: "true"
-          effect: PreferNoSchedule
+        kubernetes.io/hostname: elitedesk
       resourceClaims:
         - name: igpu
           resourceClaimTemplateName: igpu

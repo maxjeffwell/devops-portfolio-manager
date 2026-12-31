@@ -1,6 +1,7 @@
-# 2026-10-07: Channels DVR transcodes on debian-marmoset's Iris Xe through Intel
-# GPU DRA (app intel-gpu-dra). adminAccess lets it share the iGPU with
-# immich-ml/ovms-llm/tdarr-node (Intel's driver has no consumable capacity).
+# Channels DVR transcodes on its node's Intel iGPU through Intel GPU DRA (app
+# intel-gpu-dra): elitedesk's UHD 630 since 2026-12-31, debian-marmoset's Iris Xe
+# from 2026-10-07 until then. adminAccess lets it share the iGPU with whatever
+# else claims it on that node (Intel's driver has no consumable capacity).
 apiVersion: resource.k8s.io/v1
 kind: ResourceClaimTemplate
 metadata:
