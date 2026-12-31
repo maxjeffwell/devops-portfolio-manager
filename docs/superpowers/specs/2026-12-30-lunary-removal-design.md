@@ -95,6 +95,13 @@ finalizer, prune), `helm-charts/lunary/`, `.github/workflows/build-and-deploy-lu
 Live: namespace `lunary` with two Deployments, two Services, two Ingresses
 (`lunary.el-jefe.me`, `lunary-api.el-jefe.me`), no volumes.
 
+> **Correction, 2026-12-31 (final review):** the claim in this section is wrong. The
+> namespace-wide policies `default/allow-dns` and `default/allow-https-external` have an empty
+> podSelector and already give every pod in `default` name resolution and outbound HTTPS.
+> Deleting the two Lunary-named policies would not have cut either. The replacement policies
+> are harmless and mostly redundant. The check that missed this listed only policies whose
+> selector named the app.
+
 **Two network policies carry more than their name says** (verified live 2026-12-30):
 
 - `default/allow-litellm-to-lunary` is the ONLY policy that gives LiteLLM DNS (UDP 53 to

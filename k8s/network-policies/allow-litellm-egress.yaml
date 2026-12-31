@@ -1,7 +1,11 @@
 # NetworkPolicy default/allow-litellm-egress. 2026-12-30.
-# LiteLLM's general egress: DNS, and HTTPS to the hosted model providers (Groq etc.).
-# This is the only policy that gives LiteLLM name resolution and outbound HTTPS: the other
-# allow-litellm-* policies each open one in-cluster destination.
+# LiteLLM egress to DNS and to TCP 443 inside the cluster (namespaceSelector {} matches pods,
+# not the internet).
+# NOT what gives LiteLLM name resolution or access to the hosted providers (Groq etc.): the
+# namespace-wide policies allow-dns and allow-https-external (podSelector {}) do that for
+# every pod in default. So the DNS rule here is redundant, and only the in-cluster 443 rule
+# adds anything. These two rules were carried over from allow-litellm-to-lunary on the
+# mistaken belief that it was LiteLLM's only source of both.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
