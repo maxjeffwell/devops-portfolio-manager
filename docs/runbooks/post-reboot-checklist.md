@@ -18,6 +18,17 @@ Not yet tested end to end; written from that failure.
    Mayastor PVC is left on it. The drain cordons the node. (m720q: a drain preempts elitedesk pods.)
 2. On the node, confirm nothing Mayastor is still attached: `grep -c openebs /sys/class/nvme-subsystem/*/subsysnqn`
    should count 0 subsystems in use, and `grep /dev/nvme.*csi-mayastor /proc/mounts` should be empty.
+   **If a volume stays attached** (new pod stuck with "Volume is already exclusively attached to one
+   node", kubelet `UnmountDevice … Timed out waiting for '/proc/fs/jbd2/nvmeXnY-8'`): something still
+   maps a file on it. Nothing shows in `/proc/*/mountinfo`. In this order:
+   1. `sudo fuser -vm /dev/nvmeXnY` on the old node (the multipath HEAD device, not `nvmeXcZnY`).
+   2. If it names `alloy`: `kubectl -n monitoring delete pod <prometheus-alloy pod on that node>`. The
+      volume detaches within seconds. Cause: Alloy's eBPF profiler maps the binaries of the pods it
+      profiles; a pod whose executables live ON its volume must carry the annotation
+      `ebpf-profiler.el-jefe.me/enabled: "false"` (pmm and channels-dvr do, since 2026-12-31).
+   3. Only if nothing holds it: `sudo nvme disconnect -n nqn.2019-05.io.openebs:<volume uuid>`. This
+      logs "Buffer I/O error … lost sync page write" on the old node and raises K8sNodeKernelProblem;
+      the filesystem replays its journal on the next mount.
 3. Volumes served FROM this node to pods on other nodes stall until it is back (2026-12-01:
    channels-dvr on debian-marmoset, garage-2 on m720q; both single-replica on m920s). They
    reconnect by themselves if the node returns within ~33 min.
