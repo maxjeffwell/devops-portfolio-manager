@@ -547,6 +547,21 @@ data:
     discovery.relabel "local_pods_profiles" {
       targets = discovery.kubernetes.local_pods.targets
 
+      // 2026-12-31: opt-out for pods whose EXECUTABLES live on a PersistentVolume.
+      // pyroscope.ebpf keeps a read-only mmap of every profiled program's binary,
+      // also after the process has exited. When that binary is on a Mayastor
+      // volume the mapping pins the filesystem once the pod is gone: the jbd2
+      // thread stays, csi-node NodeUnstage times out and the volume cannot attach
+      // on another node (pmm and channels-dvr, 2026-10-24, 12-30 and 12-31).
+      // Nothing shows in mountinfo; `fuser -vm /dev/nvmeXnY` names alloy.
+      // A pod opts out with the annotation  ebpf-profiler.el-jefe.me/enabled: "false".
+      // Alloy maps only the pods in this target list (no host process is mapped).
+      rule {
+        source_labels = ["__meta_kubernetes_pod_annotation_ebpf_profiler_el_jefe_me_enabled"]
+        regex         = "false"
+        action        = "drop"
+      }
+
       rule {
         source_labels = ["__meta_kubernetes_pod_node_name"]
         target_label  = "node"

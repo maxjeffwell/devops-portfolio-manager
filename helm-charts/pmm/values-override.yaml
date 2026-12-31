@@ -50,6 +50,10 @@ pmmResources:
 # The other schedules (snapshotVolumes: false) no longer carry this volume.
 podAnnotations:
   backup.velero.io/backup-volumes-excludes: pmm-storage
+  # 2026-12-31: PMM runs Grafana plugin binaries from /srv (its volume). Alloy's eBPF
+  # profiler maps them and pins the volume after the pod is gone (detach stall on a
+  # move). Opt out; see helm-charts/monitoring/templates/alloy-config.yaml.
+  ebpf-profiler.el-jefe.me/enabled: "false"
 
 priorityClassName: monitoring
 

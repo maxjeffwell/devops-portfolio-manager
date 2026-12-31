@@ -54,6 +54,11 @@ spec:
         # at ~20KB/s past the timeout on 8/8, cascading ~80 errors into the
         # daily backup as every later item hit the exhausted context.
         backup.velero.io/backup-volumes-excludes: primary,recordings
+        # 2026-12-31: Channels updates itself ONTO this pod's data volume and runs
+        # from there. Alloy's eBPF profiler maps that binary and pins the volume
+        # after the pod is gone (detach stall on every move). Opt out; see
+        # helm-charts/monitoring/templates/alloy-config.yaml.
+        ebpf-profiler.el-jefe.me/enabled: "false"
     spec:
       # elitedesk (2026-12-31): UHD 630 via DRA (adminAccess claim), Mayastor csi
       # node, ASUSTOR NFS exports cover 192.168.50.0/24. The client address is on
