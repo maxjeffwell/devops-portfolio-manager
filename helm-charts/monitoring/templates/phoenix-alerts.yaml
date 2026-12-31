@@ -1,5 +1,5 @@
 # Arize Phoenix (LLM tracing, namespace phoenix): nothing on the way into it may stop
-# silently. Added 2026-12-26 with the move from Lunary.
+# silently. Added 2026-12-26.
 # Senders: the Claude Code export hook on marmoset, the AI gateway (tracing.js) and LiteLLM
 # (callback "arize_phoenix"). LiteLLM exposes no metric for its callback, so
 # PhoenixLiteLLMCallbackSilent infers it from connection counts (Caretta). NOT covered:
@@ -85,7 +85,7 @@ spec:
           labels: {severity: warning}
           annotations:
             summary: The Claude Code export hook's metrics are missing on marmoset
-            description: /var/lib/node_exporter/textfile_collector/claude_phoenix_export.prom is absent or unreadable, so a stuck export would not be noticed. Recreate it owned by the user (see docs/runbooks/phoenix-parity-check.md) and check ~/.local/state/claude-phoenix/export.log.
+            description: /var/lib/node_exporter/textfile_collector/claude_phoenix_export.prom is absent or unreadable, so a stuck export would not be noticed. Recreate it owned by the user (see docs/runbooks/phoenix-senders.md) and check ~/.local/state/claude-phoenix/export.log.
         - alert: PhoenixDatabaseLarge
           # Retention is unlimited on purpose (PHOENIX_DEFAULT_RETENTION_POLICY_DAYS=0).
           expr: max(pg_database_size_bytes{datname="phoenix"}) > 5 * 1024 * 1024 * 1024

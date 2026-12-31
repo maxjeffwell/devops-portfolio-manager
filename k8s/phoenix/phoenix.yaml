@@ -1,9 +1,9 @@
 # Arize Phoenix (LLM tracing, https://github.com/Arize-ai/phoenix).
 #
-# Phoenix is replacing Lunary as the place LLM activity is recorded. Parity phase since
-# 2026-12-26: LiteLLM (callback "arize_phoenix"), the AI gateway (tracing.js) and the Claude
-# Code export hook on marmoset send to Phoenix AND to Lunary until the user confirms parity;
-# Lunary is removed after that. Design: docs/superpowers/specs/2026-12-26-phoenix-parity-design.md
+# Phoenix is the place LLM activity is recorded (since 2026-12-26; the only one since
+# 2026-12-30). Senders: LiteLLM (callback "arize_phoenix"), the AI gateway (tracing.js) and
+# the Claude Code export hook on marmoset.
+# Design: docs/superpowers/specs/2026-12-26-phoenix-parity-design.md
 #
 # Stateless pod: everything is in Patroni (db/role phoenix, HAProxy primary port 5000,
 # verify-full). It stores full prompts and responses, so it is reachable from home and the
@@ -110,7 +110,7 @@ spec:
               value: "https://phoenix.el-jefe.me"
             - name: PHOENIX_USE_SECURE_COOKIES
               value: "true"
-            # Traces are kept without limit on purpose, as Lunary did (0 = unlimited). The size
+            # Traces are kept without limit on purpose (0 = unlimited). The size
             # alert is in helm-charts/monitoring/templates/phoenix-alerts.yaml.
             - name: PHOENIX_DEFAULT_RETENTION_POLICY_DAYS
               value: "0"
