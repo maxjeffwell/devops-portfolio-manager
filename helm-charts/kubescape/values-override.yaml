@@ -206,14 +206,12 @@ kubescape:
     limits:
       cpu: "1"
       memory: 1536Mi
-  # 2026-12-02: the configuration scanner prefers debian-marmoset (same pattern as kubevuln
-  # on neonmarmoset). It idles at ~0.03 cores, bursts to ~0.6 at scan time, peaked at
-  # 982 MiB over 7 days and has no volume; dm's CPU is idle and its worst-case free memory
-  # (5.5 GB, with both models loaded) covers that. The three servers remain as fallbacks.
-  tolerations:
-    - key: gpu-priority
-      operator: Exists
-      effect: PreferNoSchedule
+  # 2026-12-31: the configuration scanner runs on the three servers only. From 2026-12-02 it
+  # preferred debian-marmoset because the servers were full; m920s has 8 GB more since
+  # 2026-12-30 and debian-marmoset had become the tightest node on memory requests (87 %),
+  # so the GPU laptops are left to GPU work. It idles at ~0.03 cores, bursts to ~0.6 at
+  # scan time and has no volume. No gpu-priority toleration any more.
+  tolerations: []
   affinity:
     nodeAffinity:
       requiredDuringSchedulingIgnoredDuringExecution:
@@ -221,14 +219,8 @@ kubescape:
           - matchExpressions:
               - key: kubernetes.io/hostname
                 operator: In
-                values: [debian-marmoset, elitedesk, m720q, m920s]
+                values: [elitedesk, m720q, m920s]
       preferredDuringSchedulingIgnoredDuringExecution:
-        - weight: 100
-          preference:
-            matchExpressions:
-              - key: kubernetes.io/hostname
-                operator: In
-                values: [debian-marmoset]
         - weight: 40
           preference:
             matchExpressions:
